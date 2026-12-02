@@ -1,0 +1,631 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Client;
+use App\Models\CustomerRequest;
+use App\Models\Employee;
+use App\Models\EmployeeTask;
+use App\Models\Invoice;
+use App\Models\Package;
+use App\Models\Payment;
+use App\Models\Pop;
+use App\Models\Role;
+use App\Models\Server;
+use App\Models\Subscription;
+use App\Models\SupportCategory;
+use App\Models\SupportTicket;
+use App\Models\User;
+use App\Services\BillingService;
+use Database\Seeders\DemoDataSeeder;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class SmartIspTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(RolePermissionSeeder::class);
+    }
+
+    protected function createStaffUser(string $roleName, string $username): User
+    {
+        $role = Role::where('name', $roleName)->firstOrFail();
+
+        return User::create([
+            'role_id' => $role->id,
+            'name' => ucfirst($roleName).' User',
+            'username' => $username,
+            'email' => $username.'@smartisp.test',
+            'phone' => '01700000001',
+            'status' => 'active',
+            'password' => Hash::make('Secret@123'),
+        ]);
+    }
+
+    protected function createCustomerWithClient(string $username, string $cid): array
+    {
+        $role = Role::where('name', 'customer')->firstOrFail();
+        $user = User::create([
+            'role_id' => $role->id,
+            'name' => 'Client '.$cid,
+            'username' => $username,
+            'email' => $username.'@client.test',
+            'phone' => '01800000001',
+            'status' => 'active',
+            'password' => Hash::make('Secret@123'),
+        ]);
+
+        $pkg = Package::first() ?? Package::create([
+            'code' => 'PKG-TEST-20',
+            'name' => 'Test 20M',
+            'download_speed_mbps' => 20,
+            'upload_speed_mbps' => 20,
+            'monthly_price' => 800,
+            'installation_fee' => 500,
+            'validity_days' => 30,
+            'status' => 'active',
+        ]);
+
+        $client = Client::create([
+            'user_id' => $user->id,
+            'package_id' => $pkg->id,
+            'customer_id' => $cid,
+            'name' => 'Client '.$cid,
+            'phone' => '01800000001',
+            'address' => 'Mirpur-10, Dhaka',
+            'area' => 'Mirpur',
+            'connection_type' => 'PPPoE',
+            'pppoe_username' => strtolower($cid).'_pppoe',
+            'monthly_fee' => 800,
+            'status' => 'active',
+        ]);
+
+        $sub = Subscription::create([
+            'client_id' => $client->id,
+            'package_id' => $pkg->id,
+            'start_date' => now()->toDateString(),
+            'expiry_date' => now()->addDays(30)->toDateString(),
+            'billing_cycle' => 'monthly',
+            'agreed_price' => 800,
+            'status' => 'active',
+        ]);
+
+        return [$user, $client, $pkg, $sub];
+    }
+
+    public function test_login_and_logout_workflows(): void
+    {
+        $admin = $this->createStaffUser('admin', 'admin1');
+
+        $this->post('/login', ['login' => 'admin1', 'password' => 'wrongpass'])
+            ->assertSessionHasErrors('login');
+        $this->assertGuest();
+
+        $this->post('/login', ['login' => 'admin1', 'password' => 'Secret@123'])
+            ->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($admin);
+
+        $this->post('/logout')->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    public function test_role_based_access_control_enforced_on_backend(): void
+    {
+        $accountant = $this->createStaffUser('accountant', 'acc1');
+        $support = $this->createStaffUser('support_staff', 'sup1');
+        [$custUser] = $this->createCustomerWithClient('cust1', 'ISP-9001');
+
+        // Customer cannot access any staff endpoints
+        $this->actingAs($custUser)->get('/dashboard')->assertForbidden();
+        $this->actingAs($custUser)->get('/clients')->assertForbidden();
+        $this->actingAs($custUser)->get('/billing')->assertForbidden();
+        $this->actingAs($custUser)->get('/mikrotik')->assertForbidden();
+        $this->actingAs($custUser)->get('/system/roles')->assertForbidden();
+
+        // Accountant can view billing, cannot manage MikroTik or roles
+        $this->actingAs($accountant)->get('/billing')->assertOk();
+        $this->actingAs($accountant)->post('/mikrotik/servers', [])->assertForbidden();
+        $this->actingAs($accountant)->get('/system/roles')->assertForbidden();
+
+        // Support staff can view tickets, cannot record payments
+        $this->actingAs($support)->get('/support')->assertOk();
+        $this->actingAs($support)->post('/billing/payments', [])->assertForbidden();
+    }
+
+    public function test_client_creation_editing_and_duplicate_prevention(): void
+    {
+        $admin = $this->createStaffUser('admin', 'admin2');
+        $pkg = Package::create([
+            'code' => 'PKG-30M',
+            'name' => 'Home 30M',
+            'download_speed_mbps' => 30,
+            'upload_speed_mbps' => 30,
+            'monthly_price' => 1000,
+            'installation_fee' => 500,
+            'validity_days' => 30,
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($admin)->post('/clients', [
+            'customer_id' => 'ISP-5001',
+            'name' => 'Karim Uddin',
+            'phone' => '01711112222',
+            'address' => 'Uttara Sector 7',
+            'area' => 'Uttara',
+            'package_id' => $pkg->id,
+            'connection_type' => 'PPPoE',
+            'pppoe_username' => 'karim_5001',
+            'monthly_fee' => 1000,
+            'status' => 'active',
+        ])->assertRedirect();
+
+        $client = Client::where('customer_id', 'ISP-5001')->firstOrFail();
+
+        // Duplicate customer_id & pppoe_username rejected
+        $this->actingAs($admin)->post('/clients', [
+            'customer_id' => 'ISP-5001',
+            'name' => 'Duplicate',
+            'phone' => '01711112223',
+            'address' => 'Mirpur',
+            'area' => 'Mirpur',
+            'connection_type' => 'PPPoE',
+            'pppoe_username' => 'karim_5001',
+            'status' => 'active',
+        ])->assertSessionHasErrors(['customer_id', 'pppoe_username']);
+
+        // Update client
+        $this->actingAs($admin)->put("/clients/{$client->id}", [
+            'customer_id' => 'ISP-5001',
+            'name' => 'Karim Uddin Updated',
+            'phone' => '01711112222',
+            'address' => 'Uttara Sector 9',
+            'area' => 'Uttara',
+            'package_id' => $pkg->id,
+            'connection_type' => 'PPPoE',
+            'pppoe_username' => 'karim_5001',
+            'monthly_fee' => 1000,
+            'status' => 'active',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('clients', ['id' => $client->id, 'name' => 'Karim Uddin Updated']);
+    }
+
+    public function test_package_price_change_preserves_historical_invoice_and_billing_calculations(): void
+    {
+        $admin = $this->createStaffUser('admin', 'admin3');
+        $accountant = $this->createStaffUser('accountant', 'acc3');
+        [, $client, $pkg] = $this->createCustomerWithClient('cust3', 'ISP-9003');
+
+        $month = now()->format('Y-m');
+        $billingService = app(BillingService::class);
+        $res = $billingService->generateMonthlyInvoices($month, $client->id, $accountant);
+        $this->assertEquals(1, $res['created']);
+
+        // Running again skips duplicate
+        $res2 = $billingService->generateMonthlyInvoices($month, $client->id, $accountant);
+        $this->assertEquals(0, $res2['created']);
+        $this->assertEquals(1, $res2['skipped']);
+
+        $invoice = Invoice::where('client_id', $client->id)->firstOrFail();
+        $this->assertEquals(800.00, (float) $invoice->total_amount);
+
+        // Admin raises package price to 1200; historical invoice stays 800
+        $this->actingAs($admin)->put("/packages/{$pkg->id}", [
+            'code' => $pkg->code,
+            'name' => $pkg->name,
+            'download_speed_mbps' => 25,
+            'upload_speed_mbps' => 25,
+            'monthly_price' => 1200,
+            'installation_fee' => 500,
+            'validity_days' => 30,
+            'status' => 'active',
+        ])->assertRedirect();
+
+        $this->assertEquals(800.00, (float) $invoice->fresh()->total_amount);
+
+        // Partial payment of 300
+        $this->actingAs($accountant)->post('/billing/payments', [
+            'invoice_id' => $invoice->id,
+            'payment_method' => 'bkash',
+            'transaction_id' => 'BKASH-TEST-001',
+            'amount' => 300,
+        ])->assertRedirect();
+
+        $invoice->refresh();
+        $this->assertEquals(300.00, (float) $invoice->paid_amount);
+        $this->assertEquals(500.00, (float) $invoice->due_amount);
+        $this->assertEquals('partial', $invoice->status);
+
+        // Overpayment rejected
+        $this->actingAs($accountant)->post('/billing/payments', [
+            'invoice_id' => $invoice->id,
+            'payment_method' => 'cash',
+            'amount' => 600,
+        ])->assertSessionHas('error');
+
+        // Duplicate transaction ID rejected
+        $this->actingAs($accountant)->post('/billing/payments', [
+            'invoice_id' => $invoice->id,
+            'payment_method' => 'bkash',
+            'transaction_id' => 'BKASH-TEST-001',
+            'amount' => 500,
+        ])->assertSessionHasErrors('transaction_id');
+
+        // Remaining payment settles invoice
+        $this->actingAs($accountant)->post('/billing/payments', [
+            'invoice_id' => $invoice->id,
+            'payment_method' => 'cash',
+            'amount' => 500,
+        ])->assertRedirect();
+
+        $invoice->refresh();
+        $this->assertEquals(800.00, (float) $invoice->paid_amount);
+        $this->assertEquals(0.00, (float) $invoice->due_amount);
+        $this->assertEquals('paid', $invoice->status);
+    }
+
+    public function test_customer_portal_isolation_and_ticket_workflow(): void
+    {
+        $support = $this->createStaffUser('support_staff', 'sup2');
+        [$userA, $clientA] = $this->createCustomerWithClient('custa', 'ISP-9010');
+        [$userB, $clientB] = $this->createCustomerWithClient('custb', 'ISP-9011');
+
+        $billingService = app(BillingService::class);
+        $billingService->generateMonthlyInvoices(now()->format('Y-m'));
+
+        $invoiceB = Invoice::where('client_id', $clientB->id)->firstOrFail();
+        $paymentB = $billingService->recordPayment($invoiceB, [
+            'payment_method' => 'cash',
+            'amount' => 800,
+        ], $support);
+
+        $cat = SupportCategory::create([
+            'name' => 'Connectivity',
+            'slug' => 'connectivity',
+            'sla_hours' => 4,
+            'is_active' => true,
+        ]);
+
+        // Customer B creates ticket
+        $this->actingAs($userB)->post('/portal/tickets', [
+            'category_id' => $cat->id,
+            'priority' => 'high',
+            'subject' => 'Line down in Uttara',
+            'description' => 'Red LOS blinking',
+        ])->assertRedirect();
+
+        $ticketB = SupportTicket::where('client_id', $clientB->id)->firstOrFail();
+
+        // Customer A MUST NOT view Customer B's invoice, PDF, payment receipt, or ticket
+        $this->actingAs($userA)->get("/portal/invoices/{$invoiceB->id}")->assertForbidden();
+        $this->actingAs($userA)->get("/portal/invoices/{$invoiceB->id}/pdf")->assertForbidden();
+        $this->actingAs($userA)->get("/portal/payments/{$paymentB->id}/receipt")->assertForbidden();
+        $this->actingAs($userA)->get("/portal/tickets/{$ticketB->id}")->assertForbidden();
+        $this->actingAs($userA)->post("/portal/tickets/{$ticketB->id}/reply", ['message' => 'hack'])->assertForbidden();
+
+        // Support staff replies and resolves Customer B's ticket
+        $this->actingAs($support)->post("/support/{$ticketB->id}/reply", [
+            'message' => 'Fiber spliced and signal restored.',
+            'status' => 'resolved',
+        ])->assertRedirect();
+
+        $this->assertEquals('resolved', $ticketB->fresh()->status);
+        $this->assertDatabaseHas('ticket_replies', [
+            'ticket_id' => $ticketB->id,
+            'status_changed_to' => 'resolved',
+        ]);
+    }
+
+    public function test_mikrotik_demo_mode_never_exposes_credentials(): void
+    {
+        $admin = $this->createStaffUser('admin', 'admin_mt');
+        $server = Server::create([
+            'name' => 'Demo-CCR',
+            'host' => '10.0.0.1',
+            'api_port' => 8728,
+            'username_encrypted' => 'super_secret_router_user',
+            'password_encrypted' => 'super_secret_router_pass',
+            'routeros_version' => 'v7.14',
+            'timeout_seconds' => 5,
+            'mode' => 'demo',
+            'is_enabled' => true,
+            'connection_status' => 'demo',
+        ]);
+
+        $response = $this->actingAs($admin)->get('/mikrotik');
+        $response->assertOk();
+        $response->assertDontSee('super_secret_router_user');
+        $response->assertDontSee('super_secret_router_pass');
+
+        $this->actingAs($admin)->post("/mikrotik/servers/{$server->id}/test")->assertSessionHas('success');
+        $this->assertDatabaseHas('router_operation_logs', [
+            'server_id' => $server->id,
+            'operation' => 'test_connection',
+            'mode' => 'demo',
+            'result' => 'success',
+        ]);
+    }
+
+    public function test_all_primary_staff_and_portal_pages_render_without_errors(): void
+    {
+        $this->seed(DemoDataSeeder::class);
+
+        $superAdmin = User::where('username', 'superadmin')->firstOrFail();
+        $customerUser = User::where('username', 'customer')->firstOrFail();
+
+        $staffRoutes = [
+            '/dashboard',
+            '/requests',
+            '/requests/create',
+            '/clients',
+            '/clients/create',
+            '/clients/left',
+            '/packages',
+            '/packages/create',
+            '/subscriptions',
+            '/subscriptions/create',
+            '/billing',
+            '/billing/payments',
+            '/mikrotik',
+            '/mikrotik/connections',
+            '/mikrotik/backups',
+            '/mikrotik/import',
+            '/mikrotik/bulk-import',
+            '/mikrotik/logs',
+            '/support',
+            '/support/categories',
+            '/support/history',
+            '/employees',
+            '/employees/leaves',
+            '/employees/tasks',
+            '/pops',
+            '/pops/network-diagram',
+            '/reports',
+            '/system/roles',
+            '/system/logs',
+            '/system/settings',
+            '/notifications',
+            '/profile',
+        ];
+
+        foreach ($staffRoutes as $uri) {
+            $this->actingAs($superAdmin)->get($uri)->assertOk();
+        }
+
+        $invoice = Invoice::where('client_id', $customerUser->client->id)->firstOrFail();
+        $this->actingAs($superAdmin)->get("/billing/invoices/{$invoice->id}/pdf")->assertOk();
+
+        $portalRoutes = [
+            '/portal',
+            '/portal/profile',
+            '/portal/package',
+            '/portal/invoices',
+            "/portal/invoices/{$invoice->id}",
+            "/portal/invoices/{$invoice->id}/pdf",
+            '/portal/payments',
+            '/portal/tickets',
+        ];
+
+        foreach ($portalRoutes as $uri) {
+            $this->actingAs($customerUser)->get($uri)->assertOk();
+        }
+    }
+
+    public function test_customer_request_approval_and_rejection_workflow(): void
+    {
+        $admin = $this->createStaffUser('admin', 'admin_req');
+        $pkg = Package::factory()->create(['monthly_price' => 900]);
+        $pop = Pop::factory()->create();
+
+        $this->actingAs($admin)->get('/requests/create')->assertOk();
+
+        $this->actingAs($admin)->post('/requests', [
+            'name' => 'Rahim Applicant',
+            'phone' => '01722334455',
+            'address' => 'Road 8, Mirpur',
+            'area' => 'Mirpur',
+            'pop_id' => $pop->id,
+            'package_id' => $pkg->id,
+            'connection_type' => 'PPPoE',
+        ])->assertRedirect(route('requests.index'));
+
+        $req = CustomerRequest::where('name', 'Rahim Applicant')->firstOrFail();
+        $this->assertEquals('pending', $req->status);
+
+        $this->actingAs($admin)->post("/requests/{$req->id}/approve", [
+            'package_id' => $pkg->id,
+            'pop_id' => $pop->id,
+            'pppoe_username' => 'rahim_mirpur',
+            'create_portal_account' => 1,
+        ])->assertRedirect();
+
+        $req->refresh();
+        $this->assertEquals('approved', $req->status);
+        $this->assertNotNull($req->converted_client_id);
+        $this->assertDatabaseHas('clients', ['id' => $req->converted_client_id, 'pppoe_username' => 'rahim_mirpur']);
+
+        // Second request rejected
+        $req2 = CustomerRequest::create([
+            'request_number' => 'REQ-TEST-002',
+            'name' => 'Blocked Area',
+            'phone' => '01722334499',
+            'address' => 'Remote Zone',
+            'area' => 'Outskirt',
+            'connection_type' => 'PPPoE',
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($admin)->post("/requests/{$req2->id}/reject", [
+            'rejection_reason' => 'Outside fiber coverage',
+        ])->assertRedirect();
+
+        $this->assertEquals('rejected', $req2->fresh()->status);
+    }
+
+    public function test_package_search_and_status_filter_respects_boolean_grouping(): void
+    {
+        $admin = $this->createStaffUser('admin', 'admin_pkg');
+        Package::factory()->create(['name' => 'Alpha Fiber', 'code' => 'ALP-1', 'status' => 'active']);
+        Package::factory()->create(['name' => 'Alpha Legacy', 'code' => 'ALP-2', 'status' => 'inactive']);
+
+        $response = $this->actingAs($admin)->get('/packages?search=Alpha&status=active');
+        $response->assertOk();
+        $response->assertSee('Alpha Fiber');
+        $response->assertDontSee('Alpha Legacy');
+    }
+
+    public function test_subscription_upgrade_and_downgrade_tracks_history(): void
+    {
+        $admin = $this->createStaffUser('admin', 'admin_sub');
+        [, $client, $basePkg, $baseSub] = $this->createCustomerWithClient('subcust', 'ISP-9050');
+        $proPkg = Package::factory()->create(['name' => 'Pro 50M', 'monthly_price' => 1500]);
+        $litePkg = Package::factory()->create(['name' => 'Lite 10M', 'monthly_price' => 500]);
+
+        // Upgrade
+        $this->actingAs($admin)->post('/subscriptions', [
+            'client_id' => $client->id,
+            'package_id' => $proPkg->id,
+            'start_date' => now()->toDateString(),
+            'billing_cycle' => 'monthly',
+        ])->assertRedirect(route('subscriptions.index'));
+
+        $this->assertEquals('upgraded', $baseSub->fresh()->status);
+        $proSub = Subscription::where('client_id', $client->id)->where('package_id', $proPkg->id)->firstOrFail();
+        $this->assertEquals('active', $proSub->status);
+
+        // Downgrade
+        $this->actingAs($admin)->post('/subscriptions', [
+            'client_id' => $client->id,
+            'package_id' => $litePkg->id,
+            'start_date' => now()->toDateString(),
+            'billing_cycle' => 'monthly',
+        ])->assertRedirect(route('subscriptions.index'));
+
+        $this->assertEquals('downgraded', $proSub->fresh()->status);
+        $this->assertEquals(500.00, (float) $client->fresh()->monthly_fee);
+    }
+
+    public function test_technician_task_isolation_and_status_update(): void
+    {
+        $techUser1 = $this->createStaffUser('technician', 'tech_one');
+        $techUser2 = $this->createStaffUser('technician', 'tech_two');
+        $emp1 = Employee::create([
+            'user_id' => $techUser1->id,
+            'employee_code' => 'EMP-T1',
+            'name' => 'Tech One',
+            'phone' => '01700000011',
+            'email' => 'tech1@smartisp.test',
+            'department' => 'Network',
+            'designation' => 'Technician',
+            'salary' => 25000,
+            'joining_date' => now()->toDateString(),
+            'status' => 'active',
+        ]);
+        $emp2 = Employee::create([
+            'user_id' => $techUser2->id,
+            'employee_code' => 'EMP-T2',
+            'name' => 'Tech Two',
+            'phone' => '01700000012',
+            'email' => 'tech2@smartisp.test',
+            'department' => 'Network',
+            'designation' => 'Technician',
+            'salary' => 25000,
+            'joining_date' => now()->toDateString(),
+            'status' => 'active',
+        ]);
+
+        $task1 = EmployeeTask::create(['employee_id' => $emp1->id, 'title' => 'Splice Mirpur Fiber', 'priority' => 'high', 'status' => 'pending']);
+        $task2 = EmployeeTask::create(['employee_id' => $emp2->id, 'title' => 'Replace Uttara ONU', 'priority' => 'medium', 'status' => 'pending']);
+
+        $res = $this->actingAs($techUser1)->get('/employees/tasks');
+        $res->assertOk()->assertSee('Splice Mirpur Fiber')->assertDontSee('Replace Uttara ONU');
+
+        // Tech 1 cannot create tasks or update Tech 2's task
+        $this->actingAs($techUser1)->post('/employees/tasks', ['employee_id' => $emp1->id, 'title' => 'X', 'priority' => 'low'])->assertForbidden();
+        $this->actingAs($techUser1)->post("/employees/tasks/{$task2->id}/status", ['status' => 'completed'])->assertForbidden();
+
+        // Tech 1 can update own task
+        $this->actingAs($techUser1)->post("/employees/tasks/{$task1->id}/status", ['status' => 'completed'])->assertRedirect();
+        $this->assertEquals('completed', $task1->fresh()->status);
+    }
+
+    public function test_password_reset_enforces_token_expiration(): void
+    {
+        $user = $this->createStaffUser('admin', 'reset_admin');
+
+        DB::table('password_reset_tokens')->insert([
+            'email' => $user->email,
+            'token' => Hash::make('expired-token-123'),
+            'created_at' => now()->subMinutes(65),
+        ]);
+
+        $this->post('/reset-password', [
+            'token' => 'expired-token-123',
+            'email' => $user->email,
+            'password' => 'NewSecret@123',
+            'password_confirmation' => 'NewSecret@123',
+        ])->assertSessionHasErrors('email');
+
+        // Fresh token succeeds
+        DB::table('password_reset_tokens')->where('email', $user->email)->update([
+            'token' => Hash::make('valid-token-456'),
+            'created_at' => now(),
+        ]);
+
+        $this->post('/reset-password', [
+            'token' => 'valid-token-456',
+            'email' => $user->email,
+            'password' => 'NewSecret@123',
+            'password_confirmation' => 'NewSecret@123',
+        ])->assertRedirect(route('login'));
+
+        $this->assertTrue(Hash::check('NewSecret@123', $user->fresh()->password));
+    }
+
+    public function test_pop_update_mikrotik_delete_and_bulk_csv_file_import(): void
+    {
+        $admin = $this->createStaffUser('admin', 'admin_ops');
+        $pop = Pop::factory()->create(['name' => 'Old POP Name']);
+        $pkg = Package::factory()->create();
+        $server = Server::factory()->create(['pop_id' => $pop->id]);
+
+        $this->actingAs($admin)->put("/pops/{$pop->id}", [
+            'code' => $pop->code,
+            'name' => 'Updated POP Name',
+            'area' => $pop->area,
+            'capacity_gbps' => 50,
+            'status' => 'active',
+        ])->assertRedirect();
+        $this->assertEquals('Updated POP Name', $pop->fresh()->name);
+
+        // Bulk CSV file upload import
+        $csv = "Name,Phone,Area,PPPoE,Address\nBulk User One,01799001122,Mirpur,bulk_user_1,Mirpur 10\n";
+        $file = UploadedFile::fake()->createWithContent('clients.csv', $csv);
+
+        $this->actingAs($admin)->post('/mikrotik/bulk-import', [
+            'package_id' => $pkg->id,
+            'pop_id' => $pop->id,
+            'server_id' => $server->id,
+            'csv_file' => $file,
+        ])->assertRedirect(route('clients.index'));
+
+        $this->assertDatabaseHas('clients', ['pppoe_username' => 'bulk_user_1']);
+
+        // Server cannot be deleted while clients are attached
+        $this->actingAs($admin)->delete("/mikrotik/servers/{$server->id}")->assertSessionHas('error');
+        $this->assertDatabaseHas('servers', ['id' => $server->id]);
+
+        // Unattached server can be deleted
+        $emptyServer = Server::factory()->create(['pop_id' => $pop->id]);
+        $this->actingAs($admin)->delete("/mikrotik/servers/{$emptyServer->id}")->assertRedirect(route('mikrotik.index'));
+        $this->assertDatabaseMissing('servers', ['id' => $emptyServer->id]);
+    }
+}
