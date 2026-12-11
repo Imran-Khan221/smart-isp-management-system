@@ -123,4 +123,6 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'mikrotik_mode' => env('MIKROTIK_MODE', 'demo'),
+
 ];

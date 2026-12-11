@@ -63,7 +63,11 @@ class CustomerRequestController extends Controller
         ]);
 
         $count = (CustomerRequest::max('id') ?? 0) + 1;
-        $data['request_number'] = 'REQ-'.now()->format('Y').'-'.str_pad((string) $count, 3, '0', STR_PAD_LEFT);
+        $prefix = 'REQ-'.now()->format('Y').'-';
+        while (CustomerRequest::where('request_number', $prefix.str_pad((string) $count, 3, '0', STR_PAD_LEFT))->exists()) {
+            $count++;
+        }
+        $data['request_number'] = $prefix.str_pad((string) $count, 3, '0', STR_PAD_LEFT);
         $data['status'] = 'pending';
 
         $customerRequest = CustomerRequest::create($data);

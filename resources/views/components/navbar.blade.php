@@ -22,7 +22,7 @@
 
     <div class="d-flex align-items-center gap-2">
         <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle d-none d-sm-inline-flex align-items-center gap-1 px-2 py-1">
-            <i class="bi bi-cpu"></i> MikroTik: {{ strtoupper(config('app.mikrotik_mode', env('MIKROTIK_MODE', 'demo'))) }} MODE
+            <i class="bi bi-cpu"></i> MikroTik: {{ strtoupper(config('app.mikrotik_mode', 'demo')) }} MODE
         </span>
 
         {{-- Notifications Dropdown --}}

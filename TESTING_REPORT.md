@@ -4,7 +4,7 @@
 
 **Command Executed:** `php artisan test`  
 **Environment:** PHP 8.3.37, Laravel 13.44.1, PHPUnit 12.5.45, SQLite `:memory:` (per `phpunit.xml`)  
-**Result:** **15 passed, 0 failed (146 assertions, 30.23 s)**
+**Result:** **16 passed, 0 failed (149 assertions, 2.31 s)**
 
 ### Verified Test Cases
 
@@ -25,6 +25,7 @@
 | `Tests\Feature\SmartIspTest::test_technician_task_isolation_and_status_update` | Technician view/update of assigned tasks and `403` isolation from other technicians' tasks & task creation | Passed |
 | `Tests\Feature\SmartIspTest::test_password_reset_enforces_token_expiration` | Rejection of expired reset tokens (>60 min) and successful reset with valid token | Passed |
 | `Tests\Feature\SmartIspTest::test_pop_update_mikrotik_delete_and_bulk_csv_file_import` | POP editing, CSV file upload bulk import, and safe MikroTik server deletion | Passed |
+| `Tests\Feature\SmartIspTest::test_waiver_checkbox_can_be_unchecked_and_reports_handle_invalid_month` | Waiver checkbox uncheck persistence and invalid report month fallback | Passed |
 
 ## Live Database & Browser Verification
 

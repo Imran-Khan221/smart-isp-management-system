@@ -19,6 +19,7 @@ class DashboardController extends Controller
     {
         $now = now();
         $monthStart = $now->copy()->startOfMonth();
+        $monthEnd = $now->copy()->endOfMonth();
 
         $stats = [
             'total_clients' => Client::where('status', '!=', 'left')->count(),
@@ -30,7 +31,7 @@ class DashboardController extends Controller
             'pending_requests' => CustomerRequest::where('status', 'pending')->count(),
             'total_employees' => Employee::where('status', 'active')->count(),
             'active_packages' => Package::where('status', 'active')->count(),
-            'monthly_revenue' => (float) Payment::whereBetween('payment_date', [$monthStart, $now])->sum('amount'),
+            'monthly_revenue' => (float) Payment::whereBetween('payment_date', [$monthStart, $monthEnd])->sum('amount'),
             'todays_collection' => (float) Payment::whereDate('payment_date', $now->toDateString())->sum('amount'),
             'pending_bills_amount' => (float) Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount'),
             'pending_bills_count' => Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->count(),

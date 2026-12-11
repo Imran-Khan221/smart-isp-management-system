@@ -128,6 +128,7 @@ class ClientController extends Controller
     public function update(UpdateClientRequest $request, Client $client): RedirectResponse
     {
         $data = $request->validated();
+        $data['is_waiver'] = $request->boolean('is_waiver');
         if (! empty($data['pppoe_password'])) {
             $data['pppoe_password_encrypted'] = $data['pppoe_password'];
         }

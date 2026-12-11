@@ -50,7 +50,7 @@ class BillingController extends Controller
             'unpaid_invoices' => Invoice::where('status', 'unpaid')->count(),
             'partial_invoices' => Invoice::where('status', 'partial')->count(),
             'overdue_invoices' => Invoice::where('status', 'overdue')->count(),
-            'monthly_revenue' => (float) Payment::whereBetween('payment_date', [now()->startOfMonth(), now()])->sum('amount'),
+            'monthly_revenue' => (float) Payment::whereBetween('payment_date', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount'),
             'daily_collection' => (float) Payment::whereDate('payment_date', now()->toDateString())->sum('amount'),
             'total_due' => (float) Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount'),
         ];
@@ -155,7 +155,7 @@ class BillingController extends Controller
 
         $payments = $query->latest('payment_date')->paginate(15)->withQueryString();
         $dailyTotal = (float) Payment::whereDate('payment_date', $request->string('date')->toString() ?: now()->toDateString())->sum('amount');
-        $monthlyTotal = (float) Payment::whereBetween('payment_date', [now()->startOfMonth(), now()])->sum('amount');
+        $monthlyTotal = (float) Payment::whereBetween('payment_date', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount');
         $openInvoices = Invoice::with('client')->whereIn('status', ['unpaid', 'partial', 'overdue'])->latest()->get();
 
         return view('billing.payments', compact('payments', 'dailyTotal', 'monthlyTotal', 'openInvoices'));

@@ -628,4 +628,30 @@ class SmartIspTest extends TestCase
         $this->actingAs($admin)->delete("/mikrotik/servers/{$emptyServer->id}")->assertRedirect(route('mikrotik.index'));
         $this->assertDatabaseMissing('servers', ['id' => $emptyServer->id]);
     }
+
+    public function test_waiver_checkbox_can_be_unchecked_and_reports_handle_invalid_month(): void
+    {
+        $admin = $this->createStaffUser('admin', 'admin_fix');
+        [, $client, $pkg] = $this->createCustomerWithClient('waiver_cust', 'ISP-9099');
+        $client->update(['is_waiver' => true]);
+
+        // Submitting update without is_waiver must clear is_waiver to false
+        $this->actingAs($admin)->put("/clients/{$client->id}", [
+            'customer_id' => $client->customer_id,
+            'name' => $client->name,
+            'phone' => $client->phone,
+            'address' => $client->address,
+            'area' => $client->area,
+            'package_id' => $pkg->id,
+            'connection_type' => 'PPPoE',
+            'pppoe_username' => $client->pppoe_username,
+            'monthly_fee' => 800,
+            'status' => 'active',
+        ])->assertRedirect();
+
+        $this->assertFalse((bool) $client->fresh()->is_waiver);
+
+        // Invalid month string on /reports falls back cleanly instead of throwing 500
+        $this->actingAs($admin)->get('/reports?month=invalid-month')->assertOk();
+    }
 }

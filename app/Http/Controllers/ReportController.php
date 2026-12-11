@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Pop;
 use App\Models\SupportTicket;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -14,11 +15,14 @@ class ReportController extends Controller
 {
     public function index(Request $request): View
     {
-        $month = $request->string('month')->toString() ?: now()->format('Y-m');
+        $rawMonth = $request->string('month')->toString();
+        $month = preg_match('/^\d{4}-\d{2}$/', $rawMonth) ? $rawMonth : now()->format('Y-m');
+        $periodStart = Carbon::createFromFormat('Y-m', $month)->startOfMonth();
+        $periodEnd = $periodStart->copy()->endOfMonth();
 
         $financial = [
             'billed_month' => (float) Invoice::where('billing_month', $month)->sum('total_amount'),
-            'collected_month' => (float) Payment::where('payment_date', 'like', $month.'%')->sum('amount'),
+            'collected_month' => (float) Payment::whereBetween('payment_date', [$periodStart, $periodEnd])->sum('amount'),
             'due_total' => (float) Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount'),
             'overdue_count' => Invoice::where('status', 'overdue')->count(),
         ];

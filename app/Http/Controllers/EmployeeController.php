@@ -71,7 +71,11 @@ class EmployeeController extends Controller
                 'password' => Hash::make($data['password']),
             ]);
 
-            $code = 'EMP-'.str_pad((string) ((Employee::max('id') ?? 0) + 1), 3, '0', STR_PAD_LEFT);
+            $num = (Employee::max('id') ?? 0) + 1;
+            while (Employee::where('employee_code', 'EMP-'.str_pad((string) $num, 3, '0', STR_PAD_LEFT))->exists()) {
+                $num++;
+            }
+            $code = 'EMP-'.str_pad((string) $num, 3, '0', STR_PAD_LEFT);
             $emp = Employee::create([
                 'user_id' => $user->id,
                 'pop_id' => $data['pop_id'] ?? null,

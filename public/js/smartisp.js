@@ -90,4 +90,13 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     });
+
+    // Reset button states when restored from browser back-forward cache
+    window.addEventListener('pageshow', function () {
+        document.querySelectorAll('button[data-submitted="true"]').forEach(btn => {
+            btn.disabled = false;
+            delete btn.dataset.submitted;
+            btn.querySelector('.spinner-border')?.remove();
+        });
+    });
 });

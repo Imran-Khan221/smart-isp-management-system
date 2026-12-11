@@ -15,6 +15,25 @@
     @endif
 </div>
 
+<div class="saas-card mb-3 p-3">
+    <form method="GET" action="{{ route('packages.index') }}" class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <input type="text" name="search" class="form-control form-control-sm" placeholder="Search package name or code..." value="{{ request('search') }}">
+        </div>
+        <div class="col-md-3">
+            <select name="status" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                <option value="active" @selected(request('status') === 'active')>Active</option>
+                <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button type="submit" class="btn btn-navy btn-sm w-100">Filter</button>
+            <a href="{{ route('packages.index') }}" class="btn btn-light btn-sm border" title="Reset"><i class="bi bi-x-lg"></i></a>
+        </div>
+    </form>
+</div>
+
 <div class="row g-3">
     @forelse($packages as $pkg)
         <div class="col-md-6 col-xl-4">

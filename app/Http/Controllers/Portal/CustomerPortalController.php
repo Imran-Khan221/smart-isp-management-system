@@ -131,8 +131,13 @@ class CustomerPortalController extends Controller
         ]);
 
         $num = (SupportTicket::max('id') ?? 0) + 1;
+        $prefix = 'TKT-'.now()->format('Y').'-';
+        while (SupportTicket::where('ticket_number', $prefix.str_pad((string) $num, 3, '0', STR_PAD_LEFT))->exists()) {
+            $num++;
+        }
+
         $ticket = SupportTicket::create([
-            'ticket_number' => 'TKT-'.now()->format('Y').'-'.str_pad((string) $num, 3, '0', STR_PAD_LEFT),
+            'ticket_number' => $prefix.str_pad((string) $num, 3, '0', STR_PAD_LEFT),
             'client_id' => $client->id,
             'category_id' => $data['category_id'],
             'created_by' => $request->user()->id,
