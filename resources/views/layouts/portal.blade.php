@@ -20,6 +20,9 @@
                 <a href="{{ route('portal.dashboard') }}" class="text-decoration-none">
                     <x-brand-logo :size="34" :showText="true" :light="true" />
                 </a>
+                <button type="button" class="btn btn-sm text-white-50 border-0 d-lg-none isp-sidebar-close" aria-label="Close Sidebar">
+                    <i class="bi bi-x-lg"></i>
+                </button>
             </div>
             <nav class="isp-sidebar-nav pt-3">
                 <div class="isp-nav-section">My Account Portal</div>
@@ -50,9 +53,9 @@
                 <x-alert />
                 @yield('content')
             </main>
-            <footer class="px-4 py-3 border-top bg-white text-muted small d-flex justify-content-between">
+            <footer class="px-4 py-3 border-top bg-white text-muted small d-flex flex-wrap justify-content-between gap-2">
                 <span>&copy; {{ date('Y') }} <strong>SMART ISP</strong> Customer Self-Service Portal</span>
-                <span>Need help? Open a Support Ticket</span>
+                <a href="{{ route('portal.tickets') }}" class="text-decoration-none fw-semibold">Need help? Open a Support Ticket</a>
             </footer>
         </div>
     </div>

@@ -38,27 +38,6 @@
                             </form>
                         </td>
                     </tr>
-
-                    <div class="modal fade" id="editPopModal{{ $pop->id }}" tabindex="-1">
-                        <div class="modal-dialog">
-                            <form action="{{ route('pops.update', $pop) }}" method="POST" class="modal-content">
-                                @csrf @method('PUT')
-                                <div class="modal-header"><h6 class="modal-title fw-bold">Edit POP {{ $pop->code }}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-                                <div class="modal-body row g-2 small">
-                                    <div class="col-md-4"><label class="form-label fw-semibold">Code *</label><input type="text" name="code" class="form-control form-control-sm" value="{{ $pop->code }}" required></div>
-                                    <div class="col-md-8"><label class="form-label fw-semibold">POP Name *</label><input type="text" name="name" class="form-control form-control-sm" value="{{ $pop->name }}" required></div>
-                                    <div class="col-md-6"><label class="form-label fw-semibold">Area *</label><input type="text" name="area" class="form-control form-control-sm" value="{{ $pop->area }}" required></div>
-                                    <div class="col-md-6"><label class="form-label fw-semibold">Capacity (Gbps) *</label><input type="number" step="0.1" name="capacity_gbps" class="form-control form-control-sm" value="{{ $pop->capacity_gbps }}" required></div>
-                                    <div class="col-md-6"><label class="form-label fw-semibold">Upstream Provider</label><input type="text" name="upstream_provider" class="form-control form-control-sm" value="{{ $pop->upstream_provider }}"></div>
-                                    <div class="col-md-6"><label class="form-label fw-semibold">Status</label><select name="status" class="form-select form-select-sm">@foreach(['active', 'maintenance', 'inactive'] as $st)<option value="{{ $st }}" @selected($pop->status === $st)>{{ ucfirst($st) }}</option>@endforeach</select></div>
-                                    <div class="col-md-6"><label class="form-label fw-semibold">In-Charge</label><input type="text" name="contact_person" class="form-control form-control-sm" value="{{ $pop->contact_person }}"></div>
-                                    <div class="col-md-6"><label class="form-label fw-semibold">Phone</label><input type="text" name="phone" class="form-control form-control-sm" value="{{ $pop->phone }}"></div>
-                                    <div class="col-12"><label class="form-label fw-semibold">Address</label><input type="text" name="address" class="form-control form-control-sm" value="{{ $pop->address }}"></div>
-                                </div>
-                                <div class="modal-footer"><button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-navy btn-sm">Update POP</button></div>
-                            </form>
-                        </div>
-                    </div>
                 @empty
                     <tr><td colspan="8"><x-empty-state title="No POPs configured" /></td></tr>
                 @endforelse
@@ -67,6 +46,29 @@
     </div>
     <div class="px-3 pb-3"><x-pagination :paginator="$pops" /></div>
 </div>
+
+@foreach($pops as $pop)
+    <div class="modal fade" id="editPopModal{{ $pop->id }}" tabindex="-1">
+        <div class="modal-dialog">
+            <form action="{{ route('pops.update', $pop) }}" method="POST" class="modal-content">
+                @csrf @method('PUT')
+                <div class="modal-header"><h6 class="modal-title fw-bold">Edit POP {{ $pop->code }}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body row g-2 small">
+                    <div class="col-md-4"><label class="form-label fw-semibold">Code *</label><input type="text" name="code" class="form-control form-control-sm" value="{{ $pop->code }}" required></div>
+                    <div class="col-md-8"><label class="form-label fw-semibold">POP Name *</label><input type="text" name="name" class="form-control form-control-sm" value="{{ $pop->name }}" required></div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">Area *</label><input type="text" name="area" class="form-control form-control-sm" value="{{ $pop->area }}" required></div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">Capacity (Gbps) *</label><input type="number" step="0.1" name="capacity_gbps" class="form-control form-control-sm" value="{{ $pop->capacity_gbps }}" required></div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">Upstream Provider</label><input type="text" name="upstream_provider" class="form-control form-control-sm" value="{{ $pop->upstream_provider }}"></div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">Status</label><select name="status" class="form-select form-select-sm">@foreach(['active', 'maintenance', 'inactive'] as $st)<option value="{{ $st }}" @selected($pop->status === $st)>{{ ucfirst($st) }}</option>@endforeach</select></div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">In-Charge</label><input type="text" name="contact_person" class="form-control form-control-sm" value="{{ $pop->contact_person }}"></div>
+                    <div class="col-md-6"><label class="form-label fw-semibold">Phone</label><input type="text" name="phone" class="form-control form-control-sm" value="{{ $pop->phone }}"></div>
+                    <div class="col-12"><label class="form-label fw-semibold">Address</label><input type="text" name="address" class="form-control form-control-sm" value="{{ $pop->address }}"></div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-navy btn-sm">Update POP</button></div>
+            </form>
+        </div>
+    </div>
+@endforeach
 
 <div class="modal fade" id="addPopModal" tabindex="-1">
     <div class="modal-dialog">

@@ -19,6 +19,12 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    document.querySelectorAll('.isp-sidebar-close').forEach(btn => {
+        btn.addEventListener('click', function () {
+            document.body.classList.remove('sidebar-mobile-open');
+        });
+    });
+
     // Sidebar Menu Live Search
     const menuSearch = document.getElementById('sidebarMenuSearch');
     if (menuSearch) {

@@ -15,7 +15,7 @@
 @endif
 
 @if(session('success') || session('error'))
-    <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1080;">
+    <div class="toast-container position-fixed end-0 p-3" style="top: 68px; z-index: 1080;">
         <div class="toast isp-live-toast align-items-center text-white border-0 shadow-lg {{ session('success') ? 'bg-success' : 'bg-danger' }}" role="status" aria-live="polite" aria-atomic="true">
             <div class="d-flex">
                 <div class="toast-body small fw-medium">

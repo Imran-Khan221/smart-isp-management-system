@@ -26,6 +26,8 @@
                 @endforeach
             </tbody>
             <tfoot>
+                <tr><th colspan="3" class="text-end">Subtotal</th><td class="text-end">৳{{ number_format((float) $invoice->subtotal, 2) }}</td></tr>
+                <tr><th colspan="3" class="text-end">Discount</th><td class="text-end">- ৳{{ number_format((float) $invoice->discount, 2) }}</td></tr>
                 <tr><th colspan="3" class="text-end">Total Payable</th><td class="text-end fw-bold">৳{{ number_format((float) $invoice->total_amount, 2) }}</td></tr>
                 <tr><th colspan="3" class="text-end text-success">Paid</th><td class="text-end text-success fw-bold">৳{{ number_format((float) $invoice->paid_amount, 2) }}</td></tr>
                 <tr><th colspan="3" class="text-end text-danger">Remaining Due</th><td class="text-end text-danger fw-bold">৳{{ number_format((float) $invoice->due_amount, 2) }}</td></tr>

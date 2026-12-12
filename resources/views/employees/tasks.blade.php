@@ -24,7 +24,7 @@
                                 <td class="text-end">
                                     <form action="{{ route('employees.tasks.status', $task) }}" method="POST" class="d-inline">
                                         @csrf
-                                        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                                        <select name="status" class="form-select form-select-sm" style="min-width: 132px;" onchange="this.form.submit()">
                                             @foreach(['pending', 'in_progress', 'completed'] as $st)
                                                 <option value="{{ $st }}" @selected($task->status === $st)>{{ ucwords(str_replace('_', ' ', $st)) }}</option>
                                             @endforeach

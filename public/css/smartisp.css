@@ -277,3 +277,13 @@ body.sidebar-collapsed .isp-main {
 body.sidebar-mobile-open .isp-backdrop {
     display: block;
 }
+
+/* Fix Chromium customizable select picker-icon duplicate arrow */
+.form-select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+}
+select.form-select::picker-icon {
+    display: none;
+}

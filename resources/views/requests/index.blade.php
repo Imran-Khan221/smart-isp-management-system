@@ -77,84 +77,6 @@
                             @endif
                         </td>
                     </tr>
-
-                    @if($req->status === 'pending')
-                        {{-- Approve Modal --}}
-                        <div class="modal fade" id="approveModal{{ $req->id }}" tabindex="-1">
-                            <div class="modal-dialog">
-                                <form action="{{ route('requests.approve', $req) }}" method="POST" class="modal-content">
-                                    @csrf
-                                    <div class="modal-header">
-                                        <h6 class="modal-title fw-bold">Approve {{ $req->request_number }} ({{ $req->name }})</h6>
-                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                                    </div>
-                                    <div class="modal-body row g-2 small">
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">Package *</label>
-                                            <select name="package_id" class="form-select form-select-sm" required>
-                                                @foreach($packages as $pkg)
-                                                    <option value="{{ $pkg->id }}" @selected($req->package_id == $pkg->id)>{{ $pkg->name }} (৳{{ $pkg->monthly_price }})</option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">POP</label>
-                                            <select name="pop_id" class="form-select form-select-sm">
-                                                <option value="">None</option>
-                                                @foreach($pops as $pop)
-                                                    <option value="{{ $pop->id }}" @selected($req->pop_id == $pop->id)>{{ $pop->name }}</option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">MikroTik Server</label>
-                                            <select name="server_id" class="form-select form-select-sm">
-                                                <option value="">None</option>
-                                                @foreach($servers as $srv)
-                                                    <option value="{{ $srv->id }}">{{ $srv->name }}</option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">PPPoE Username</label>
-                                            <input type="text" name="pppoe_username" class="form-control form-control-sm" placeholder="Optional unique username">
-                                        </div>
-                                        <div class="col-12 mt-2">
-                                            <div class="form-check">
-                                                <input class="form-check-input" type="checkbox" name="create_portal_account" value="1" checked id="apPortal{{ $req->id }}">
-                                                <label class="form-check-label" for="apPortal{{ $req->id }}">Auto-create Customer Portal login</label>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="modal-footer">
-                                        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
-                                        <button type="submit" class="btn btn-success btn-sm">Approve &amp; Create Client</button>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-
-                        {{-- Reject Modal --}}
-                        <div class="modal fade" id="rejectModal{{ $req->id }}" tabindex="-1">
-                            <div class="modal-dialog modal-sm">
-                                <form action="{{ route('requests.reject', $req) }}" method="POST" class="modal-content">
-                                    @csrf
-                                    <div class="modal-header">
-                                        <h6 class="modal-title fw-bold">Reject {{ $req->request_number }}</h6>
-                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                                    </div>
-                                    <div class="modal-body small">
-                                        <label class="form-label fw-semibold">Reason for Rejection *</label>
-                                        <textarea name="rejection_reason" rows="3" class="form-control form-control-sm" required></textarea>
-                                    </div>
-                                    <div class="modal-footer">
-                                        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
-                                        <button type="submit" class="btn btn-danger btn-sm">Confirm Reject</button>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-                    @endif
                 @empty
                     <tr><td colspan="7"><x-empty-state title="No connection requests" /></td></tr>
                 @endforelse
@@ -163,6 +85,86 @@
     </div>
     <div class="px-3 pb-3"><x-pagination :paginator="$requests" /></div>
 </div>
+
+@foreach($requests as $req)
+    @if($req->status === 'pending')
+        {{-- Approve Modal --}}
+        <div class="modal fade" id="approveModal{{ $req->id }}" tabindex="-1">
+            <div class="modal-dialog">
+                <form action="{{ route('requests.approve', $req) }}" method="POST" class="modal-content">
+                    @csrf
+                    <div class="modal-header">
+                        <h6 class="modal-title fw-bold">Approve {{ $req->request_number }} ({{ $req->name }})</h6>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body row g-2 small">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Package *</label>
+                            <select name="package_id" class="form-select form-select-sm" required>
+                                @foreach($packages as $pkg)
+                                    <option value="{{ $pkg->id }}" @selected($req->package_id == $pkg->id)>{{ $pkg->name }} (৳{{ $pkg->monthly_price }})</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">POP</label>
+                            <select name="pop_id" class="form-select form-select-sm">
+                                <option value="">None</option>
+                                @foreach($pops as $pop)
+                                    <option value="{{ $pop->id }}" @selected($req->pop_id == $pop->id)>{{ $pop->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">MikroTik Server</label>
+                            <select name="server_id" class="form-select form-select-sm">
+                                <option value="">None</option>
+                                @foreach($servers as $srv)
+                                    <option value="{{ $srv->id }}">{{ $srv->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">PPPoE Username</label>
+                            <input type="text" name="pppoe_username" class="form-control form-control-sm" placeholder="Optional unique username">
+                        </div>
+                        <div class="col-12 mt-2">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="create_portal_account" value="1" checked id="apPortal{{ $req->id }}">
+                                <label class="form-check-label" for="apPortal{{ $req->id }}">Auto-create Customer Portal login</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-success btn-sm">Approve &amp; Create Client</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        {{-- Reject Modal --}}
+        <div class="modal fade" id="rejectModal{{ $req->id }}" tabindex="-1">
+            <div class="modal-dialog modal-sm">
+                <form action="{{ route('requests.reject', $req) }}" method="POST" class="modal-content">
+                    @csrf
+                    <div class="modal-header">
+                        <h6 class="modal-title fw-bold">Reject {{ $req->request_number }}</h6>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body small">
+                        <label class="form-label fw-semibold">Reason for Rejection *</label>
+                        <textarea name="rejection_reason" rows="3" class="form-control form-control-sm" required></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger btn-sm">Confirm Reject</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+@endforeach
 
 {{-- New Request Modal --}}
 <div class="modal fade" id="newRequestModal" tabindex="-1">

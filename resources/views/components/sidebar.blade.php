@@ -8,6 +8,9 @@
         <a href="{{ route('dashboard') }}" class="text-decoration-none">
             <x-brand-logo :size="34" :showText="true" :light="true" />
         </a>
+        <button type="button" class="btn btn-sm text-white-50 border-0 d-lg-none isp-sidebar-close" aria-label="Close Sidebar">
+            <i class="bi bi-x-lg"></i>
+        </button>
     </div>
 
     <div class="isp-sidebar-search">

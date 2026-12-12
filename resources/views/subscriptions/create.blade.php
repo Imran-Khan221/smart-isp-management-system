@@ -56,7 +56,7 @@
             </div>
             <div class="col-md-3">
                 <label class="form-label fw-semibold">Agreed Price (৳)</label>
-                <input type="number" step="0.01" name="agreed_price" id="subPriceInput" class="form-control" value="{{ old('agreed_price') }}" placeholder="Auto from package">
+                <input type="number" step="0.01" name="agreed_price" id="subPriceInput" class="form-control" value="{{ old('agreed_price') }}" placeholder="Auto price">
             </div>
             <div class="col-12">
                 <label class="form-label fw-semibold">Notes</label>

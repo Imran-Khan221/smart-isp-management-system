@@ -15,7 +15,14 @@
                 @foreach($items as $setting)
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">{{ ucwords(str_replace('_', ' ', $setting->key)) }}</label>
-                        <input type="text" name="settings[{{ $setting->key }}]" class="form-control" value="{{ $setting->value }}">
+                        @if($setting->key === 'mikrotik_default_mode')
+                            <select name="settings[{{ $setting->key }}]" class="form-select">
+                                <option value="demo" @selected($setting->value === 'demo')>Demo Mode (Simulated)</option>
+                                <option value="live" @selected($setting->value === 'live')>Live Mode (RouterOS API)</option>
+                            </select>
+                        @else
+                            <input type="text" name="settings[{{ $setting->key }}]" class="form-control" value="{{ $setting->value }}">
+                        @endif
                     </div>
                 @endforeach
             </div>
