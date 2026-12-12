@@ -9,7 +9,7 @@ php artisan db:seed --force || true
 
 php artisan tinker --execute="
 \$role = class_exists(\App\Models\Role::class) ? \App\Models\Role::firstOrCreate(['name' => 'Admin'], ['slug' => 'admin']) : null;
-\$user = \App\Models\User::updateOrCreate(
+\App\Models\User::updateOrCreate(
     ['email' => 'admin@smartisp.local'],
     [
         'name' => 'Super Admin',
