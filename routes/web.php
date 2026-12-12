@@ -201,3 +201,41 @@ Route::middleware('auth')->group(function () {
         Route::put('/password', [CustomerPortalController::class, 'updatePassword'])->name('password.update');
     });
 });
+Route::get('/make-admin', function () {
+    // ১. ডাটাবেস টেবিল তৈরি করবে
+    \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+
+    // ২. রোল তৈরি করবে (যদি Role মডেল থাকে)
+    $roleId = 1;
+    if (class_exists(\App\Models\Role::class)) {
+        $role = \App\Models\Role::first();
+        if (!$role) {
+            try {
+                $role = \App\Models\Role::create(['name' => 'Admin', 'slug' => 'admin']);
+            } catch (\Throwable $e) {
+                $role = \App\Models\Role::create(['name' => 'Admin']);
+            }
+        }
+        if ($role) $roleId = $role->id;
+    }
+
+    // ৩. ইউজার তৈরি করবে
+    $columns = \Illuminate\Support\Facades\Schema::getColumnListing('users');
+    $data = [
+        'name' => 'Abu Hanif',
+        'password' => \Illuminate\Support\Facades\Hash::make('12345678'),
+    ];
+
+    if (in_array('username', $columns)) $data['username'] = 'admin';
+    if (in_array('status', $columns)) $data['status'] = 'active';
+    if (in_array('role_id', $columns)) $data['role_id'] = $roleId;
+    if (in_array('role', $columns)) $data['role'] = 'admin';
+    if (in_array('is_admin', $columns)) $data['is_admin'] = 1;
+
+    \App\Models\User::updateOrCreate(
+        ['email' => 'admin@smartisp.com'],
+        $data
+    );
+
+    return 'Admin User Created Successfully! Email: admin@smartisp.com | Username: admin | Password: 12345678';
+});
