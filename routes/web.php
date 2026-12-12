@@ -202,53 +202,35 @@ Route::middleware('auth')->group(function () {
     });
 });
 Route::get('/make-admin', function () {
-    $schema = \Illuminate\Support\Facades\Schema::class;
-    
-    // ১. roles টেবিল না থাকলে সরাসরি তৈরি করবে
-    if (!$schema::hasTable('roles')) {
-        $schema::create('roles', function ($table) {
-            $table->id();
-            $table->string('name');
-            $table->string('slug')->nullable();
-            $table->timestamps();
-        });
+    // ১. ডাটাবেস রিসেট করে সব আসল টেবিল (users, roles, permissions, customers ইত্যাদি) তৈরি করবে
+    \Illuminate\Support\Facades\Artisan::call('migrate:fresh', ['--force' => true]);
+
+    // ২. 'super_admin' নামে রোল তৈরি করবে (যাতে সব পারমিশন অটোমেটিক পায়)
+    $roleColumns = \Illuminate\Support\Facades\Schema::getColumnListing('roles');
+    $roleData = ['name' => 'super_admin'];
+    if (in_array('slug', $roleColumns)) $roleData['slug'] = 'super_admin';
+    if (in_array('display_name', $roleColumns)) $roleData['display_name'] = 'Super Admin';
+    if (in_array('created_at', $roleColumns)) {
+        $roleData['created_at'] = now();
+        $roleData['updated_at'] = now();
     }
+    $roleId = \Illuminate\Support\Facades\DB::table('roles')->insertGetId($roleData);
 
-    // ২. users টেবিল না থাকলে সরাসরি তৈরি করবে
-    if (!$schema::hasTable('users')) {
-        $schema::create('users', function ($table) {
-            $table->id();
-            $table->string('name');
-            $table->string('username')->unique()->nullable();
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->string('status')->default('active');
-            $table->unsignedBigInteger('role_id')->nullable();
-            $table->rememberToken();
-            $table->timestamps();
-        });
+    // ৩. অ্যাডমিন ইউজার তৈরি করবে
+    $userColumns = \Illuminate\Support\Facades\Schema::getColumnListing('users');
+    $userData = [
+        'name' => 'Abu Hanif',
+        'email' => 'admin@smartisp.com',
+        'password' => \Illuminate\Support\Facades\Hash::make('12345678'),
+    ];
+    if (in_array('username', $userColumns)) $userData['username'] = 'admin';
+    if (in_array('status', $userColumns)) $userData['status'] = 'active';
+    if (in_array('role_id', $userColumns)) $userData['role_id'] = $roleId;
+    if (in_array('created_at', $userColumns)) {
+        $userData['created_at'] = now();
+        $userData['updated_at'] = now();
     }
-
-    // ৩. অ্যাডমিন রোল ও ইউজার তৈরি করবে
-    $roleId = \Illuminate\Support\Facades\DB::table('roles')->insertGetId([
-        'name' => 'Admin',
-        'slug' => 'admin',
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
-
-    \Illuminate\Support\Facades\DB::table('users')->updateOrInsert(
-        ['email' => 'admin@smartisp.com'],
-        [
-            'name' => 'Super Admin',
-            'username' => 'admin',
-            'password' => \Illuminate\Support\Facades\Hash::make('12345678'),
-            'status' => 'active',
-            'role_id' => $roleId,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]
-    );
+    \Illuminate\Support\Facades\DB::table('users')->insert($userData);
 
     // ৪. সরাসরি লগইন করিয়ে ড্যাশবোর্ডে পাঠাবে
     $user = \App\Models\User::where('email', 'admin@smartisp.com')->first();
