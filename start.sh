@@ -4,8 +4,12 @@ mkdir -p database storage/framework/cache/data storage/framework/sessions storag
 touch database/database.sqlite
 chown -R www-data:www-data database storage bootstrap/cache
 
-php artisan migrate --force -vvv || true
+php artisan migrate --force || true
 php artisan db:seed --force || true
+
+# সিডার কাজ না করলে সরাসরি অ্যাডমিন ইউজার তৈরি করবে
+php artisan tinker --execute="\App\Models\User::updateOrCreate(['email' => 'admin@smartisp.local'], ['name' => 'Super Admin', 'password' => \Illuminate\Support\Facades\Hash::make('12345678')]);" || true
+
 php artisan config:clear || true
 php artisan route:clear || true
 php artisan view:clear || true
