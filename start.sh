@@ -4,15 +4,26 @@ mkdir -p database storage/framework/cache/data storage/framework/sessions storag
 touch database/database.sqlite
 chown -R www-data:www-data database storage bootstrap/cache
 
-php artisan migrate --force || true
+php artisan migrate --force
 php artisan db:seed --force || true
 
-# সিডার কাজ না করলে সরাসরি অ্যাডমিন ইউজার তৈরি করবে
-php artisan tinker --execute="\App\Models\User::updateOrCreate(['email' => 'admin@smartisp.local'], ['name' => 'Super Admin', 'password' => \Illuminate\Support\Facades\Hash::make('12345678')]);" || true
+php artisan tinker --execute="
+\$role = class_exists(\App\Models\Role::class) ? \App\Models\Role::firstOrCreate(['name' => 'Admin'], ['slug' => 'admin']) : null;
+\$user = \App\Models\User::updateOrCreate(
+    ['email' => 'admin@smartisp.local'],
+    [
+        'name' => 'Super Admin',
+        'username' => 'admin',
+        'password' => \Illuminate\Support\Facades\Hash::make('12345678'),
+        'status' => 'active',
+        'role_id' => \$role ? \$role->id : 1
+    ]
+);
+" || true
 
-php artisan config:clear || true
-php artisan route:clear || true
-php artisan view:clear || true
+php artisan config:clear
+php artisan route:clear
+php artisan view:clear
 
 PORT=${PORT:-80}
 sed -i "s/Listen 80/Listen ${PORT}/g" /etc/apache2/ports.conf
