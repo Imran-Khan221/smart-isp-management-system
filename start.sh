@@ -6,7 +6,6 @@ touch database/database.sqlite
 chown -R www-data:www-data database storage bootstrap/cache
 
 php artisan migrate --force
-php artisan db:seed --force || true
 
 php artisan config:clear
 php artisan route:clear
