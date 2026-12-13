@@ -15,7 +15,7 @@
     .pop-card-teal { background: linear-gradient(135deg, #169c9c 0%, #28b899 100%); color: #fff; border-radius: 6px; overflow: hidden; }
     .pop-card-purple { background: linear-gradient(135deg, #7952b3 0%, #6495ed 100%); color: #fff; border-radius: 6px; overflow: hidden; }
     .pop-card-footer { background: rgba(0, 0, 0, 0.14); font-size: 10.5px; padding: 4px 8px; text-align: center; }
-    .form-sec-title { font-size: 15px; font-weight: 600; color: #334155; display: flex; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0; margin-bottom: 16px; }
+    .form-sec-title { font-size: 15px; font-weight: 500; color: #334155; display: flex; align-items: center; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; margin-bottom: 16px; }
     .lbl-upper { font-size: 10.5px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 5px; display: block; }
     .cfg-tab-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
     .cfg-tab-pill { background-color: #f1f5f9; color: #16324f; border: 1px solid #cbd5e1; border-radius: 20px; padding: 5px 14px; font-size: 12px; font-weight: 600; text-decoration: none; }
@@ -29,7 +29,7 @@
     $popHeaders = [
         'pop-package' => ['Package Configuration', 'Configure Packages', 'POP', 'Package', 'bi-diagram-3-fill'],
         'tariff-config' => ['POP Tariffs', 'POP Tariff Config', 'POP', 'Tariff Config', 'bi-box-fill'],
-        'add-pop' => ['Add POPs', 'Adding POP', 'POP', 'Add POPs', 'bi-person-plus-fill'],
+        'add-pop' => ['Add POPs', 'Adding POP', 'POP', 'Add POPs', 'bi-people-fill'],
         'pop-list' => ['POPs', 'All POPs', 'POP', 'POP List', 'bi-people-fill'],
         'pop-funding' => ['MAC Reseller Funding', 'MAC Reseller Fund', 'Mac Reseller', 'Reseller Funding', 'bi-funnel-fill'],
         'pgw-payments' => ['Client PGW Payments', 'Online Gateway Payments', 'POP', 'Client PGW Payments', 'bi-credit-card-fill'],
@@ -66,64 +66,29 @@
 <?php endif; ?>
 
 <?php if ($activeTab === 'zone'): ?>
-    {{-- =================================================================
-         CONFIGURATION -> ZONE (Independent Add Zone Modal & Table - Screenshot 2)
-         ================================================================= --}}
     <div class="saas-card p-3">
         <div class="d-flex justify-content-end mb-3">
-            <button type="button" class="btn-pill-navy" onclick="openAddZoneModal()">
-                <i class="bi bi-plus-circle-fill text-info"></i> Zone
-            </button>
+            <button type="button" class="btn-pill-navy" onclick="openAddZoneModal()"><i class="bi bi-plus-circle-fill text-info"></i> Zone</button>
         </div>
-
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small">
-            <div class="d-flex align-items-center gap-2">
-                <span class="text-muted fw-semibold">SHOW</span>
-                <select class="form-select form-select-sm" style="width: 75px;"><option>10</option><option>50</option><option>100</option></select>
-                <span class="text-muted fw-semibold">ENTRIES</span>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <label class="text-muted fw-semibold mb-0">SEARCH:</label>
-                <input type="text" id="cfgZoneSearch" class="form-control form-control-sm" style="width: 220px;">
-            </div>
-        </div>
-
         <div class="table-responsive">
             <table class="table table-bordered table-hover table-pop-navy mb-0" id="cfgZoneTable">
-                <thead>
-                    <tr>
-                        <th style="width: 8%;">Serial</th>
-                        <th style="width: 18%;">Zone Name</th>
-                        <th style="width: 64%;">Details</th>
-                        <th style="width: 10%;">Action</th>
-                    </tr>
-                </thead>
+                <thead><tr><th style="width: 8%;">Serial</th><th style="width: 18%;">Zone Name</th><th style="width: 64%;">Details</th><th style="width: 10%;">Action</th></tr></thead>
                 <tbody>
                     <?php
                         $seedZonesJson = json_encode($configZones);
                         foreach ($configZones as $zIdx => $zItem) {
                             $zName = $zItem['name'] ?? '';
                             $zDet = $zItem['details'] ?? '';
-                            echo '<tr>';
-                            echo '<td>'.($zIdx + 1).'</td>';
-                            echo '<td class="fw-medium">'.e($zName).'</td>';
-                            echo '<td style="white-space: normal;">'.e($zDet).'</td>';
-                            echo '<td class="text-nowrap">';
-                            echo '<button type="button" class="btn btn-link p-0 text-success me-2 edit-cfg-zone-btn" data-idx="'.$zIdx.'" data-name="'.e($zName).'" data-details="'.e($zDet).'" title="Edit Zone"><i class="bi bi-pencil-square"></i></button>';
-                            echo '<form action="'.route('pops.store').'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete zone '.e($zName).'?\')">'.csrf_field().'<input type="hidden" name="pop_action" value="delete_cfg_zone"><input type="hidden" name="delete_zone_index" value="'.$zIdx.'"><input type="hidden" name="seed_zones" value="'.e($seedZonesJson).'"><button type="submit" class="btn btn-link p-0 text-danger" title="Delete Zone"><i class="bi bi-trash-fill"></i></button></form>';
-                            echo '</td></tr>';
+                            echo '<tr><td>'.($zIdx + 1).'</td><td class="fw-medium">'.e($zName).'</td><td style="white-space: normal;">'.e($zDet).'</td><td class="text-nowrap">';
+                            echo '<button type="button" class="btn btn-link p-0 text-success me-2 edit-cfg-zone-btn" data-idx="'.$zIdx.'" data-name="'.e($zName).'" data-details="'.e($zDet).'"><i class="bi bi-pencil-square"></i></button>';
+                            echo '<form action="'.route('pops.store').'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete zone?\')">'.csrf_field().'<input type="hidden" name="pop_action" value="delete_cfg_zone"><input type="hidden" name="delete_zone_index" value="'.$zIdx.'"><input type="hidden" name="seed_zones" value="'.e($seedZonesJson).'"><button type="submit" class="btn btn-link p-0 text-danger"><i class="bi bi-trash-fill"></i></button></form></td></tr>';
                         }
                     ?>
                 </tbody>
             </table>
         </div>
-        <div class="d-flex justify-content-between align-items-center mt-3 small">
-            <div class="text-muted">Showing 1 to {{ count($configZones) }} of {{ count($configZones) }} entries</div>
-            <nav><ul class="pagination pagination-sm mb-0"><li class="page-item disabled"><span class="page-link">First</span></li><li class="page-item disabled"><span class="page-link">Previous</span></li><li class="page-item active"><span class="page-link">1</span></li><li class="page-item disabled"><span class="page-link">Next</span></li><li class="page-item disabled"><span class="page-link">Last</span></li></ul></nav>
-        </div>
     </div>
 
-    {{-- Add / Edit Zone Modal --}}
     <div class="modal fade" id="cfgZoneModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <form action="{{ route('pops.store') }}" method="POST" class="modal-content border-0 shadow-lg p-2">
@@ -131,23 +96,11 @@
                 <input type="hidden" name="pop_action" value="save_cfg_zone">
                 <input type="hidden" name="edit_zone_index" id="editZoneIndexInput" value="">
                 <input type="hidden" name="seed_zones" value="{{ json_encode($configZones) }}">
-                <div class="modal-header border-0 pb-1">
-                    <h4 class="modal-title fw-normal text-dark" id="cfgZoneModalTitle">Add Zone</h4>
-                    <button type="button" class="btn-close text-danger" data-bs-dismiss="modal"></button>
-                </div>
+                <div class="modal-header border-0 pb-1"><h4 class="modal-title fw-normal text-dark" id="cfgZoneModalTitle">Add Zone</h4><button type="button" class="btn-close text-danger" data-bs-dismiss="modal"></button></div>
                 <div class="modal-body pt-2 small">
-                    <div class="mb-3">
-                        <label class="lbl-upper">ZONE <span class="text-danger">*</span></label>
-                        <input type="text" name="zone_name" id="cfgZoneNameInput" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="lbl-upper">DETAILS(OPTIONAL)</label>
-                        <textarea name="zone_details" id="cfgZoneDetailsInput" rows="2" class="form-control"></textarea>
-                    </div>
-                    <div class="row g-2 mb-2">
-                        <div class="col-6"><button type="button" onclick="clearCfgZoneForm()" class="btn-modal-red w-100">Clear</button></div>
-                        <div class="col-6"><button type="submit" class="btn-modal-blue w-100">Save</button></div>
-                    </div>
+                    <div class="mb-3"><label class="lbl-upper">ZONE <span class="text-danger">*</span></label><input type="text" name="zone_name" id="cfgZoneNameInput" class="form-control" required></div>
+                    <div class="mb-3"><label class="lbl-upper">DETAILS(OPTIONAL)</label><textarea name="zone_details" id="cfgZoneDetailsInput" rows="2" class="form-control"></textarea></div>
+                    <div class="row g-2 mb-2"><div class="col-6"><button type="button" onclick="clearCfgZoneForm()" class="btn-modal-red w-100">Clear</button></div><div class="col-6"><button type="submit" class="btn-modal-blue w-100">Save</button></div></div>
                     <div class="text-end mt-2"><button type="button" class="btn-modal-red px-4" data-bs-dismiss="modal">Close</button></div>
                 </div>
             </form>
@@ -155,39 +108,13 @@
     </div>
 
 <?php elseif ($activeTab === 'sub-zone'): ?>
-    {{-- =================================================================
-         CONFIGURATION -> SUB ZONE (Independent Add Sub Zone Modal & Table)
-         ================================================================= --}}
     <div class="saas-card p-3">
         <div class="d-flex justify-content-end mb-3">
-            <button type="button" class="btn-pill-navy" onclick="openAddSubZoneModal()">
-                <i class="bi bi-plus-circle-fill text-info"></i> Sub Zone
-            </button>
+            <button type="button" class="btn-pill-navy" onclick="openAddSubZoneModal()"><i class="bi bi-plus-circle-fill text-info"></i> Sub Zone</button>
         </div>
-
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small">
-            <div class="d-flex align-items-center gap-2">
-                <span class="text-muted fw-semibold">SHOW</span>
-                <select class="form-select form-select-sm" style="width: 75px;"><option>10</option><option>50</option><option>100</option></select>
-                <span class="text-muted fw-semibold">ENTRIES</span>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <label class="text-muted fw-semibold mb-0">SEARCH:</label>
-                <input type="text" id="cfgSubZoneSearch" class="form-control form-control-sm" style="width: 220px;">
-            </div>
-        </div>
-
         <div class="table-responsive">
             <table class="table table-bordered table-hover table-pop-navy mb-0" id="cfgSubZoneTable">
-                <thead>
-                    <tr>
-                        <th style="width: 8%;">Serial</th>
-                        <th style="width: 20%;">Parent Zone</th>
-                        <th style="width: 24%;">Sub Zone Name</th>
-                        <th style="width: 38%;">Details</th>
-                        <th style="width: 10%;">Action</th>
-                    </tr>
-                </thead>
+                <thead><tr><th style="width: 8%;">Serial</th><th style="width: 20%;">Parent Zone</th><th style="width: 24%;">Sub Zone Name</th><th style="width: 38%;">Details</th><th style="width: 10%;">Action</th></tr></thead>
                 <tbody>
                     <?php
                         $seedSubZonesJson = json_encode($configSubZones);
@@ -195,15 +122,9 @@
                             $pZone = $szItem['zone'] ?? '';
                             $szName = $szItem['name'] ?? '';
                             $szDet = $szItem['details'] ?? '';
-                            echo '<tr>';
-                            echo '<td>'.($szIdx + 1).'</td>';
-                            echo '<td><span class="badge bg-light text-dark border">'.e($pZone).'</span></td>';
-                            echo '<td class="fw-medium">'.e($szName).'</td>';
-                            echo '<td style="white-space: normal;">'.e($szDet).'</td>';
-                            echo '<td class="text-nowrap">';
-                            echo '<button type="button" class="btn btn-link p-0 text-success me-2 edit-cfg-subzone-btn" data-idx="'.$szIdx.'" data-zone="'.e($pZone).'" data-name="'.e($szName).'" data-details="'.e($szDet).'" title="Edit Sub Zone"><i class="bi bi-pencil-square"></i></button>';
-                            echo '<form action="'.route('pops.store').'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete sub zone '.e($szName).'?\')">'.csrf_field().'<input type="hidden" name="pop_action" value="delete_cfg_sub_zone"><input type="hidden" name="delete_sub_zone_index" value="'.$szIdx.'"><input type="hidden" name="seed_sub_zones" value="'.e($seedSubZonesJson).'"><button type="submit" class="btn btn-link p-0 text-danger" title="Delete Sub Zone"><i class="bi bi-trash-fill"></i></button></form>';
-                            echo '</td></tr>';
+                            echo '<tr><td>'.($szIdx + 1).'</td><td><span class="badge bg-light text-dark border">'.e($pZone).'</span></td><td class="fw-medium">'.e($szName).'</td><td style="white-space: normal;">'.e($szDet).'</td><td class="text-nowrap">';
+                            echo '<button type="button" class="btn btn-link p-0 text-success me-2 edit-cfg-subzone-btn" data-idx="'.$szIdx.'" data-zone="'.e($pZone).'" data-name="'.e($szName).'" data-details="'.e($szDet).'"><i class="bi bi-pencil-square"></i></button>';
+                            echo '<form action="'.route('pops.store').'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete sub zone?\')">'.csrf_field().'<input type="hidden" name="pop_action" value="delete_cfg_sub_zone"><input type="hidden" name="delete_sub_zone_index" value="'.$szIdx.'"><input type="hidden" name="seed_sub_zones" value="'.e($seedSubZonesJson).'"><button type="submit" class="btn btn-link p-0 text-danger"><i class="bi bi-trash-fill"></i></button></form></td></tr>';
                         }
                     ?>
                 </tbody>
@@ -211,7 +132,6 @@
         </div>
     </div>
 
-    {{-- Add / Edit Sub Zone Modal --}}
     <div class="modal fade" id="cfgSubZoneModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <form action="{{ route('pops.store') }}" method="POST" class="modal-content border-0 shadow-lg p-2">
@@ -219,35 +139,12 @@
                 <input type="hidden" name="pop_action" value="save_cfg_sub_zone">
                 <input type="hidden" name="edit_sub_zone_index" id="editSubZoneIndexInput" value="">
                 <input type="hidden" name="seed_sub_zones" value="{{ json_encode($configSubZones) }}">
-                <div class="modal-header border-0 pb-1">
-                    <h4 class="modal-title fw-normal text-dark" id="cfgSubZoneModalTitle">Add Sub Zone</h4>
-                    <button type="button" class="btn-close text-danger" data-bs-dismiss="modal"></button>
-                </div>
+                <div class="modal-header border-0 pb-1"><h4 class="modal-title fw-normal text-dark" id="cfgSubZoneModalTitle">Add Sub Zone</h4><button type="button" class="btn-close text-danger" data-bs-dismiss="modal"></button></div>
                 <div class="modal-body pt-2 small">
-                    <div class="mb-3">
-                        <label class="lbl-upper">SELECT ZONE <span class="text-danger">*</span></label>
-                        <select name="parent_zone" id="cfgParentZoneSelect" class="form-select" required>
-                            <option value="">Select Zone</option>
-                            <?php
-                                foreach ($configZones as $cz) {
-                                    $zn = $cz['name'] ?? '';
-                                    echo '<option value="'.e($zn).'">'.e($zn).'</option>';
-                                }
-                            ?>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="lbl-upper">SUB ZONE <span class="text-danger">*</span></label>
-                        <input type="text" name="sub_zone_name" id="cfgSubZoneNameInput" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="lbl-upper">DETAILS(OPTIONAL)</label>
-                        <textarea name="sub_zone_details" id="cfgSubZoneDetailsInput" rows="2" class="form-control"></textarea>
-                    </div>
-                    <div class="row g-2 mb-2">
-                        <div class="col-6"><button type="button" onclick="clearCfgSubZoneForm()" class="btn-modal-red w-100">Clear</button></div>
-                        <div class="col-6"><button type="submit" class="btn-modal-blue w-100">Save</button></div>
-                    </div>
+                    <div class="mb-3"><label class="lbl-upper">SELECT ZONE <span class="text-danger">*</span></label><select name="parent_zone" id="cfgParentZoneSelect" class="form-select" required><option value="">Select Zone</option><?php foreach ($configZones as $cz) { echo '<option value="'.e($cz['name']).'">'.e($cz['name']).'</option>'; } ?></select></div>
+                    <div class="mb-3"><label class="lbl-upper">SUB ZONE <span class="text-danger">*</span></label><input type="text" name="sub_zone_name" id="cfgSubZoneNameInput" class="form-control" required></div>
+                    <div class="mb-3"><label class="lbl-upper">DETAILS(OPTIONAL)</label><textarea name="sub_zone_details" id="cfgSubZoneDetailsInput" rows="2" class="form-control"></textarea></div>
+                    <div class="row g-2 mb-2"><div class="col-6"><button type="button" onclick="clearCfgSubZoneForm()" class="btn-modal-red w-100">Clear</button></div><div class="col-6"><button type="submit" class="btn-modal-blue w-100">Save</button></div></div>
                     <div class="text-end mt-2"><button type="button" class="btn-modal-red px-4" data-bs-dismiss="modal">Close</button></div>
                 </div>
             </form>
@@ -255,51 +152,27 @@
     </div>
 
 <?php elseif ($activeTab === 'pop-package'): ?>
-    {{-- POP -> PACKAGE --}}
     <div class="saas-card p-3">
-        <div class="d-flex justify-content-end mb-3">
-            <button type="button" class="btn-pill-navy" onclick="openAddPopPackageModal()"><i class="bi bi-plus-circle-fill text-info"></i> Package</button>
-        </div>
+        <div class="d-flex justify-content-end mb-3"><button type="button" class="btn-pill-navy" onclick="openAddPopPackageModal()"><i class="bi bi-plus-circle-fill text-info"></i> Package</button></div>
         <div class="table-responsive">
             <table class="table table-bordered table-hover table-pop-navy mb-0" id="popPkgTable">
                 <thead><tr><th>Serial No.</th><th>Package Name</th><th>Bandwidth_Allocation MB</th><th>Package Details</th><th>Action</th></tr></thead>
                 <tbody>
                     <?php
-                        $seedJson = json_encode($popPackages);
                         foreach ($popPackages as $pIdx => $pp) {
                             echo '<tr><td>'.($pIdx + 1).'</td><td class="fw-medium">'.e($pp['name'] ?? '').'</td><td>'.e($pp['bandwidth_mb'] ?? 5).'</td><td>'.e($pp['details'] ?? '').'</td><td>';
-                            echo '<form action="'.route('pops.store').'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete?\')">'.csrf_field().'<input type="hidden" name="pop_action" value="delete_pop_package"><input type="hidden" name="delete_pkg_index" value="'.$pIdx.'"><button type="submit" class="btn btn-link p-0 text-danger"><i class="bi bi-trash-fill"></i></button></form>';
-                            echo '</td></tr>';
+                            echo '<form action="'.route('pops.store').'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete?\')">'.csrf_field().'<input type="hidden" name="pop_action" value="delete_pop_package"><input type="hidden" name="delete_pkg_index" value="'.$pIdx.'"><button type="submit" class="btn btn-link p-0 text-danger"><i class="bi bi-trash-fill"></i></button></form></td></tr>';
                         }
                     ?>
                 </tbody>
             </table>
         </div>
     </div>
-
-    <div class="modal fade" id="popPackageModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <form action="{{ route('pops.store') }}" method="POST" class="modal-content border-0 shadow-lg p-2">
-                @csrf
-                <input type="hidden" name="pop_action" value="save_pop_package">
-                <input type="hidden" name="seed_pop_packages" value="{{ json_encode($popPackages) }}">
-                <div class="modal-header border-0 pb-1"><h4 class="modal-title fw-normal">Add Package</h4><button type="button" class="btn-close text-danger" data-bs-dismiss="modal"></button></div>
-                <div class="modal-body pt-2 small">
-                    <div class="mb-3"><label class="lbl-upper">PACKAGE NAME *</label><input type="text" name="pop_pkg_name" class="form-control" required></div>
-                    <div class="mb-3"><label class="lbl-upper">BANDWITH ALLOCATION MB *</label><input type="number" name="pop_pkg_bw" class="form-control" required></div>
-                    <div class="mb-3"><label class="lbl-upper">DETAILS(OPTIONAL)</label><textarea name="pop_pkg_details" rows="2" class="form-control"></textarea></div>
-                    <button type="submit" class="btn-modal-blue w-100">Save</button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <div class="modal fade" id="popPackageModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form action="{{ route('pops.store') }}" method="POST" class="modal-content border-0 shadow-lg p-2">@csrf<input type="hidden" name="pop_action" value="save_pop_package"><input type="hidden" name="seed_pop_packages" value="{{ json_encode($popPackages) }}"><div class="modal-header border-0 pb-1"><h4 class="modal-title fw-normal">Add Package</h4><button type="button" class="btn-close text-danger" data-bs-dismiss="modal"></button></div><div class="modal-body pt-2 small"><div class="mb-3"><label class="lbl-upper">PACKAGE NAME *</label><input type="text" name="pop_pkg_name" class="form-control" required></div><div class="mb-3"><label class="lbl-upper">BANDWITH ALLOCATION MB *</label><input type="number" name="pop_pkg_bw" class="form-control" required></div><div class="mb-3"><label class="lbl-upper">DETAILS(OPTIONAL)</label><textarea name="pop_pkg_details" rows="2" class="form-control"></textarea></div><button type="submit" class="btn-modal-blue w-100">Save</button></div></form></div></div>
 
 <?php elseif ($activeTab === 'tariff-config'): ?>
-    {{-- POP -> TARIFF CONFIG --}}
     <div class="saas-card p-3">
-        <div class="d-flex justify-content-end mb-3">
-            <button type="button" class="btn-pill-navy" data-bs-toggle="modal" data-bs-target="#tariffConfigModal"><i class="bi bi-plus-circle-fill text-info"></i> Add Tariff</button>
-        </div>
+        <div class="d-flex justify-content-end mb-3"><button type="button" class="btn-pill-navy" data-bs-toggle="modal" data-bs-target="#tariffConfigModal"><i class="bi bi-plus-circle-fill text-info"></i> Add Tariff</button></div>
         <div class="table-responsive">
             <table class="table table-bordered table-hover table-pop-navy mb-0">
                 <thead><tr><th>S/N</th><th>Tariff Name</th><th>Assigned POPs</th><th>Packages</th><th>Servers</th><th>Profiles</th><th>CreatedOn</th><th>CreatedBy</th><th>Action</th></tr></thead>
@@ -314,54 +187,182 @@
             </table>
         </div>
     </div>
-
-    <div class="modal fade" id="tariffConfigModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
-            <form action="{{ route('pops.store') }}" method="POST" class="modal-content">
-                @csrf
-                <input type="hidden" name="pop_action" value="save_tariff">
-                <div class="modal-header"><h5 class="modal-title">Configure Tariff</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-                <div class="modal-body p-4 small">
-                    <div class="mb-3"><label class="lbl-upper">TARIFF NAME *</label><input type="text" name="tariff_name" class="form-control" required></div>
-                    <button type="submit" class="btn btn-primary">Save Tariff</button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <div class="modal fade" id="tariffConfigModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered"><form action="{{ route('pops.store') }}" method="POST" class="modal-content">@csrf<input type="hidden" name="pop_action" value="save_tariff"><div class="modal-header"><h5 class="modal-title">Configure Tariff</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body p-4 small"><div class="mb-3"><label class="lbl-upper">TARIFF NAME *</label><input type="text" name="tariff_name" class="form-control" required></div><button type="submit" class="btn btn-primary">Save Tariff</button></div></form></div></div>
 
 <?php elseif ($activeTab === 'add-pop'): ?>
-    {{-- POP -> ADD POP --}}
-    <form action="{{ route('pops.store') }}" method="POST">
+    {{-- =================================================================
+         POP -> ADD POP (Matches Reference Screenshots 2 & 3 with ALL fields)
+         ================================================================= --}}
+    <form action="{{ route('pops.store') }}" method="POST" enctype="multipart/form-data">
         @csrf
-        <div class="saas-card p-4 mb-3">
-            <div class="form-sec-title"><i class="bi bi-person-circle"></i> Personal Information</div>
+
+        {{-- Card 1: Personal Information (4 Rows x 4 Columns) --}}
+        <div class="saas-card p-4 mb-4">
+            <div class="form-sec-title"><i class="bi bi-person-circle fs-5"></i> Personal Information</div>
             <div class="row g-3 small">
-                <div class="col-md-3"><label class="lbl-upper">CONTACT PERSON NAME *</label><input type="text" name="contact_person" class="form-control form-control-sm" required></div>
-                <div class="col-md-3"><label class="lbl-upper">EMAIL ADDRESS *</label><input type="email" name="email" class="form-control form-control-sm" required></div>
-                <div class="col-md-3"><label class="lbl-upper">MOBILE NO. *</label><input type="text" name="phone" class="form-control form-control-sm" required></div>
-                <div class="col-md-3"><label class="lbl-upper">ZONE *</label><input type="text" name="area" class="form-control form-control-sm" value="Mirpur" required></div>
-                <div class="col-md-3"><label class="lbl-upper">POP CODE *</label><input type="text" name="code" class="form-control form-control-sm bg-light fw-bold" value="{{ $nextPopCode }}" readonly required></div>
-                <div class="col-md-3"><label class="lbl-upper">POP PREFIX *</label><input type="text" name="pop_prefix" class="form-control form-control-sm" placeholder="Ex: AB1" required></div>
-                <div class="col-md-3"><label class="lbl-upper">POP TYPE *</label><select name="pop_type" class="form-select form-select-sm"><option value="Prepaid">Prepaid</option><option value="Postpaid">Postpaid</option></select></div>
-                <div class="col-md-3"><label class="lbl-upper">ADDRESS *</label><input type="text" name="address" class="form-control form-control-sm" required></div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">CONTACT PERSON NAME <span class="text-danger">*</span></label>
+                    <input type="text" name="contact_person" class="form-control form-control-sm" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">EMAIL ADDRESS <span class="text-danger">*</span></label>
+                    <input type="email" name="email" class="form-control form-control-sm" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">MOBILE NO. <span class="text-danger">*</span></label>
+                    <input type="text" name="phone" class="form-control form-control-sm" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">PHONE NO.</label>
+                    <input type="text" name="alt_phone" class="form-control form-control-sm">
+                </div>
+
+                <div class="col-md-3">
+                    <label class="lbl-upper">NATIONAL ID</label>
+                    <input type="text" name="nid" class="form-control form-control-sm">
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">DISTRICT <span class="text-danger">*</span></label>
+                    <select name="district" class="form-select form-select-sm" required>
+                        <option value="">Select</option>
+                        <?php foreach ($districts as $dist) { echo '<option value="'.e($dist['name']).'">'.e($dist['name']).'</option>'; } ?>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">UPAZILA <span class="text-danger">*</span></label>
+                    <select name="upazila" class="form-select form-select-sm" required>
+                        <option value="">Select</option>
+                        <?php foreach ($upazilas as $upz) { echo '<option value="'.e($upz['name']).'">'.e($upz['name']).'</option>'; } ?>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">ZONE <span class="text-danger">*</span></label>
+                    <select name="area" class="form-select form-select-sm" required>
+                        <option value="">Select</option>
+                        <?php foreach ($configZones as $cz) { echo '<option value="'.e($cz['name']).'">'.e($cz['name']).'</option>'; } ?>
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="lbl-upper">POP CODE <span class="text-danger">*</span></label>
+                    <input type="text" name="code" class="form-control form-control-sm bg-light fw-bold" value="{{ $nextPopCode }}" readonly required>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">POP PREFIX <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark"></i></label>
+                    <input type="text" name="pop_prefix" class="form-control form-control-sm" placeholder="Ex: AB1" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">SET PREFIX IN MIKROTIK USERNAME? <i class="bi bi-info-circle-fill text-dark"></i></label>
+                    <select name="set_mikrotik_prefix" class="form-select form-select-sm">
+                        <option value="no" selected>No, I Don't</option>
+                        <option value="yes">Yes, Set Prefix</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">POP TYPE <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark"></i></label>
+                    <select name="pop_type" class="form-select form-select-sm" required>
+                        <option value="Prepaid" selected>Prepaid</option>
+                        <option value="Postpaid">Postpaid</option>
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="lbl-upper">MINIMUM RECHARGEABLE AMOUNT <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark"></i></label>
+                    <input type="number" name="min_recharge" class="form-control form-control-sm" value="5" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">ADDRESS <span class="text-danger">*</span></label>
+                    <textarea name="address" rows="1" class="form-control form-control-sm" required></textarea>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">POP LOGO</label>
+                    <input type="file" name="pop_logo" class="form-control form-control-sm">
+                </div>
             </div>
         </div>
-        <div class="saas-card p-4 mb-3">
-            <div class="form-sec-title"><i class="bi bi-briefcase-fill"></i> Business &amp; Login Information</div>
+
+        {{-- Card 2: Business & Login Information (2 Rows) --}}
+        <div class="saas-card p-4 mb-4">
+            <div class="form-sec-title"><i class="bi bi-briefcase-fill fs-5"></i> Business &amp; Login Information</div>
             <div class="row g-3 small">
-                <div class="col-md-4"><label class="lbl-upper">POP / BUSINESS NAME *</label><input type="text" name="name" class="form-control form-control-sm" required></div>
-                <div class="col-md-4"><label class="lbl-upper">USER NAME *</label><input type="text" name="pop_username" class="form-control form-control-sm" required></div>
-                <div class="col-md-4"><label class="lbl-upper">PASSWORD *</label><input type="password" class="form-control form-control-sm" required></div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">POP / BUSINESS NAME <span class="text-danger">*</span></label>
+                    <input type="text" name="name" class="form-control form-control-sm" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">TARIFF NAME <span class="text-danger">*</span></label>
+                    <select name="tariff_name" class="form-select form-select-sm" required>
+                        <option value="">Select</option>
+                        <?php foreach ($tariffs as $t) { echo '<option value="'.e($t['name']).'">'.e($t['name']).'</option>'; } ?>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">WANT TO DISABLED CLIENTS? <i class="bi bi-info-circle-fill text-dark"></i></label>
+                    <select name="disable_clients" class="form-select form-select-sm">
+                        <option value="yes" selected>Yes, I Want</option>
+                        <option value="no">No</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">MINIMUM BALANCE</label>
+                    <input type="number" name="min_balance" class="form-control form-control-sm bg-light" value="0" readonly>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="lbl-upper">USER NAME <span class="text-danger">*</span></label>
+                    <input type="text" name="pop_username" class="form-control form-control-sm" autocomplete="off" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="lbl-upper">PASSWORD <span class="text-danger">*</span></label>
+                    <input type="password" name="pop_password" class="form-control form-control-sm" autocomplete="new-password" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="lbl-upper">CONFIRM PASSWORD <span class="text-danger">*</span></label>
+                    <input type="password" name="pop_password_confirmation" class="form-control form-control-sm" autocomplete="new-password" required>
+                </div>
             </div>
         </div>
-        <div class="d-flex justify-content-between mb-4">
+
+        {{-- Card 3: POP Menus (Vertical Single-Column Checkboxes matching Screenshot 3) --}}
+        <div class="saas-card p-4 mb-4">
+            <div class="form-sec-title"><i class="bi bi-list fs-5"></i> POP Menus</div>
+            <div class="d-flex flex-column gap-3 small">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="selectAllPopMenus">
+                    <label class="form-check-label fw-bold text-muted" for="selectAllPopMenus">SELECT ALL MENUS</label>
+                </div>
+                <?php
+                    $menuList = [
+                        'CONFIGURATION',
+                        'MIKROTIK CLIENT',
+                        'EMPLOYEE',
+                        'CLIENT',
+                        'BILLING',
+                        'MONITORING',
+                        'CLIENT SUPPORT',
+                        'SMS SERVICE',
+                        'REPORT',
+                        'FUND HISTORY',
+                        'TUTORIALS',
+                        'VOICE CALL',
+                    ];
+                    foreach ($menuList as $idx => $mLabel) {
+                        echo '<div class="form-check">';
+                        echo '<input class="form-check-input pop-menu-cb" type="checkbox" name="pop_menus[]" value="'.e($mLabel).'" id="pm_'.$idx.'">';
+                        echo '<label class="form-check-label fw-semibold text-muted" for="pm_'.$idx.'">'.e($mLabel).'</label>';
+                        echo '</div>';
+                    }
+                ?>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mb-4">
             <a href="{{ route('pops.index', ['tab' => 'pop-list']) }}" class="btn-pill-navy"><i class="bi bi-chevron-left"></i> Go To List</a>
             <button type="submit" class="btn-pill-navy px-4">Save <i class="bi bi-chevron-right"></i></button>
         </div>
     </form>
 
 <?php elseif ($activeTab === 'pop-list'): ?>
-    {{-- POP -> POP LIST --}}
     <div class="saas-card p-3">
         <div class="d-flex justify-content-end mb-3"><a href="{{ route('pops.index', ['tab' => 'add-pop']) }}" class="btn-pill-navy"><i class="bi bi-plus-circle-fill text-info"></i> POP</a></div>
         <div class="row g-3 mb-3">
@@ -371,15 +372,16 @@
         </div>
         <div class="table-responsive">
             <table class="table table-bordered table-hover table-pop-navy mb-0">
-                <thead><tr><th>Code</th><th>POP Name</th><th>POP Type</th><th>ContactPerson</th><th>Mobile</th><th>Clients(Running)</th><th>RemainingFund</th><th>Action</th></tr></thead>
+                <thead><tr><th>Code</th><th>POP Name</th><th>POP Type</th><th>ContactPerson</th><th>Mobile</th><th>TarifName</th><th>Clients(Running)</th><th>RemainingFund</th><th>ClientEnabled</th><th>FundStart</th><th>IsLocked?</th><th>Action</th></tr></thead>
                 <tbody>
                     <?php
                         foreach ($pops as $pop) {
                             $meta = json_decode((string) $pop->notes, true) ?: [];
-                            echo '<tr><td class="fw-bold">'.e($pop->code).'</td><td class="fw-semibold">'.e($pop->name).'</td><td><span class="badge bg-info">'.e($meta['pop_type'] ?? 'Prepaid').'</span></td><td>'.e($pop->contact_person ?: '-').'</td><td>'.e($pop->phone ?: '-').'</td><td>'.$pop->clients_count.'</td><td>0.00</td>';
+                            echo '<tr><td class="fw-bold">'.e($pop->code).'</td><td class="fw-semibold">'.e($pop->name).'</td><td><span class="badge bg-info">'.e($meta['pop_type'] ?? 'Prepaid').'</span></td><td>'.e($pop->contact_person ?: '-').'</td><td>'.e($pop->phone ?: '-').'</td><td>'.e($meta['tariff_name'] ?? 'CHAHAT').'</td><td>'.$pop->clients_count.'</td><td>0.00</td>';
+                            echo '<td><input class="form-check-input" type="checkbox" checked></td><td><input class="form-check-input" type="checkbox" checked></td><td><input class="form-check-input" type="checkbox"></td>';
                             echo '<td><form action="'.route('pops.destroy', $pop).'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete POP?\')">'.csrf_field().method_field('DELETE').'<button type="submit" class="btn btn-link p-0 text-danger"><i class="bi bi-trash"></i></button></form></td></tr>';
                         }
-                        if ($pops->isEmpty()) { echo '<tr><td colspan="8" class="py-4 text-muted">No POPs found.</td></tr>'; }
+                        if ($pops->isEmpty()) { echo '<tr><td colspan="12" class="py-4 text-muted">No POPs found.</td></tr>'; }
                     ?>
                 </tbody>
             </table>
@@ -430,7 +432,10 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // Zone Edit & Search
+    document.getElementById('selectAllPopMenus')?.addEventListener('change', function () {
+        document.querySelectorAll('.pop-menu-cb').forEach(cb => cb.checked = this.checked);
+    });
+
     document.querySelectorAll('.edit-cfg-zone-btn').forEach(btn => {
         btn.addEventListener('click', function () {
             document.getElementById('cfgZoneModalTitle').textContent = 'Edit Zone';
@@ -440,12 +445,7 @@ document.addEventListener('DOMContentLoaded', function () {
             new bootstrap.Modal(document.getElementById('cfgZoneModal')).show();
         });
     });
-    document.getElementById('cfgZoneSearch')?.addEventListener('keyup', function () {
-        const t = this.value.toLowerCase().trim();
-        document.querySelectorAll('#cfgZoneTable tbody tr').forEach(r => r.style.display = r.textContent.toLowerCase().includes(t) ? '' : 'none');
-    });
 
-    // Sub Zone Edit & Search
     document.querySelectorAll('.edit-cfg-subzone-btn').forEach(btn => {
         btn.addEventListener('click', function () {
             document.getElementById('cfgSubZoneModalTitle').textContent = 'Edit Sub Zone';
@@ -455,10 +455,6 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('cfgSubZoneDetailsInput').value = this.dataset.details;
             new bootstrap.Modal(document.getElementById('cfgSubZoneModal')).show();
         });
-    });
-    document.getElementById('cfgSubZoneSearch')?.addEventListener('keyup', function () {
-        const t = this.value.toLowerCase().trim();
-        document.querySelectorAll('#cfgSubZoneTable tbody tr').forEach(r => r.style.display = r.textContent.toLowerCase().includes(t) ? '' : 'none');
     });
 });
 
