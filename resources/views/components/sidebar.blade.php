@@ -1,7 +1,65 @@
 @php
-    $user = auth()->user();
-    $can = fn (string $perm) => $user && $user->hasPermission($perm);
+    $user = auth()->user();$can = fn (string $perm) =>$user && $user->hasPermission($perm);
+
+    // Active menu states for collapsible groups
+    $isConfigOpen = request()->routeIs('pops.*', 'packages.*', 'system.settings*');$isClientOpen = request()->routeIs('requests.*', 'clients.*', 'subscriptions.*', 'system.roles*');
+    $isMikrotikOpen = request()->routeIs('mikrotik.*');$isBillingOpen = request()->routeIs('billing.*');
+    $isSupportOpen = request()->routeIs('support.*');$isHrOpen = request()->routeIs('employees.*');
 @endphp
+
+<style>
+    .isp-menu-group-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        background: transparent;
+        border: none;
+        padding: 10px 16px;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition: background 0.15s;
+    }
+    .isp-menu-group-btn:hover {
+        background: rgba(255, 255, 255, 0.06);
+    }
+    .isp-menu-group-btn .menu-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .isp-submenu {
+        background: rgba(0, 0, 0, 0.14);
+        padding: 4px 0;
+    }
+    .isp-submenu-link {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 16px 8px 34px;
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.82);
+        text-decoration: none;
+        transition: all 0.15s;
+    }
+    .isp-submenu-link:hover {
+        background: rgba(255, 255, 255, 0.08);
+        color: #ffffff;
+    }
+    .isp-submenu-link.active {
+        background-color: #1f3b53 !important;
+        color: #ffffff !important;
+        font-weight: 600;
+        border-left: 3px solid #38bdf8;
+    }
+    .isp-submenu-link i {
+        font-size: 11px;
+        opacity: 0.85;
+    }
+</style>
 
 <aside class="isp-sidebar" aria-label="Main Navigation">
     <div class="isp-sidebar-header">
@@ -21,144 +79,115 @@
     </div>
 
     <nav class="isp-sidebar-nav">
+        {{-- Dashboard --}}
         @if($can('dashboard.view'))
             <a href="{{ route('dashboard') }}" class="isp-nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}">
                 <i class="bi bi-speedometer2"></i> <span>Dashboard</span>
             </a>
         @endif
 
-        @if($can('clients.view') || $can('clients.manage') || $can('requests.manage'))
-            <div class="isp-nav-section">Client Management</div>
-            @if($can('requests.manage'))
-                <a href="{{ route('requests.index') }}" class="isp-nav-link {{ request()->routeIs('requests.*') ? 'active' : '' }}">
-                    <i class="bi bi-person-plus"></i> <span>New Requests</span>
-                </a>
-            @endif
-            @if($can('clients.manage'))
-                <a href="{{ route('clients.create') }}" class="isp-nav-link {{ request()->routeIs('clients.create') ? 'active' : '' }}">
-                    <i class="bi bi-plus-circle"></i> <span>Add Client</span>
-                </a>
-            @endif
-            @if($can('clients.view'))
-                <a href="{{ route('clients.index') }}" class="isp-nav-link {{ request()->routeIs('clients.index', 'clients.show', 'clients.edit') ? 'active' : '' }}">
-                    <i class="bi bi-people"></i> <span>Client List</span>
-                </a>
-                <a href="{{ route('clients.left') }}" class="isp-nav-link {{ request()->routeIs('clients.left') ? 'active' : '' }}">
-                    <i class="bi bi-person-dash"></i> <span>Left Clients</span>
-                </a>
-            @endif
+        {{-- 1. CONFIGURATION (Screenshot 1) --}}
+        @if($can('pops.manage') || $can('packages.view') \vert{}\vert{}$can('settings.manage'))
+            <div class="isp-menu-group">
+                <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuConfiguration" aria-expanded="{{ $isConfigOpen ? 'true' : 'false' }}">
+                    <span class="menu-left"><i class="bi bi-gear-fill"></i> <span>Configuration</span></span>
+                    <i class="bi bi-caret-down-fill small opacity-75"></i>
+                </button>
+                <div class="collapse {{ $isConfigOpen ? 'show' : '' }} isp-submenu" id="menuConfiguration">
+                    @if($can('pops.manage'))
+                        <a href="{{ route('pops.index') }}" class="isp-submenu-link {{ request()->routeIs('pops.index') && !request('tab') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Zone</span>
+                        </a>
+                        <a href="{{ route('pops.index', ['tab' => 'sub-zone']) }}" class="isp-submenu-link {{ request('tab') === 'sub-zone' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Sub Zone</span>
+                        </a>
+                        <a href="{{ route('pops.diagram') }}" class="isp-submenu-link {{ request()->routeIs('pops.diagram') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Box</span>
+                        </a>
+                    @endif
+                    @if($can('settings.manage'))
+                        <a href="{{ route('system.settings', ['tab' => 'connection-type']) }}" class="isp-submenu-link {{ request('tab') === 'connection-type' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Connection Type</span>
+                        </a>
+                        <a href="{{ route('system.settings', ['tab' => 'client-type']) }}" class="isp-submenu-link {{ request('tab') === 'client-type' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Client Type</span>
+                        </a>
+                        <a href="{{ route('system.settings', ['tab' => 'protocol-type']) }}" class="isp-submenu-link {{ request('tab') === 'protocol-type' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Protocol Type</span>
+                        </a>
+                        <a href="{{ route('system.settings', ['tab' => 'billing-status']) }}" class="isp-submenu-link {{ request('tab') === 'billing-status' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Billing Status</span>
+                        </a>
+                    @endif
+                    @if($can('packages.view'))
+                        <a href="{{ route('packages.index') }}" class="isp-submenu-link {{ request()->routeIs('packages.*') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Package</span>
+                        </a>
+                    @endif
+                    @if($can('settings.manage'))
+                        <a href="{{ route('system.settings', ['tab' => 'district']) }}" class="isp-submenu-link {{ request('tab') === 'district' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>District</span>
+                        </a>
+                        <a href="{{ route('system.settings', ['tab' => 'upazila']) }}" class="isp-submenu-link {{ request('tab') === 'upazila' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Upazila</span>
+                        </a>
+                    @endif
+                </div>
+            </div>
         @endif
 
-        @if($can('packages.view') || $can('subscriptions.manage'))
-            <div class="isp-nav-section">Packages &amp; Plans</div>
-            @if($can('packages.view'))
-                <a href="{{ route('packages.index') }}" class="isp-nav-link {{ request()->routeIs('packages.*') ? 'active' : '' }}">
-                    <i class="bi bi-box-seam"></i> <span>Internet Packages</span>
-                </a>
-            @endif
-            @if($can('subscriptions.manage'))
-                <a href="{{ route('subscriptions.index') }}" class="isp-nav-link {{ request()->routeIs('subscriptions.*') ? 'active' : '' }}">
-                    <i class="bi bi-arrow-repeat"></i> <span>Subscriptions</span>
-                </a>
-            @endif
+        {{-- 2. CLIENT (Screenshot 2) --}}
+        @if($can('clients.view') || $can('clients.manage') \vert{}\vert{}$can('requests.manage'))
+            <div class="isp-menu-group">
+                <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuClient" aria-expanded="{{ $isClientOpen ? 'true' : 'false' }}">
+                    <span class="menu-left"><i class="bi bi-person-lines-fill"></i> <span>Client</span></span>
+                    <i class="bi bi-caret-down-fill small opacity-75"></i>
+                </button>
+                <div class="collapse {{ $isClientOpen ? 'show' : '' }} isp-submenu" id="menuClient">
+                    @if($can('requests.manage'))
+                        <a href="{{ route('requests.index') }}" class="isp-submenu-link {{ request()->routeIs('requests.*') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>New Request</span>
+                        </a>
+                    @endif
+                    @if($can('clients.manage'))
+                        <a href="{{ route('clients.create') }}" class="isp-submenu-link {{ request()->routeIs('clients.create') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Add New</span>
+                        </a>
+                    @endif
+                    @if($can('clients.view'))
+                        <a href="{{ route('clients.index') }}" class="isp-submenu-link {{ request()->routeIs('clients.index', 'clients.show', 'clients.edit') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Client List</span>
+                        </a>
+                        <a href="{{ route('clients.left') }}" class="isp-submenu-link {{ request()->routeIs('clients.left') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Left Client</span>
+                        </a>
+                    @endif
+                    @if($can('subscriptions.manage'))
+                        <a href="{{ route('subscriptions.index') }}" class="isp-submenu-link {{ request()->routeIs('subscriptions.*') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Scheduler</span>
+                        </a>
+                    @endif
+                    @if($can('requests.manage'))
+                        <a href="{{ route('requests.create') }}" class="isp-submenu-link {{ request()->routeIs('requests.create') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Change Request</span>
+                        </a>
+                    @endif
+                    @if($can('roles.manage'))
+                        <a href="{{ route('system.roles') }}" class="isp-submenu-link {{ request()->routeIs('system.roles*') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Portal Manage</span>
+                        </a>
+                    @endif
+                </div>
+            </div>
         @endif
 
-        @if($can('invoices.view'))
-            <div class="isp-nav-section">Billing &amp; Accounts</div>
-            <a href="{{ route('billing.index') }}" class="isp-nav-link {{ request()->routeIs('billing.index', 'billing.show') ? 'active' : '' }}">
-                <i class="bi bi-receipt"></i> <span>Billing List</span>
-            </a>
-            <a href="{{ route('billing.payments') }}" class="isp-nav-link {{ request()->routeIs('billing.payments', 'billing.receipt') ? 'active' : '' }}">
-                <i class="bi bi-cash-coin"></i> <span>Daily Bill Collection</span>
-            </a>
-        @endif
-
+        {{-- 3. MIKROTIK SERVER (Screenshot 3) --}}
         @if($can('mikrotik.view'))
-            <div class="isp-nav-section">MikroTik &amp; Network</div>
-            <a href="{{ route('mikrotik.index') }}" class="isp-nav-link {{ request()->routeIs('mikrotik.index', 'mikrotik.edit') ? 'active' : '' }}">
-                <i class="bi bi-router"></i> <span>MikroTik Servers</span>
-            </a>
-            <a href="{{ route('mikrotik.connections') }}" class="isp-nav-link {{ request()->routeIs('mikrotik.connections') ? 'active' : '' }}">
-                <i class="bi bi-broadcast-pin"></i> <span>Active Connections</span>
-            </a>
-            @if($can('mikrotik.manage'))
-                <a href="{{ route('mikrotik.backups') }}" class="isp-nav-link {{ request()->routeIs('mikrotik.backups') ? 'active' : '' }}">
-                    <i class="bi bi-hdd-stack"></i> <span>Server Backup</span>
-                </a>
-                <a href="{{ route('mikrotik.import') }}" class="isp-nav-link {{ request()->routeIs('mikrotik.import') ? 'active' : '' }}">
-                    <i class="bi bi-cloud-download"></i> <span>Import From MikroTik</span>
-                </a>
-                <a href="{{ route('mikrotik.bulkImport') }}" class="isp-nav-link {{ request()->routeIs('mikrotik.bulkImport') ? 'active' : '' }}">
-                    <i class="bi bi-file-earmark-spreadsheet"></i> <span>Bulk Clients Import</span>
-                </a>
-            @endif
-            <a href="{{ route('mikrotik.logs') }}" class="isp-nav-link {{ request()->routeIs('mikrotik.logs') ? 'active' : '' }}">
-                <i class="bi bi-terminal"></i> <span>Router Logs</span>
-            </a>
-        @endif
-
-        @if($can('tickets.view'))
-            <div class="isp-nav-section">Support &amp; Ticketing</div>
-            <a href="{{ route('support.index') }}" class="isp-nav-link {{ request()->routeIs('support.index', 'support.show') ? 'active' : '' }}">
-                <i class="bi bi-headset"></i> <span>Client Support</span>
-            </a>
-            @if($can('tickets.manage'))
-                <a href="{{ route('support.categories') }}" class="isp-nav-link {{ request()->routeIs('support.categories') ? 'active' : '' }}">
-                    <i class="bi bi-tags"></i> <span>Support Category</span>
-                </a>
-            @endif
-            <a href="{{ route('support.history') }}" class="isp-nav-link {{ request()->routeIs('support.history') ? 'active' : '' }}">
-                <i class="bi bi-clock-history"></i> <span>Support History</span>
-            </a>
-        @endif
-
-        @if($can('pops.manage') || $can('employees.manage') || $can('tasks.view'))
-            <div class="isp-nav-section">Operations &amp; HR</div>
-            @if($can('pops.manage'))
-                <a href="{{ route('pops.index') }}" class="isp-nav-link {{ request()->routeIs('pops.index') ? 'active' : '' }}">
-                    <i class="bi bi-diagram-3"></i> <span>POP Management</span>
-                </a>
-                <a href="{{ route('pops.diagram') }}" class="isp-nav-link {{ request()->routeIs('pops.diagram') ? 'active' : '' }}">
-                    <i class="bi bi-bezier2"></i> <span>Network Diagram</span>
-                </a>
-            @endif
-            @if($can('employees.manage'))
-                <a href="{{ route('employees.index') }}" class="isp-nav-link {{ request()->routeIs('employees.index', 'employees.edit') ? 'active' : '' }}">
-                    <i class="bi bi-person-badge"></i> <span>HR &amp; Employees</span>
-                </a>
-                <a href="{{ route('employees.leaves') }}" class="isp-nav-link {{ request()->routeIs('employees.leaves') ? 'active' : '' }}">
-                    <i class="bi bi-calendar-check"></i> <span>Leave Management</span>
-                </a>
-            @endif
-            @if($can('employees.manage') || $can('tasks.view'))
-                <a href="{{ route('employees.tasks') }}" class="isp-nav-link {{ request()->routeIs('employees.tasks') ? 'active' : '' }}">
-                    <i class="bi bi-list-task"></i> <span>{{ $can('employees.manage') ? 'Task Management' : 'My Technical Tasks' }}</span>
-                </a>
-            @endif
-        @endif
-
-        @if($can('reports.view') || $can('roles.manage') || $can('logs.view') || $can('settings.manage'))
-            <div class="isp-nav-section">Reports &amp; System</div>
-            @if($can('reports.view'))
-                <a href="{{ route('reports.index') }}" class="isp-nav-link {{ request()->routeIs('reports.*') ? 'active' : '' }}">
-                    <i class="bi bi-bar-chart-line"></i> <span>Reports &amp; Analytics</span>
-                </a>
-            @endif
-            @if($can('roles.manage'))
-                <a href="{{ route('system.roles') }}" class="isp-nav-link {{ request()->routeIs('system.roles*') ? 'active' : '' }}">
-                    <i class="bi bi-shield-lock"></i> <span>Roles &amp; Permissions</span>
-                </a>
-            @endif
-            @if($can('logs.view'))
-                <a href="{{ route('system.logs') }}" class="isp-nav-link {{ request()->routeIs('system.logs') ? 'active' : '' }}">
-                    <i class="bi bi-journal-text"></i> <span>Activity Logs</span>
-                </a>
-            @endif
-            @if($can('settings.manage'))
-                <a href="{{ route('system.settings') }}" class="isp-nav-link {{ request()->routeIs('system.settings*') ? 'active' : '' }}">
-                    <i class="bi bi-gear"></i> <span>Configuration</span>
-                </a>
-            @endif
-        @endif
-    </nav>
-</aside>
+            <div class="isp-menu-group">
+                <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuMikrotik" aria-expanded="{{ $isMikrotikOpen ? 'true' : 'false' }}">
+                    <span class="menu-left"><i class="bi bi-hdd-rack-fill"></i> <span>Mikrotik Server</span></span>
+                    <i class="bi bi-caret-down-fill small opacity-75"></i>
+                </button>
+                <div class="collapse {{ $isMikrotikOpen ? 'show' : '' }} isp-submenu" id="menuMikrotik">
+                    <a href="{{ route('mikrotik.index') }}" class="isp-submenu-link {{ request()->routeIs('mikrotik.index', 'mikrotik.edit') ? 'active' : '' }}">
+                        <i class="bi bi-record
