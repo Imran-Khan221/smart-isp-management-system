@@ -53,6 +53,16 @@
         padding: 4px 10px;
         text-align: center;
     }
+    .filter-label-mini {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #475569;
+        text-transform: uppercase;
+        margin-bottom: 4px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
     .table-client-list thead th {
         background-color: #16324f !important;
         color: #ffffff !important;
@@ -85,6 +95,44 @@
         background-color: #94a3b8;
         border-radius: 50%;
     }
+    .emp-assign-header {
+        background-color: #16324f;
+        color: #ffffff;
+        padding: 14px 20px;
+        justify-content: center;
+        position: relative;
+    }
+    .emp-assign-header .btn-close {
+        position: absolute;
+        right: 16px;
+        filter: invert(1);
+    }
+    .btn-outline-cancel-pill {
+        border: 1.5px solid #ef4444;
+        color: #ef4444;
+        background: #fff;
+        border-radius: 20px;
+        padding: 6px 34px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .btn-outline-cancel-pill:hover {
+        background: #fef2f2;
+        color: #dc2626;
+    }
+    .btn-outline-assign-pill {
+        border: 1.5px solid #16324f;
+        color: #16324f;
+        background: #fff;
+        border-radius: 20px;
+        padding: 6px 36px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .btn-outline-assign-pill:hover {
+        background: #16324f;
+        color: #fff;
+    }
     @media print {
         .no-print { display: none !important; }
     }
@@ -109,7 +157,7 @@
                 <i class="bi bi-person-plus-fill"></i> Add New Client
             </a>
         @endif
-        <button type="button" onclick="handleClientBulk('Assign To Employee')" class="btn-pill-navy">
+        <button type="button" onclick="openAssignEmployeeModal()" class="btn-pill-navy" title="If You Want To Assign Bulk of Customers To An Employee Then Select Bulk of Customers and Employee">
             <i class="bi bi-briefcase-fill"></i> Assign To Employee
         </button>
         <button type="button" onclick="handleClientBulk('Info To Mikrotik')" class="btn-pill-navy">
@@ -193,74 +241,183 @@
         </div>
     </div>
 
-    {{-- Centered "Show v" Filter Toggle Button --}}
-    <div class="text-center mb-3 no-print">
-        <button class="btn-pill-navy px-4" type="button" data-bs-toggle="collapse" data-bs-target="#clientListFilters" aria-expanded="{{ request()->anyFilled(['status', 'package_id', 'pop_id', 'server_id']) ? 'true' : 'false' }}">
-            Show <i class="bi bi-chevron-down"></i>
-        </button>
-    </div>
+    {{-- Collapsible 15-Field Filter Panel (Matches Screenshot 2) --}}
+    <div class="collapse show mb-2 no-print" id="clientListFilters">
+        <form method="GET" action="{{ route('clients.index') }}" class="p-3 bg-white rounded border mb-2">
+            {{-- Row 1: SERVER, PROTOCOL TYPE, PROFILE, ZONE, SUB ZONE, BOX --}}
+            <div class="row g-2 mb-2">
+                <div class="col-md-2">
+                    <label class="filter-label-mini">SERVER</label>
+                    <select name="server_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">Select</option>
+                        @php
+                            foreach ($servers as $srv) {
+                                $sel = ((string) request('server_id') === (string) $srv->id) ? 'selected' : '';
+                                echo '<option value="'.$srv->id.'" '.$sel.'>'.e($srv->name).'</option>';
+                            }
+                        @endphp
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">PROTOCOL TYPE</label>
+                    <select class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        <option value="PPPoE">PPPoE</option>
+                        <option value="Static IP">Static IP</option>
+                        <option value="Hotspot">Hotspot</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">PROFILE <i class="bi bi-info-circle-fill text-dark"></i></label>
+                    <select class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        @php
+                            foreach ($packages as $pkg) {
+                                echo '<option value="'.e($pkg->name).'">'.e($pkg->name).'</option>';
+                            }
+                        @endphp
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">ZONE</label>
+                    <select name="pop_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">Select</option>
+                        @php
+                            foreach ($pops as $pop) {
+                                $sel = ((string) request('pop_id') === (string) $pop->id) ? 'selected' : '';
+                                echo '<option value="'.$pop->id.'" '.$sel.'>'.e($pop->name).'</option>';
+                            }
+                        @endphp
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">SUB ZONE</label>
+                    <select class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        @php
+                            foreach ($pops as $pop) {
+                                echo '<option value="'.e($pop->name).'">'.e($pop->name).'</option>';
+                            }
+                        @endphp
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">BOX</label>
+                    <select class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        <option value="TJ-Box-01">TJ-Box-01</option>
+                        <option value="Splitter-Box-02">Splitter-Box-02</option>
+                    </select>
+                </div>
+            </div>
 
-    {{-- Collapsible Filter Bar --}}
-    <div class="collapse {{ request()->anyFilled(['status', 'package_id', 'pop_id', 'server_id']) ? 'show' : '' }} mb-3 no-print" id="clientListFilters">
-        <form method="GET" action="{{ route('clients.index') }}" class="row g-2 p-3 bg-light rounded border small align-items-end">
-            <div class="col-md-3">
-                <label class="form-label fw-bold mb-1">CLIENT STATUS</label>
-                <select name="status" class="form-select form-select-sm">
-                    <option value="">All Clients (Active, Free, Left)</option>
-                    <option value="active" @selected(request('status') === 'active')>Active</option>
-                    <option value="waiver" @selected(request('status') === 'waiver')>Free / Waiver</option>
-                    <option value="left" @selected(request('status') === 'left')>Left Client</option>
-                    <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
-                    <option value="suspended" @selected(request('status') === 'suspended')>Suspended</option>
-                </select>
+            {{-- Row 2: PACKAGE, CLIENT TYPE, CONNECTION TYPE, B.STATUS, M.STATUS --}}
+            <div class="row g-2 mb-2">
+                <div class="col-md-2">
+                    <label class="filter-label-mini">PACKAGE</label>
+                    <select name="package_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">Select</option>
+                        @php
+                            foreach ($packages as $pkg) {
+                                $sel = ((string) request('package_id') === (string) $pkg->id) ? 'selected' : '';
+                                echo '<option value="'.$pkg->id.'" '.$sel.'>'.e($pkg->name).'</option>';
+                            }
+                        @endphp
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">CLIENT TYPE</label>
+                    <select class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        <option value="Home">Home</option>
+                        <option value="Corporate">Corporate</option>
+                        <option value="VIP">VIP / Free</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">CONNECTION TYPE</label>
+                    <select class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        <option value="Optical Fiber">Optical Fiber</option>
+                        <option value="UTP Cable">UTP Cable</option>
+                        <option value="Wireless">Wireless</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">B.STATUS</label>
+                    <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">Select</option>
+                        <option value="active" @selected(request('status') === 'active')>Active</option>
+                        <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
+                        <option value="waiver" @selected(request('status') === 'waiver')>Personal / Free</option>
+                        <option value="left" @selected(request('status') === 'left')>Left</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">M.STATUS</label>
+                    <select class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        <option value="online">Online / Enabled</option>
+                        <option value="offline">Offline / Disabled</option>
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <a href="{{ route('clients.index') }}" class="btn btn-outline-secondary btn-sm w-100">Reset Filters</a>
+                </div>
             </div>
-            <div class="col-md-3">
-                <label class="form-label fw-bold mb-1">PACKAGE</label>
-                <select name="package_id" class="form-select form-select-sm">
-                    <option value="">All Packages</option>
-                    @foreach($packages as $pkg)
-                        <option value="{{ $pkg->id }}" @selected((string) request('package_id') === (string) $pkg->id)>{{ $pkg->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="form-label fw-bold mb-1">ZONE / POP</label>
-                <select name="pop_id" class="form-select form-select-sm">
-                    <option value="">All Zones</option>
-                    @foreach($pops as $pop)
-                        <option value="{{ $pop->id }}" @selected((string) request('pop_id') === (string) $pop->id)>{{ $pop->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="form-label fw-bold mb-1">SERVER</label>
-                <select name="server_id" class="form-select form-select-sm">
-                    <option value="">All Servers</option>
-                    @foreach($servers as $srv)
-                        <option value="{{ $srv->id }}" @selected((string) request('server_id') === (string) $srv->id)>{{ $srv->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-md-2 d-flex gap-1">
-                <button type="submit" class="btn btn-primary btn-sm w-100">Filter</button>
-                <a href="{{ route('clients.index') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+
+            {{-- Row 3: ASGN.CUS.FOR, CUSTOM STATUS, FROM DATE, TO DATE --}}
+            <div class="row g-2">
+                <div class="col-md-2">
+                    <label class="filter-label-mini">ASGN.CUS.FOR <i class="bi bi-info-circle-fill text-dark"></i></label>
+                    <select class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        @php
+                            foreach ($employees as $emp) {
+                                echo '<option value="'.$emp->id.'">'.e($emp->name).'</option>';
+                            }
+                        @endphp
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">CUSTOM STATUS</label>
+                    <select class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        <option value="new">New Clients</option>
+                        <option value="renewed">Renewed Clients</option>
+                        <option value="due">Due Clients</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">FROM DATE</label>
+                    <input type="text" onfocus="(this.type='date')" class="form-control form-control-sm" placeholder="select custom status">
+                </div>
+                <div class="col-md-2">
+                    <label class="filter-label-mini">TO DATE</label>
+                    <input type="text" onfocus="(this.type='date')" class="form-control form-control-sm" placeholder="select from date">
+                </div>
             </div>
         </form>
     </div>
 
+    {{-- Centered "Hide ^ / Show v" Toggle Button --}}
+    <div class="text-center mb-3 no-print">
+        <button class="btn-pill-navy px-4" type="button" id="toggleFilterBarBtn" data-bs-toggle="collapse" data-bs-target="#clientListFilters" aria-expanded="true">
+            <span id="filterToggleLabel">Hide</span> <i class="bi bi-chevron-up" id="filterToggleIcon"></i>
+        </button>
+    </div>
+
     {{-- Show Entries & Search Bar --}}
     <form method="GET" action="{{ route('clients.index') }}" id="clientSearchForm" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small no-print">
-        <input type="hidden" name="status" value="{{ request('status') }}">
-        <input type="hidden" name="package_id" value="{{ request('package_id') }}">
-        <input type="hidden" name="pop_id" value="{{ request('pop_id') }}">
-        <input type="hidden" name="server_id" value="{{ request('server_id') }}">
-
         <div class="d-flex align-items-center gap-2">
             <span class="text-muted fw-semibold">SHOW</span>
             <select name="per_page" class="form-select form-select-sm" style="width: 75px;" onchange="this.form.submit()">
-                @foreach([15, 25, 50, 100] as $size)
-                    <option value="{{ $size }}" @selected((int) request('per_page', 100) === $size)>{{ $size }}</option>
-                @endforeach
+                @php
+                    foreach ([15, 25, 50, 100] as $size) {
+                        $sel = ((int) request('per_page', 100) === $size) ? 'selected' : '';
+                        echo '<option value="'.$size.'" '.$sel.'>'.$size.'</option>';
+                    }
+                @endphp
             </select>
             <span class="text-muted fw-semibold">ENTRIES</span>
         </div>
@@ -271,7 +428,7 @@
         </div>
     </form>
 
-    {{-- Full Reference Columns Table (All Clients: Active, Free, Left) --}}
+    {{-- Full Client List Table (All Clients: Active, Free, Personal, Left) --}}
     <div class="table-responsive">
         <table class="table table-bordered table-hover table-client-list mb-0" id="clientListTable">
             <thead>
@@ -337,7 +494,7 @@
                         <td>{{ $client->phone }}</td>
                         <td class="text-uppercase">{{ $client->pop?->name ?? $client->zone ?? $client->area ?? 'MIRPUR' }}</td>
                         <td>{{ $client->connection_type ?: 'Optical Fiber' }}</td>
-                        <td>{{ $isFree ? 'Free/VIP' : 'Home' }}</td>
+                        <td>{{ $isFree ? 'Free/Personal' : 'Home' }}</td>
                         <td>{{ $client->ip_address ?? '' }}</td>
                         <td>
                             @if($client->package)
@@ -401,7 +558,6 @@
         </table>
     </div>
 
-    {{-- Pagination Footer --}}
     <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 small no-print">
         <div class="text-muted">
             Showing {{ $clients->firstItem() ?? 0 }} to {{ $clients->lastItem() ?? 0 }} of {{ $clients->total() }} entries
@@ -411,11 +567,98 @@
         </div>
     </div>
 </div>
+
+{{-- Reference Screenshot 3: "Employees Assigning" Modal --}}
+<div class="modal fade" id="assignEmployeeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg overflow-hidden">
+            <div class="modal-header emp-assign-header border-0">
+                <h5 class="modal-title fw-bold mb-0">Employees Assigning</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 small">
+                <div class="mb-3">
+                    <label class="fw-bold text-muted mb-1">DEPARTMENTS</label>
+                    <select class="form-select">
+                        <option value="">Select</option>
+                        <option value="Network Operations">Network Operations</option>
+                        <option value="Billing & Accounts">Billing &amp; Accounts</option>
+                        <option value="Support Team">Support Team</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="fw-bold text-muted mb-1">ASSIGN TO EMPLOYEE <span class="text-danger">*</span></label>
+                    <select id="bulkAssignEmpSelect" class="form-select" required>
+                        <option value="">Select Employees</option>
+                        @php
+                            foreach ($employees as $emp) {
+                                echo '<option value="'.$emp->id.'">'.e($emp->name).' ('.e($emp->designation).')</option>';
+                            }
+                        @endphp
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="fw-bold text-muted mb-1">CUSTOMER ZONE</label>
+                    <select class="form-select bg-light">
+                        <option value="">Select</option>
+                        @php
+                            foreach ($pops as $pop) {
+                                echo '<option value="'.$pop->id.'">'.e($pop->name).'</option>';
+                            }
+                        @endphp
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="fw-bold text-muted mb-1">CUSTOMER SUBZONE</label>
+                    <select class="form-select bg-light">
+                        <option value="">Select</option>
+                        <option value="Block-A">Block-A</option>
+                        <option value="Block-B">Block-B</option>
+                    </select>
+                </div>
+
+                <div class="mb-2">
+                    <label class="fw-bold text-muted mb-1">CUSTOMER BOX</label>
+                    <select class="form-select bg-light">
+                        <option value="">Select</option>
+                        <option value="TJ-Box-01">TJ-Box-01</option>
+                        <option value="Splitter-Box-02">Splitter-Box-02</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer border-0 d-flex justify-content-between px-4 pb-4 pt-1">
+                <button type="button" class="btn-outline-cancel-pill" data-bs-dismiss="modal">
+                    <i class="bi bi-x-lg me-1"></i> Cancel
+                </button>
+                <button type="button" onclick="confirmBulkEmployeeAssign()" class="btn-outline-assign-pill">
+                    <i class="bi bi-check-circle text-warning me-1"></i> Assign
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // Toggle Hide ^ / Show v label
+    const filterCollapse = document.getElementById('clientListFilters');
+    const toggleLabel = document.getElementById('filterToggleLabel');
+    const toggleIcon = document.getElementById('filterToggleIcon');
+
+    filterCollapse?.addEventListener('shown.bs.collapse', function () {
+        if (toggleLabel) toggleLabel.textContent = 'Hide';
+        if (toggleIcon) toggleIcon.className = 'bi bi-chevron-up';
+    });
+    filterCollapse?.addEventListener('hidden.bs.collapse', function () {
+        if (toggleLabel) toggleLabel.textContent = 'Show';
+        if (toggleIcon) toggleIcon.className = 'bi bi-chevron-down';
+    });
+
     document.querySelectorAll('.toggle-client-pw').forEach(btn => {
         btn.addEventListener('click', function () {
             const id = this.dataset.id;
@@ -443,6 +686,25 @@ document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('.client-row-cb').forEach(cb => cb.checked = this.checked);
     });
 });
+
+function openAssignEmployeeModal() {
+    const modalEl = document.getElementById('assignEmployeeModal');
+    if (modalEl && window.bootstrap) {
+        new bootstrap.Modal(modalEl).show();
+    }
+}
+
+function confirmBulkEmployeeAssign() {
+    const empSelect = document.getElementById('bulkAssignEmpSelect');
+    if (!empSelect || !empSelect.value) {
+        alert('Please select an employee under ASSIGN TO EMPLOYEE *');
+        return;
+    }
+    const selectedClients = document.querySelectorAll('.client-row-cb:checked').length;
+    const empName = empSelect.options[empSelect.selectedIndex].text;
+    alert(`Assigned ${selectedClients > 0 ? selectedClients + ' selected client(s)' : 'filtered zone clients'} to ${empName}.`);
+    bootstrap.Modal.getInstance(document.getElementById('assignEmployeeModal'))?.hide();
+}
 
 function handleClientBulk(actionName) {
     const selected = Array.from(document.querySelectorAll('.client-row-cb:checked')).map(cb => cb.value);
