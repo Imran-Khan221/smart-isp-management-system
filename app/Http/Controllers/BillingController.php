@@ -7,6 +7,7 @@ use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\BillingService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -14,6 +15,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class BillingController extends Controller
@@ -135,42 +137,161 @@ class BillingController extends Controller
         return back()->with('success', "Invoice {$invoice->invoice_number} marked as void.");
     }
 
-    public function payments(Request $request): View
+    public function payments(Request $request): View|StreamedResponse
     {
-        $query = Payment::with(['client', 'invoice', 'receiver']);
+        $query = Payment::with(['client.user', 'client.package', 'invoice', 'receiver']);
+
+        // Filters
+        if ($clientId = $request->string('client_id')->toString()) {
+            $query->where('client_id', $clientId);
+        }
+
+        if ($fromDate = $request->string('from_date')->toString()) {
+            $query->whereDate('payment_date', '>=', $fromDate);
+        }
+
+        if ($toDate = $request->string('to_date')->toString()) {
+            $query->whereDate('payment_date', '<=', $toDate);
+        }
+
+        if ($receivedBy = $request->string('received_by')->toString()) {
+            $query->where('received_by', $receivedBy);
+        }
+
+        if ($method = $request->string('payment_method')->toString()) {
+            $query->where('payment_method', $method);
+        }
+
+        if ($transStatus = $request->string('trans_status')->toString()) {
+            $query->whereHas('invoice', fn ($iq) => $iq->where('status', $transStatus));
+        }
 
         if ($search = $request->string('search')->trim()->toString()) {
             $query->where(function ($q) use ($search) {
                 $q->where('receipt_number', 'like', "%{$search}%")
                     ->orWhere('transaction_id', 'like', "%{$search}%")
-                    ->orWhereHas('client', fn ($cq) => $cq->where('name', 'like', "%{$search}%")->orWhere('customer_id', 'like', "%{$search}%"));
+                    ->orWhere('notes', 'like', "%{$search}%")
+                    ->orWhereHas('client', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%")
+                            ->orWhere('customer_id', 'like', "%{$search}%")
+                            ->orWhere('phone', 'like', "%{$search}%");
+                    });
             });
         }
-        if ($method = $request->string('payment_method')->toString()) {
-            $query->where('payment_method', $method);
-        }
-        if ($date = $request->string('date')->toString()) {
-            $query->whereDate('payment_date', $date);
+
+        // CSV Export support
+        if ($request->get('export') === 'csv') {
+            $rows = (clone $query)->latest('payment_date')->get();
+            $filename = 'daily-bill-collection-'.now()->format('Y-m-d').'.csv';
+
+            return response()->streamDownload(function () use ($rows) {
+                $handle = fopen('php://output', 'w');
+                fputcsv($handle, ['Date', 'C.Code', 'UserName', 'Cus.Name', 'MobileNo', 'Note/Remarks', 'M.Bill', 'Received', 'VAT', 'Discount', 'BalanceDue', 'PaymentMethod', 'ReceivedBy']);
+                foreach ($rows as $pay) {
+                    $username = $pay->client?->user?->username ?? $pay->client?->customer_id ?? '-';
+                    fputcsv($handle, [
+                        $pay->payment_date?->format('d M Y h:i A'),
+                        $pay->client?->customer_id,
+                        $username,
+                        $pay->client?->name,
+                        $pay->client?->phone,
+                        $pay->notes,
+                        $pay->invoice?->total_amount ?? $pay->amount,
+                        $pay->amount,
+                        $pay->invoice?->tax_amount ?? 0,
+                        $pay->invoice?->discount ?? 0,
+                        $pay->invoice?->due_amount ?? 0,
+                        strtoupper($pay->payment_method),
+                        $pay->receiver?->name,
+                    ]);
+                }
+                fclose($handle);
+            }, $filename);
         }
 
-        $payments = $query->latest('payment_date')->paginate(15)->withQueryString();
-        $dailyTotal = (float) Payment::whereDate('payment_date', $request->string('date')->toString() ?: now()->toDateString())->sum('amount');
-        $monthlyTotal = (float) Payment::whereBetween('payment_date', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount');
+        // Totals calculation matching filtered query
+        $filteredPayments = (clone $query)->get();
+        $totalReceived = (float) $filteredPayments->sum('amount');
+        $totalDiscount = (float) $filteredPayments->sum(fn ($p) => (float) ($p->invoice?->discount ?? 0));
+        $totalDue = (float) Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount');
+
+        $perPage = in_array((int) $request->get('per_page'), [10, 25, 50, 100]) ? (int) $request->get('per_page') : 25;
+        $payments = $query->latest('payment_date')->paginate($perPage)->withQueryString();
+
+        // All portal clients & open invoices for Receive Bill search
+        $allClients = Client::with(['user', 'package', 'invoices' => function ($q) {
+            $q->whereIn('status', ['unpaid', 'partial', 'overdue'])->latest();
+        }])->orderBy('name')->get();
+
+        $staffUsers = User::whereHas('role', fn ($q) => $q->where('name', '!=', 'customer'))->orderBy('name')->get();
         $openInvoices = Invoice::with('client')->whereIn('status', ['unpaid', 'partial', 'overdue'])->latest()->get();
 
-        return view('billing.payments', compact('payments', 'dailyTotal', 'monthlyTotal', 'openInvoices'));
+        return view('billing.payments', compact(
+            'payments',
+            'totalReceived',
+            'totalDiscount',
+            'totalDue',
+            'allClients',
+            'staffUsers',
+            'openInvoices'
+        ));
     }
 
-    public function storePayment(StorePaymentRequest $request): RedirectResponse
+    public function storePayment(Request $request): RedirectResponse
     {
-        $data = $request->validated();
-        $invoice = Invoice::findOrFail($data['invoice_id']);
+        $data = $request->validate([
+            'client_id' => ['nullable', 'exists:clients,id'],
+            'invoice_id' => ['nullable', 'exists:invoices,id'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'discount' => ['nullable', 'numeric', 'min:0'],
+            'payment_method' => ['required', 'string', 'max:50'],
+            'transaction_id' => ['nullable', 'string', 'max:100'],
+            'payment_date' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
 
         try {
+            $invoice = null;
+
+            if (! empty($data['invoice_id'])) {
+                $invoice = Invoice::findOrFail($data['invoice_id']);
+            } elseif (! empty($data['client_id'])) {
+                $client = Client::with('package')->findOrFail($data['client_id']);
+                // Check if client already has an open invoice
+                $invoice = Invoice::where('client_id', $client->id)
+                    ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                    ->latest()
+                    ->first();
+
+                // If no open invoice exists, auto-create one for this payment
+                if (! $invoice) {
+                    $billAmount = (float) $data['amount'] + (float) ($data['discount'] ?? 0);
+                    $invoice = $this->billingService->createSingleInvoice($client, [
+                        'billing_month' => now()->format('Y-m'),
+                        'subtotal' => $billAmount,
+                        'discount' => (float) ($data['discount'] ?? 0),
+                        'due_date' => now()->toDateString(),
+                        'description' => 'Monthly Internet Bill ('.now()->format('M Y').')',
+                        'notes' => $data['notes'] ?? null,
+                    ], $request->user());
+                }
+            } else {
+                return back()->withInput()->with('error', 'Please select a client or invoice.');
+            }
+
+            if (! empty($data['discount']) && (float) $data['discount'] > 0 && (float) $invoice->discount == 0) {
+                $discount = (float) $data['discount'];
+                $invoice->update([
+                    'discount' => $discount,
+                    'total_amount' => max(0, (float) $invoice->total_amount - $discount),
+                    'due_amount' => max(0, (float) $invoice->due_amount - $discount),
+                ]);
+            }
+
             $payment = $this->billingService->recordPayment($invoice, $data, $request->user());
 
-            return redirect()->route('billing.receipt', $payment)
-                ->with('success', "Payment {$payment->receipt_number} of ৳".number_format((float) $payment->amount, 2).' recorded successfully.');
+            return redirect()->route('billing.payments')
+                ->with('success', "Bill Received! Receipt #{$payment->receipt_number} of ৳".number_format((float) $payment->amount, 2).' recorded successfully.');
         } catch (Throwable $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
