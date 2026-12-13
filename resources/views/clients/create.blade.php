@@ -126,24 +126,24 @@
 <form action="{{ route('clients.store') }}" method="POST">
     @csrf
 
-    {{-- SECTION 1: Personal & Contact Information --}}
+    {{-- SECTION 1: Personal & Contact Information (Only CUSTOMER NAME * required; C.CODE auto & manual) --}}
     <div class="saas-card mb-4">
         <div class="section-banner-navy">
             <div class="title"><i class="bi bi-person-badge-fill"></i> Personal &amp; Contact Information</div>
-            <div class="subtitle">Fill Up All Required(<span class="text-danger fw-bold">*</span>) Field Data</div>
+            <div class="subtitle">Fill Up Required(<span class="text-danger fw-bold">*</span>) Field Data (Other fields are optional)</div>
         </div>
         <div class="p-4 row g-3">
             <div class="col-md-2">
-                <label class="field-label-upper">C.CODE / ID <span class="text-danger">*</span></label>
-                <input type="text" name="customer_id" class="form-control form-pill-input fw-bold" value="{{ old('customer_id', $nextCustomerId) }}" required>
+                <label class="field-label-upper">C.CODE / ID (AUTO / MANUAL)</label>
+                <input type="text" name="customer_id" class="form-control form-pill-input fw-bold" value="{{ old('customer_id', $nextCustomerId) }}" placeholder="Auto or Manual">
             </div>
             <div class="col-md-4">
                 <label class="field-label-upper">CUSTOMER NAME <span class="text-danger">*</span></label>
                 <input type="text" name="name" class="form-control form-pill-input" placeholder="Full Name" value="{{ old('name') }}" required>
             </div>
             <div class="col-md-3">
-                <label class="field-label-upper">MOBILE NUMBER <span class="text-danger">*</span></label>
-                <input type="text" name="phone" class="form-control form-pill-input" placeholder="017XXXXXXXX" value="{{ old('phone') }}" required>
+                <label class="field-label-upper">MOBILE NUMBER</label>
+                <input type="text" name="phone" class="form-control form-pill-input" placeholder="017XXXXXXXX" value="{{ old('phone') }}">
             </div>
             <div class="col-md-3">
                 <label class="field-label-upper">EMAIL ADDRESS</label>
@@ -156,10 +156,10 @@
             </div>
             <div class="col-md-3">
                 <label class="field-label-upper">
-                    DISTRICT <span class="text-danger">*</span>
+                    DISTRICT
                     <a href="{{ route('system.settings', ['tab' => 'district']) }}" target="_blank" class="badge-mini-plus">+ DISTRICT</a>
                 </label>
-                <select id="districtSelect" class="form-select form-pill-select" required>
+                <select id="districtSelect" class="form-select form-pill-select">
                     <option value="">Select</option>
                     @foreach($districts as $dist)
                         @php $dName = strtoupper($dist['name'] ?? ''); @endphp
@@ -169,23 +169,23 @@
             </div>
             <div class="col-md-3">
                 <label class="field-label-upper">
-                    UPAZILA / AREA <span class="text-danger">*</span>
+                    UPAZILA / AREA
                     <a href="{{ route('system.settings', ['tab' => 'upazila']) }}" target="_blank" class="badge-mini-plus">+ UPAZILA</a>
                 </label>
-                <select name="area" id="upazilaSelect" class="form-select form-pill-select" required>
+                <select name="area" id="upazilaSelect" class="form-select form-pill-select">
                     <option value="">Select Area</option>
                     @foreach($upazilas as $upz)
                         @php
                             $uName = $upz['name'] ?? '';
                             $uDist = strtoupper($upz['code'] ?? 'DHAKA');
                         @endphp
-                        <option value="{{ $uName }}" data-district="{{ $uDist }}" @selected(old('area', 'Mirpur') === $uName)>{{ $uName }}</option>
+                        <option value="{{ $uName }}" data-district="{{ $uDist }}" @selected(old('area') === $uName)>{{ $uName }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="field-label-upper">FULL ADDRESS <span class="text-danger">*</span></label>
-                <input type="text" name="address" class="form-control form-pill-input" placeholder="House, Road, Block" value="{{ old('address') }}" required>
+                <label class="field-label-upper">FULL ADDRESS</label>
+                <input type="text" name="address" class="form-control form-pill-input" placeholder="House, Road, Block" value="{{ old('address') }}">
             </div>
         </div>
     </div>
@@ -227,7 +227,6 @@
                 </select>
             </div>
 
-            {{-- SUB ZONE Auto Dropdown --}}
             <div class="col-md-4">
                 <label class="field-label-upper">
                     SUB ZONE
@@ -372,7 +371,6 @@
                 <input type="date" name="installation_date" class="form-control form-pill-input" value="{{ old('installation_date', now()->toDateString()) }}">
             </div>
 
-            {{-- MONTHLY BILL (Auto from Package + Editable Icon) --}}
             <div class="col-md-3">
                 <label class="field-label-upper">MONTHLY BILL <span class="text-danger">*</span></label>
                 <div class="d-flex align-items-center gap-2">
@@ -383,7 +381,6 @@
                 </div>
             </div>
 
-            {{-- BILLING START MONTH with Interactive Month/Year Grid Popup --}}
             @php
                 $monthsList = [
                     '01' => 'Jan', '02' => 'Feb', '03' => 'Mar', '04' => 'Apr',
