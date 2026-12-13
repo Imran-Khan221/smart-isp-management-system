@@ -3,7 +3,8 @@
     $can = fn (string $perm) => $user && $user->hasPermission($perm);
 
     // Active menu states for collapsible groups
-    $isConfigOpen = request()->routeIs('pops.*', 'packages.*', 'system.settings*');
+    $isConfigOpen = request()->routeIs('pops.index', 'pops.diagram', 'packages.*', 'system.settings*') && !in_array(request('tab'), ['pop-package', 'tariff-config', 'add-pop', 'pop-list', 'pop-funding', 'pgw-payments', 'pgw-settlement', 'pop-notice']);
+    $isPopMenuOpen = in_array(request('tab'), ['pop-package', 'tariff-config', 'add-pop', 'pop-list', 'pop-funding', 'pgw-payments', 'pgw-settlement', 'pop-notice']);
     $isClientOpen = request()->routeIs('requests.*', 'clients.*', 'subscriptions.*', 'system.roles*');
     $isMikrotikOpen = request()->routeIs('mikrotik.*');
     $isBillingOpen = request()->routeIs('billing.*');
@@ -242,7 +243,7 @@
             </div>
         @endif
 
-        {{-- 5. HR & PAYROLL (Reference Screenshot) --}}
+        {{-- 5. HR & PAYROLL --}}
         @if($can('employees.manage') or $can('tasks.view'))
             <div class="isp-menu-group">
                 <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuHr" aria-expanded="{{ $isHrOpen ? 'true' : 'false' }}">
@@ -290,6 +291,42 @@
                     @endif
                     <a href="{{ route('employees.tasks') }}" class="isp-submenu-link {{ request()->routeIs('employees.tasks') ? 'active' : '' }}">
                         <i class="bi bi-record-circle"></i> <span>{{ $can('employees.manage') ? 'Task Management' : 'My Technical Tasks' }}</span>
+                    </a>
+                </div>
+            </div>
+        @endif
+
+        {{-- 6. POP (Reference Screenshot with 8 Sub-Tabs) --}}
+        @if($can('pops.manage'))
+            <div class="isp-menu-group">
+                <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuPopModule" aria-expanded="{{ $isPopMenuOpen ? 'true' : 'false' }}">
+                    <span class="menu-left"><i class="bi bi-people-fill"></i> <span>POP</span></span>
+                    <i class="bi bi-caret-down-fill small"></i>
+                </button>
+                <div class="collapse {{ $isPopMenuOpen ? 'show' : '' }} isp-submenu" id="menuPopModule">
+                    <a href="{{ route('pops.index', ['tab' => 'pop-package']) }}" class="isp-submenu-link {{ request('tab') === 'pop-package' ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>Package</span>
+                    </a>
+                    <a href="{{ route('pops.index', ['tab' => 'tariff-config']) }}" class="isp-submenu-link {{ request('tab') === 'tariff-config' ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>Tariff Config</span>
+                    </a>
+                    <a href="{{ route('pops.index', ['tab' => 'add-pop']) }}" class="isp-submenu-link {{ request('tab') === 'add-pop' ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>Add POP</span>
+                    </a>
+                    <a href="{{ route('pops.index', ['tab' => 'pop-list']) }}" class="isp-submenu-link {{ request('tab') === 'pop-list' ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>POP List</span>
+                    </a>
+                    <a href="{{ route('pops.index', ['tab' => 'pop-funding']) }}" class="isp-submenu-link {{ request('tab') === 'pop-funding' ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>POP Funding</span>
+                    </a>
+                    <a href="{{ route('pops.index', ['tab' => 'pgw-payments']) }}" class="isp-submenu-link {{ request('tab') === 'pgw-payments' ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>Client PGW Payments</span>
+                    </a>
+                    <a href="{{ route('pops.index', ['tab' => 'pgw-settlement']) }}" class="isp-submenu-link {{ request('tab') === 'pgw-settlement' ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>PGW Transaction Settlement</span>
+                    </a>
+                    <a href="{{ route('pops.index', ['tab' => 'pop-notice']) }}" class="isp-submenu-link {{ request('tab') === 'pop-notice' ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>POP Notice</span>
                     </a>
                 </div>
             </div>
