@@ -24,7 +24,7 @@ class SystemController extends Controller
 
     public function updateRolePermissions(Request $request, Role $role): RedirectResponse
     {
-        if ($role->name === 'super_admin' || $role->name === 'customer') {
+        if ($role->name === 'super_admin' or $role->name === 'customer') {
             return back()->with('error', 'Super Admin and Customer base permissions are locked by system policy.');
         }
 
@@ -53,15 +53,104 @@ class SystemController extends Controller
         return view('system.logs', compact('logs'));
     }
 
-    public function settings(): View
+    public function settings(Request $request): View
     {
+        $activeTab = $request->string('tab')->toString() ?: 'general';
         $settings = Setting::orderBy('group')->orderBy('key')->get()->groupBy('group');
 
-        return view('system.settings', compact('settings'));
+        $defaults = [
+            'connection-type' => [
+                ['name' => 'Optical Fiber (FTTH)', 'code' => 'FTTH', 'status' => 'Active'],
+                ['name' => 'CAT-5 / CAT-6 UTP Cable', 'code' => 'UTP', 'status' => 'Active'],
+                ['name' => 'Wireless Radio / Point-to-Point', 'code' => 'P2P', 'status' => 'Active'],
+            ],
+            'client-type' => [
+                ['name' => 'Home User', 'code' => 'HOME', 'status' => 'Active'],
+                ['name' => 'Corporate / SME', 'code' => 'CORP', 'status' => 'Active'],
+                ['name' => 'SOHO / Freelancer', 'code' => 'SOHO', 'status' => 'Active'],
+                ['name' => 'VIP / Complimentary', 'code' => 'VIP', 'status' => 'Active'],
+            ],
+            'protocol-type' => [
+                ['name' => 'PPPoE', 'code' => 'PPPOE', 'status' => 'Active'],
+                ['name' => 'Static IP', 'code' => 'STATIC', 'status' => 'Active'],
+                ['name' => 'Hotspot', 'code' => 'HOTSPOT', 'status' => 'Active'],
+                ['name' => 'DHCP Lease', 'code' => 'DHCP', 'status' => 'Active'],
+            ],
+            'billing-status' => [
+                ['name' => 'Active (Paid)', 'code' => 'ACTIVE', 'status' => 'Active'],
+                ['name' => 'Due / Unpaid', 'code' => 'DUE', 'status' => 'Active'],
+                ['name' => 'Partial Paid', 'code' => 'PARTIAL', 'status' => 'Active'],
+                ['name' => 'Suspended / Disabled', 'code' => 'SUSPENDED', 'status' => 'Active'],
+                ['name' => 'Left / Disconnected', 'code' => 'LEFT', 'status' => 'Active'],
+            ],
+            'district' => [
+                ['name' => 'Dhaka', 'code' => 'DHK', 'status' => 'Active'],
+                ['name' => 'Gazipur', 'code' => 'GZP', 'status' => 'Active'],
+                ['name' => 'Narayanganj', 'code' => 'NRG', 'status' => 'Active'],
+                ['name' => 'Chattogram', 'code' => 'CTG', 'status' => 'Active'],
+            ],
+            'upazila' => [
+                ['name' => 'Mirpur', 'code' => 'Dhaka', 'status' => 'Active'],
+                ['name' => 'Uttara', 'code' => 'Dhaka', 'status' => 'Active'],
+                ['name' => 'Dhanmondi', 'code' => 'Dhaka', 'status' => 'Active'],
+                ['name' => 'Mohammadpur', 'code' => 'Dhaka', 'status' => 'Active'],
+                ['name' => 'Savar', 'code' => 'Dhaka', 'status' => 'Active'],
+            ],
+        ];
+
+        $tabItems = [];
+        if (isset($defaults[$activeTab])) {
+            $settingKey = 'config_list_'.$activeTab;
+            $row = Setting::where('key', $settingKey)->first();
+            if ($row and $row->value) {
+                $decoded = json_decode($row->value, true);
+                $tabItems = is_array($decoded) ? $decoded : $defaults[$activeTab];
+            } else {
+                $tabItems = $defaults[$activeTab];
+            }
+        }
+
+        return view('system.settings', compact('settings', 'activeTab', 'tabItems'));
     }
 
     public function updateSettings(Request $request): RedirectResponse
     {
+        // Add or delete lookup items for Configuration tabs (Connection Type, District, Upazila, etc.)
+        if ($request->has('config_tab')) {
+            $tab = $request->string('config_tab')->toString();
+            $settingKey = 'config_list_'.$tab;
+            $existingRow = Setting::where('key', $settingKey)->first();
+            $items = $existingRow ? (json_decode($existingRow->value, true) ?: []) : [];
+
+            if (empty($items) and $request->has('seed_defaults')) {
+                $items = json_decode($request->input('seed_defaults'), true) ?: [];
+            }
+
+            if ($request->input('list_action') === 'add') {
+                $name = trim((string) $request->input('item_name'));
+                $code = trim((string) $request->input('item_code')) ?: strtoupper(substr($name, 0, 5));
+                if ($name !== '') {
+                    $items[] = [
+                        'name' => $name,
+                        'code' => $code,
+                        'status' => $request->input('item_status', 'Active'),
+                    ];
+                }
+            } elseif ($request->input('list_action') === 'delete') {
+                $delIndex = (int) $request->input('delete_index');
+                if (isset($items[$delIndex])) {
+                    array_splice($items, $delIndex, 1);
+                }
+            }
+
+            Setting::updateOrCreate(
+                ['key' => $settingKey],
+                ['group' => 'configuration', 'value' => json_encode(array_values($items))]
+            );
+
+            return back()->with('success', 'Configuration list updated successfully.');
+        }
+
         $data = $request->validate([
             'settings' => ['required', 'array'],
             'settings.*' => ['nullable', 'string', 'max:500'],
