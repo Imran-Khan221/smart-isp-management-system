@@ -21,14 +21,15 @@
         border: none;
         padding: 10px 16px;
         font-size: 13.5px;
-        font-weight: 600;
-        color: inherit;
+        font-weight: 700;
+        color: #16324f !important;
         text-align: left;
         cursor: pointer;
         transition: background 0.15s;
     }
     .isp-menu-group-btn:hover {
-        background: rgba(255, 255, 255, 0.06);
+        background: #e2e8f0;
+        color: #0f172a !important;
     }
     .isp-menu-group-btn .menu-left {
         display: flex;
@@ -36,8 +37,10 @@
         gap: 10px;
     }
     .isp-submenu {
-        background: rgba(0, 0, 0, 0.14);
+        background: #f1f5f9 !important;
         padding: 4px 0;
+        border-top: 1px solid #e2e8f0;
+        border-bottom: 1px solid #e2e8f0;
     }
     .isp-submenu-link {
         display: flex;
@@ -45,23 +48,27 @@
         gap: 10px;
         padding: 8px 16px 8px 34px;
         font-size: 13px;
-        color: rgba(255, 255, 255, 0.82);
+        font-weight: 600;
+        color: #0f172a !important;
         text-decoration: none;
         transition: all 0.15s;
     }
     .isp-submenu-link:hover {
-        background: rgba(255, 255, 255, 0.08);
-        color: #ffffff;
+        background: #e2e8f0 !important;
+        color: #000000 !important;
     }
     .isp-submenu-link.active {
-        background-color: #1f3b53 !important;
+        background-color: #16324f !important;
         color: #ffffff !important;
         font-weight: 600;
         border-left: 3px solid #38bdf8;
     }
     .isp-submenu-link i {
         font-size: 11px;
-        opacity: 0.85;
+        color: #334155 !important;
+    }
+    .isp-submenu-link.active i {
+        color: #ffffff !important;
     }
 </style>
 
@@ -95,7 +102,7 @@
             <div class="isp-menu-group">
                 <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuConfiguration" aria-expanded="{{ $isConfigOpen ? 'true' : 'false' }}">
                     <span class="menu-left"><i class="bi bi-gear-fill"></i> <span>Configuration</span></span>
-                    <i class="bi bi-caret-down-fill small opacity-75"></i>
+                    <i class="bi bi-caret-down-fill small"></i>
                 </button>
                 <div class="collapse {{ $isConfigOpen ? 'show' : '' }} isp-submenu" id="menuConfiguration">
                     @if($can('pops.manage'))
@@ -145,7 +152,7 @@
             <div class="isp-menu-group">
                 <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuClient" aria-expanded="{{ $isClientOpen ? 'true' : 'false' }}">
                     <span class="menu-left"><i class="bi bi-person-lines-fill"></i> <span>Client</span></span>
-                    <i class="bi bi-caret-down-fill small opacity-75"></i>
+                    <i class="bi bi-caret-down-fill small"></i>
                 </button>
                 <div class="collapse {{ $isClientOpen ? 'show' : '' }} isp-submenu" id="menuClient">
                     @if($can('requests.manage'))
@@ -190,7 +197,7 @@
             <div class="isp-menu-group">
                 <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuMikrotik" aria-expanded="{{ $isMikrotikOpen ? 'true' : 'false' }}">
                     <span class="menu-left"><i class="bi bi-hdd-rack-fill"></i> <span>Mikrotik Server</span></span>
-                    <i class="bi bi-caret-down-fill small opacity-75"></i>
+                    <i class="bi bi-caret-down-fill small"></i>
                 </button>
                 <div class="collapse {{ $isMikrotikOpen ? 'show' : '' }} isp-submenu" id="menuMikrotik">
                     <a href="{{ route('mikrotik.index') }}" class="isp-submenu-link {{ request()->routeIs('mikrotik.index', 'mikrotik.edit') ? 'active' : '' }}">
@@ -222,7 +229,7 @@
             <div class="isp-menu-group">
                 <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuBilling" aria-expanded="{{ $isBillingOpen ? 'true' : 'false' }}">
                     <span class="menu-left"><i class="bi bi-receipt"></i> <span>Billing</span></span>
-                    <i class="bi bi-caret-down-fill small opacity-75"></i>
+                    <i class="bi bi-caret-down-fill small"></i>
                 </button>
                 <div class="collapse {{ $isBillingOpen ? 'show' : '' }} isp-submenu" id="menuBilling">
                     <a href="{{ route('billing.index') }}" class="isp-submenu-link {{ request()->routeIs('billing.index', 'billing.show') ? 'active' : '' }}">
@@ -240,7 +247,7 @@
             <div class="isp-menu-group">
                 <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuSupport" aria-expanded="{{ $isSupportOpen ? 'true' : 'false' }}">
                     <span class="menu-left"><i class="bi bi-headset"></i> <span>Support &amp; Ticketing</span></span>
-                    <i class="bi bi-caret-down-fill small opacity-75"></i>
+                    <i class="bi bi-caret-down-fill small"></i>
                 </button>
                 <div class="collapse {{ $isSupportOpen ? 'show' : '' }} isp-submenu" id="menuSupport">
                     <a href="{{ route('support.index') }}" class="isp-submenu-link {{ request()->routeIs('support.index', 'support.show') ? 'active' : '' }}">
@@ -263,7 +270,7 @@
             <div class="isp-menu-group">
                 <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuHr" aria-expanded="{{ $isHrOpen ? 'true' : 'false' }}">
                     <span class="menu-left"><i class="bi bi-person-badge"></i> <span>HR &amp; Employees</span></span>
-                    <i class="bi bi-caret-down-fill small opacity-75"></i>
+                    <i class="bi bi-caret-down-fill small"></i>
                 </button>
                 <div class="collapse {{ $isHrOpen ? 'show' : '' }} isp-submenu" id="menuHr">
                     @if($can('employees.manage'))
