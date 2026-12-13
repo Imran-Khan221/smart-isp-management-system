@@ -2,171 +2,354 @@
 
 @section('title', 'Add New Client - Smart ISP')
 
+@push('styles')
+<style>
+    .section-banner-navy {
+        background-color: #16324f;
+        color: #ffffff;
+        padding: 10px 16px;
+        border-radius: 4px 4px 0 0;
+    }
+    .section-banner-navy .title {
+        font-size: 13.5px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .section-banner-navy .subtitle {
+        font-size: 11.5px;
+        color: rgba(255, 255, 255, 0.85);
+    }
+    .form-pill-input,
+    .form-pill-select {
+        border-radius: 20px !important;
+        padding: 7px 15px !important;
+        font-size: 13px !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+    .form-pill-input[readonly] {
+        background-color: #e9ecef !important;
+    }
+    .field-label-upper {
+        font-size: 11px;
+        font-weight: 700;
+        color: #475569;
+        text-transform: uppercase;
+        margin-bottom: 5px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .badge-mini-plus {
+        background-color: #16324f;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 4px;
+        text-decoration: none;
+    }
+    .badge-mini-plus:hover {
+        background-color: #0d2136;
+        color: #ffffff;
+    }
+</style>
+@endpush
+
 @section('content')
-<x-breadcrumbs :items="['Clients' => route('clients.index'), 'Add New Client' => null]" />
-
-<div class="saas-card">
-    <div class="saas-card-header">
-        <h5 class="fw-bold mb-0"><i class="bi bi-person-plus-fill text-primary me-2"></i>Register New Client</h5>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-person-plus-fill fs-4 text-primary"></i>
+        <h4 class="fw-bold mb-0">Add New Client</h4>
+        <span class="text-muted small">Register Subscriber &amp; Network Profile</span>
     </div>
-    <form action="{{ route('clients.store') }}" method="POST" class="p-4">
-        @csrf
-        <div class="row g-3">
+    <x-breadcrumbs :items="['Client' => route('clients.index'), 'Add New' => null]" />
+</div>
+
+<form action="{{ route('clients.store') }}" method="POST">
+    @csrf
+
+    {{-- SECTION 1: Personal & Contact Information --}}
+    <div class="saas-card mb-4">
+        <div class="section-banner-navy">
+            <div class="title"><i class="bi bi-person-badge-fill"></i> Personal &amp; Contact Information</div>
+            <div class="subtitle">Fill Up All Required(<span class="text-danger fw-bold">*</span>) Field Data</div>
+        </div>
+        <div class="p-4 row g-3">
+            <div class="col-md-2">
+                <label class="field-label-upper">C.CODE / ID <span class="text-danger">*</span></label>
+                <input type="text" name="customer_id" class="form-control form-pill-input fw-bold" value="{{ old('customer_id', $nextCustomerId) }}" required>
+            </div>
+            <div class="col-md-4">
+                <label class="field-label-upper">CUSTOMER NAME <span class="text-danger">*</span></label>
+                <input type="text" name="name" class="form-control form-pill-input" placeholder="Full Name" value="{{ old('name') }}" required>
+            </div>
             <div class="col-md-3">
-                <label class="form-label small fw-semibold">Customer ID</label>
-                <input type="text" name="customer_id" class="form-control" value="{{ old('customer_id', $nextCustomerId) }}" required>
+                <label class="field-label-upper">MOBILE NUMBER <span class="text-danger">*</span></label>
+                <input type="text" name="phone" class="form-control form-pill-input" placeholder="017XXXXXXXX" value="{{ old('phone') }}" required>
             </div>
-            <div class="col-md-5">
-                <label class="form-label small fw-semibold">Customer Name <span class="text-danger">*</span></label>
-                <input type="text" name="name" class="form-control" value="{{ old('name') }}" required>
+            <div class="col-md-3">
+                <label class="field-label-upper">EMAIL ADDRESS</label>
+                <input type="email" name="email" class="form-control form-pill-input" placeholder="client@example.com" value="{{ old('email') }}">
             </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Phone Number <span class="text-danger">*</span></label>
-                <input type="text" name="phone" class="form-control" value="{{ old('phone') }}" placeholder="017XXXXXXXX" required>
-            </div>
-
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Email</label>
-                <input type="email" name="email" class="form-control" value="{{ old('email') }}">
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Area / Thana <span class="text-danger">*</span></label>
-                <input type="text" name="area" class="form-control" value="{{ old('area') }}" placeholder="e.g. Mirpur, Uttara" required>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Zone / Block</label>
-                <input type="text" name="zone" class="form-control" value="{{ old('zone') }}">
-            </div>
-
-            <div class="col-md-8">
-                <label class="form-label small fw-semibold">Full Address <span class="text-danger">*</span></label>
-                <input type="text" name="address" class="form-control" value="{{ old('address') }}" required>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">NID Number</label>
-                <input type="text" name="nid_number" class="form-control" value="{{ old('nid_number') }}">
-            </div>
-
-            <div class="col-12"><hr class="my-1"><h6 class="fw-bold text-primary small text-uppercase mb-0">Connection &amp; Package Configuration</h6></div>
 
             <div class="col-md-3">
-                <label class="form-label small fw-semibold">POP</label>
-                <select name="pop_id" class="form-select">
-                    <option value="">Select POP</option>
+                <label class="field-label-upper">NATIONAL ID (NID)</label>
+                <input type="text" name="nid_number" class="form-control form-pill-input" placeholder="NID Number" value="{{ old('nid_number') }}">
+            </div>
+            <div class="col-md-3">
+                <label class="field-label-upper">DISTRICT / AREA <span class="text-danger">*</span></label>
+                <input type="text" name="area" class="form-control form-pill-input" placeholder="e.g. Mirpur, Dhaka" value="{{ old('area', 'Dhaka') }}" required>
+            </div>
+            <div class="col-md-6">
+                <label class="field-label-upper">FULL ADDRESS <span class="text-danger">*</span></label>
+                <input type="text" name="address" class="form-control form-pill-input" placeholder="House, Road, Block, Area" value="{{ old('address') }}" required>
+            </div>
+        </div>
+    </div>
+
+    {{-- SECTION 2: Network & Product Information (Matches Reference Screenshot Top Half) --}}
+    <div class="saas-card mb-4">
+        <div class="section-banner-navy">
+            <div class="title"><i class="bi bi-wifi"></i> Network &amp; Product Information</div>
+            <div class="subtitle">Fill Up All Required(<span class="text-danger fw-bold">*</span>) Field Data</div>
+        </div>
+        <div class="p-4 row g-3">
+            <div class="col-md-4">
+                <label class="field-label-upper">SERVER <span class="text-danger">*</span></label>
+                <select name="server_id" class="form-select form-pill-select">
+                    <option value="">Select</option>
+                    @foreach($servers as $srv)
+                        <option value="{{ $srv->id }}" @selected(old('server_id') == $srv->id)>{{ $srv->name }} ({{ $srv->host }})</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="field-label-upper">PROTOCOL TYPE <span class="text-danger">*</span></label>
+                <select name="connection_type" class="form-select form-pill-select" required>
+                    <option value="PPPoE" @selected(old('connection_type', 'PPPoE') === 'PPPoE')>PPPoE</option>
+                    <option value="Static IP" @selected(old('connection_type') === 'Static IP')>Static IP</option>
+                    <option value="Hotspot" @selected(old('connection_type') === 'Hotspot')>Hotspot</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="field-label-upper">
+                    ZONE <span class="text-danger">*</span>
+                    <a href="{{ route('pops.index') }}" target="_blank" class="badge-mini-plus">+ ZONE</a>
+                </label>
+                <select name="pop_id" class="form-select form-pill-select">
+                    <option value="">Select</option>
                     @foreach($pops as $pop)
                         <option value="{{ $pop->id }}" @selected(old('pop_id') == $pop->id)>{{ $pop->name }}</option>
                     @endforeach
                 </select>
             </div>
+
+            <div class="col-md-4">
+                <label class="field-label-upper">
+                    SUB ZONE
+                    <a href="{{ route('pops.index', ['tab' => 'sub-zone']) }}" target="_blank" class="badge-mini-plus">+ SUB ZONE</a>
+                </label>
+                <input type="text" name="zone" class="form-control form-pill-input" placeholder="Select or type Sub Zone" value="{{ old('zone') }}">
+            </div>
+            <div class="col-md-4">
+                <label class="field-label-upper">
+                    BOX
+                    <a href="{{ route('pops.diagram') }}" target="_blank" class="badge-mini-plus">+ BOX</a>
+                </label>
+                <select class="form-select form-pill-select">
+                    <option value="">Select</option>
+                    <option value="TJ-Box-01">TJ-Box-01</option>
+                    <option value="Splitter-Box-02">Splitter-Box-02</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="field-label-upper">CONNECTION TYPE <span class="text-danger">*</span></label>
+                <select class="form-select form-pill-select">
+                    <option value="Optical Fiber" selected>Optical Fiber</option>
+                    <option value="UTP Cable">UTP Cable</option>
+                    <option value="Wireless">Wireless</option>
+                </select>
+            </div>
+
             <div class="col-md-3">
-                <label class="form-label small fw-semibold">Internet Package</label>
-                <select name="package_id" id="packageSelect" class="form-select">
-                    <option value="" data-price="0">Select Package</option>
+                <label class="field-label-upper">CABLE REQUIREMENT IN METRE</label>
+                <input type="text" class="form-control form-pill-input" placeholder="Example: 100">
+            </div>
+            <div class="col-md-3">
+                <label class="field-label-upper">FIBER CODE</label>
+                <input type="text" class="form-control form-pill-input" placeholder="Example: 121">
+            </div>
+            <div class="col-md-3">
+                <label class="field-label-upper">NUMBER OF CORE</label>
+                <input type="text" class="form-control form-pill-input" placeholder="Example: 2">
+            </div>
+            <div class="col-md-3">
+                <label class="field-label-upper">CORE COLOR</label>
+                <input type="text" class="form-control form-pill-input" placeholder="Example: Red">
+            </div>
+
+            <div class="col-md-3">
+                <label class="field-label-upper">DEVICE</label>
+                <select class="form-select form-pill-select">
+                    <option value="">Select</option>
+                    <option value="ONU">EPON / GPON ONU</option>
+                    <option value="Router">WiFi Router</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="field-label-upper">DEVICE MAC/SERIAL NO</label>
+                <input type="text" class="form-control form-pill-input" placeholder="MAC or Serial">
+            </div>
+            <div class="col-md-3">
+                <label class="field-label-upper">VENDOR</label>
+                <select class="form-select form-pill-select">
+                    <option value="">Select</option>
+                    <option value="Huawei">Huawei</option>
+                    <option value="BDCOM">BDCOM</option>
+                    <option value="TP-Link">TP-Link</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="field-label-upper">PURCHASE DATE</label>
+                <input type="date" class="form-control form-pill-input">
+            </div>
+        </div>
+    </div>
+
+    {{-- SECTION 3: Service Information (Matches Reference Screenshot Bottom Half) --}}
+    <div class="saas-card mb-4">
+        <div class="section-banner-navy">
+            <div class="title"><i class="bi bi-hdd-network-fill"></i> Service Information</div>
+            <div class="subtitle">Fill Up All Required(<span class="text-danger fw-bold">*</span>) Field Data</div>
+        </div>
+        <div class="p-4 row g-3">
+            <div class="col-md-3">
+                <label class="field-label-upper">
+                    PACKAGE <span class="text-danger">*</span>
+                    <a href="{{ route('packages.index') }}" target="_blank" class="badge-mini-plus">+ PACKAGE</a>
+                </label>
+                <select name="package_id" id="packageSelect" class="form-select form-pill-select" required>
+                    <option value="" data-price="0" data-name="">Select</option>
                     @foreach($packages as $pkg)
-                        <option value="{{ $pkg->id }}" data-price="{{ $pkg->monthly_price }}" @selected(old('package_id') == $pkg->id)>{{ $pkg->name }} (৳{{ number_format($pkg->monthly_price, 0) }})</option>
+                        <option value="{{ $pkg->id }}" data-price="{{ $pkg->monthly_price }}" data-name="{{ $pkg->name }}" @selected(old('package_id') == $pkg->id)>
+                            {{ $pkg->name }} (৳{{ number_format($pkg->monthly_price, 0) }})
+                        </option>
                     @endforeach
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="form-label small fw-semibold">Assigned MikroTik Server</label>
-                <select name="server_id" class="form-select">
-                    <option value="">Select Server</option>
-                    @foreach($servers as $srv)
-                        <option value="{{ $srv->id }}" @selected(old('server_id') == $srv->id)>{{ $srv->name }} ({{ strtoupper($srv->mode) }})</option>
-                    @endforeach
+                <label class="field-label-upper">PROFILE <span class="text-danger">*</span></label>
+                <input type="text" id="profileDisplayInput" class="form-control form-pill-input" placeholder="Auto from package" readonly>
+            </div>
+            <div class="col-md-3">
+                <label class="field-label-upper">
+                    CLIENT TYPE <span class="text-danger">*</span>
+                    <a href="{{ route('system.settings', ['tab' => 'client-type']) }}" target="_blank" class="badge-mini-plus">+ CLIENT TYPE</a>
+                </label>
+                <select class="form-select form-pill-select">
+                    <option value="Home">Home</option>
+                    <option value="Corporate">Corporate</option>
+                    <option value="VIP">VIP / Free</option>
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="form-label small fw-semibold">Assigned Technician</label>
-                <select name="assigned_technician_id" class="form-select">
-                    <option value="">Unassigned</option>
+                <label class="field-label-upper">BILLING STATUS <span class="text-danger">*</span></label>
+                <select name="status" class="form-select form-pill-select" required>
+                    <option value="active" @selected(old('status', 'active') === 'active')>Active</option>
+                    <option value="pending" @selected(old('status') === 'pending')>Pending</option>
+                    <option value="inactive" @selected(old('status') === 'inactive')>Inactive</option>
+                    <option value="suspended" @selected(old('status') === 'suspended')>Suspended</option>
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <label class="field-label-upper">USERNAME/IP <span class="text-danger">*</span></label>
+                <input type="text" name="pppoe_username" class="form-control form-pill-input" placeholder="PPPoE ID" value="{{ old('pppoe_username') }}" required>
+            </div>
+            <div class="col-md-3">
+                <label class="field-label-upper">REMOTEADDRESS</label>
+                <input type="text" class="form-control form-pill-input" placeholder="Optional IP">
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper">PASSWORD <span class="text-danger">*</span></label>
+                <input type="text" name="pppoe_password" class="form-control form-pill-input" placeholder="Secret" value="{{ old('pppoe_password', '123456') }}" required>
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper">JOINING DATE <span class="text-danger">*</span></label>
+                <input type="date" name="installation_date" class="form-control form-pill-input" value="{{ old('installation_date', now()->toDateString()) }}">
+            </div>
+            <div class="col-md-3">
+                <label class="field-label-upper">MONTHLY BILL <span class="text-danger">*</span></label>
+                <div class="d-flex align-items-center gap-2">
+                    <input type="number" step="0.01" name="monthly_fee" id="monthlyFeeInput" class="form-control form-pill-input" placeholder="Provide client monthly bill amount." value="{{ old('monthly_fee') }}" required>
+                    <i class="bi bi-pencil-square fs-5 text-dark"></i>
+                </div>
+            </div>
+
+            <div class="col-md-2">
+                <label class="field-label-upper">BILLING START MONTH <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark"></i></label>
+                <input type="text" class="form-control form-pill-input" value="{{ now()->format('m/Y') }}" readonly>
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper">EXPIRE DATE <span class="text-danger">*</span></label>
+                <input type="date" name="subscription_start_date" class="form-control form-pill-input" value="{{ old('subscription_start_date', now()->toDateString()) }}">
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper">REFERENCE BY</label>
+                <input type="text" name="notes" class="form-control form-pill-input" placeholder="Reference" value="{{ old('notes') }}">
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper text-warning"><i class="bi bi-award-fill"></i> IS VIP CLIENT?</label>
+                <div class="form-check mt-1">
+                    <input class="form-check-input" type="checkbox" name="is_waiver" value="1" id="isWaiverCheck" @checked(old('is_waiver'))>
+                    <label class="form-check-label fw-semibold" for="isWaiverCheck">Click to Set (Free/VIP)</label>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper">CONNECTED BY: <i class="bi bi-eye-fill"></i></label>
+                <select class="form-select form-pill-select">
+                    <option value="">Select Employee</option>
+                    @foreach($technicians as $tech)
+                        <option value="{{ $tech->id }}">{{ $tech->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper">ASSIGN TO <span class="text-danger">*</span> <i class="bi bi-eye-fill"></i></label>
+                <select name="assigned_technician_id" class="form-select form-pill-select">
+                    <option value="">Select Employee</option>
                     @foreach($technicians as $tech)
                         <option value="{{ $tech->id }}" @selected(old('assigned_technician_id') == $tech->id)>{{ $tech->name }}</option>
                     @endforeach
                 </select>
             </div>
 
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">Connection Type</label>
-                <select name="connection_type" class="form-select">
-                    @foreach(['PPPoE', 'Static IP', 'Hotspot'] as $ct)
-                        <option value="{{ $ct }}" @selected(old('connection_type', 'PPPoE') === $ct)>{{ $ct }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">PPPoE Username</label>
-                <input type="text" name="pppoe_username" class="form-control" value="{{ old('pppoe_username') }}" placeholder="unique_pppoe_user">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">PPPoE Password</label>
-                <input type="text" name="pppoe_password" class="form-control" value="{{ old('pppoe_password') }}" placeholder="Stored encrypted">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">Monthly Fee (BDT ৳)</label>
-                <input type="number" step="0.01" name="monthly_fee" id="monthlyFeeInput" class="form-control" value="{{ old('monthly_fee', 0) }}">
-            </div>
-
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">Installation Date</label>
-                <input type="date" name="installation_date" class="form-control" value="{{ old('installation_date', now()->toDateString()) }}">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">Subscription Start Date</label>
-                <input type="date" name="subscription_start_date" class="form-control" value="{{ old('subscription_start_date', now()->toDateString()) }}">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">Customer Status</label>
-                <select name="status" class="form-select">
-                    @foreach(['active', 'pending', 'inactive', 'suspended'] as $st)
-                        <option value="{{ $st }}" @selected(old('status', 'active') === $st)>{{ ucfirst($st) }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-md-3 d-flex align-items-end pb-2">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="is_waiver" value="1" id="isWaiver" @checked(old('is_waiver'))>
-                    <label class="form-check-label small fw-semibold" for="isWaiver">Waiver / Free Client</label>
-                </div>
-            </div>
-
-            <div class="col-12">
-                <div class="p-3 bg-light rounded border">
-                    <div class="form-check mb-2">
-                        <input class="form-check-input" type="checkbox" name="create_portal_account" value="1" id="createPortal" @checked(old('create_portal_account', true))>
-                        <label class="form-check-label fw-semibold small" for="createPortal">Create Customer Portal Login Account</label>
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-md-4">
-                            <input type="text" name="portal_username" class="form-control form-control-sm" placeholder="Portal Username (auto if blank)" value="{{ old('portal_username') }}">
-                        </div>
-                        <div class="col-md-4">
-                            <input type="password" name="portal_password" class="form-control form-control-sm" placeholder="Portal Password (default: Customer@123)">
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-12">
-                <label class="form-label small fw-semibold">Notes</label>
-                <textarea name="notes" rows="2" class="form-control">{{ old('notes') }}</textarea>
-            </div>
+            <input type="hidden" name="create_portal_account" value="1">
         </div>
 
-        <div class="mt-4 d-flex gap-2">
-            <button type="submit" class="btn btn-navy"><i class="bi bi-check-lg me-1"></i>Save Client</button>
-            <a href="{{ route('clients.index') }}" class="btn btn-light border">Cancel</a>
+        <div class="px-4 pb-4 d-flex justify-content-end gap-2">
+            <a href="{{ route('clients.index') }}" class="btn btn-danger rounded-pill px-4">Cancel</a>
+            <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold" style="background-color: #16324f; border: none;">
+                <i class="bi bi-check-circle me-1"></i> Save Client
+            </button>
         </div>
-    </form>
-</div>
+    </div>
+</form>
 @endsection
 
 @push('scripts')
 <script>
 document.getElementById('packageSelect')?.addEventListener('change', function () {
-    const price = this.options[this.selectedIndex]?.dataset?.price;
+    const opt = this.options[this.selectedIndex];
+    const price = opt?.dataset?.price;
+    const name = opt?.dataset?.name;
     if (price !== undefined) {
         document.getElementById('monthlyFeeInput').value = price;
+    }
+    if (name !== undefined) {
+        document.getElementById('profileDisplayInput').value = name;
     }
 });
 </script>
