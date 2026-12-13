@@ -358,14 +358,19 @@
                     <option value="VIP">VIP / Free</option>
                 </select>
             </div>
+
+            {{-- BILLING STATUS * matching Screenshot 1 (Select, Active, Inactive, Personal, Free, Left) --}}
             <div class="col-md-3">
                 <label class="field-label-upper">BILLING STATUS <span class="text-danger">*</span></label>
-                <select name="status" class="form-select form-pill-select" required>
-                    <option value="active" @selected(old('status', 'active') === 'active')>Active</option>
-                    <option value="pending" @selected(old('status') === 'pending')>Pending</option>
-                    <option value="inactive" @selected(old('status') === 'inactive')>Inactive</option>
-                    <option value="suspended" @selected(old('status') === 'suspended')>Suspended</option>
+                <select id="billingStatusSelect" class="form-select form-pill-select" required>
+                    <option value="">Select</option>
+                    <option value="active" selected>Active</option>
+                    <option value="inactive">Inactive</option>
+                    <option value="personal">Personal</option>
+                    <option value="free">Free</option>
+                    <option value="left">Left</option>
                 </select>
+                <input type="hidden" name="status" id="realClientStatusInput" value="active">
             </div>
 
             <div class="col-md-2">
@@ -395,7 +400,6 @@
                 </div>
             </div>
 
-            {{-- BILLING START MONTH --}}
             <div class="col-md-2 month-picker-wrapper">
                 <label class="field-label-upper">BILLING START MONTH <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark"></i></label>
                 <input type="text" id="billingStartMonthInput" class="form-control form-pill-input bg-light" value="{{ now()->format('m/Y') }}" readonly style="cursor: pointer !important;">
@@ -419,7 +423,6 @@
                 </div>
             </div>
 
-            {{-- EXPIRE DATE (1 to 31 Day Selector) --}}
             <div class="col-md-2">
                 <label class="field-label-upper">EXPIRE DATE <span class="text-danger">*</span></label>
                 <select id="expireDaySelect" class="form-select form-pill-select" required>
@@ -514,6 +517,23 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             monthlyFeeInput.style.cursor = 'not-allowed';
             this.classList.replace('text-primary', 'text-dark');
+        }
+    });
+
+    // Map BILLING STATUS * options (Active, Inactive, Personal, Free, Left)
+    const billingStatusSelect = document.getElementById('billingStatusSelect');
+    const realClientStatusInput = document.getElementById('realClientStatusInput');
+    const isWaiverCheck = document.getElementById('isWaiverCheck');
+
+    billingStatusSelect?.addEventListener('change', function () {
+        const val = this.value;
+        if (val === 'personal' || val === 'free') {
+            realClientStatusInput.value = 'active';
+            if (isWaiverCheck) isWaiverCheck.checked = true;
+            if (val === 'free') monthlyFeeInput.value = 0;
+        } else {
+            realClientStatusInput.value = val || 'active';
+            if (isWaiverCheck) isWaiverCheck.checked = false;
         }
     });
 
