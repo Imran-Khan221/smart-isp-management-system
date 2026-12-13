@@ -41,6 +41,32 @@
         background-color: #f1f5f9;
         color: #16324f;
     }
+    .btn-modal-red {
+        background-color: #ef4444;
+        color: #ffffff;
+        border: none;
+        border-radius: 4px;
+        padding: 7px 24px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .btn-modal-red:hover {
+        background-color: #dc2626;
+        color: #ffffff;
+    }
+    .btn-modal-blue {
+        background-color: #1d9bf0;
+        color: #ffffff;
+        border: none;
+        border-radius: 4px;
+        padding: 7px 24px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .btn-modal-blue:hover {
+        background-color: #0c85d0;
+        color: #ffffff;
+    }
     .table-pop-navy thead th {
         background-color: #16324f !important;
         color: #ffffff !important;
@@ -169,14 +195,14 @@
 @endif
 
 {{-- =====================================================================
-     1. POP -> PACKAGE (Screenshot 6: Package Configuration)
+     1. POP -> PACKAGE (Independent POP Package Configuration + Add Package Modal)
      ===================================================================== --}}
 @if($activeTab === 'pop-package')
     <div class="saas-card p-3">
         <div class="d-flex justify-content-end mb-3">
-            <a href="{{ route('packages.index') }}" class="btn-pill-navy">
+            <button type="button" class="btn-pill-navy" onclick="openAddPopPackageModal()">
                 <i class="bi bi-plus-circle-fill text-info"></i> Package
-            </a>
+            </button>
         </div>
 
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small">
@@ -187,7 +213,7 @@
             </div>
             <div class="d-flex align-items-center gap-2">
                 <label class="text-muted fw-semibold mb-0">SEARCH:</label>
-                <input type="text" id="popPkgSearch" class="form-control form-control-sm" style="width: 220px;">
+                <input type="text" id="popPkgSearch" class="form-control form-control-sm" style="width: 220px;" placeholder="Search POP package...">
             </div>
         </div>
 
@@ -204,36 +230,86 @@
                 </thead>
                 <tbody>
                     @php
-                        $sn = 1;
-                        foreach ($packages as $pkg) {
-                            $mb = (int) ($pkg->download_mbps ?? 10);
-                            $details = "2AM-8PM- {$mb}Mbps Internet ".($mb + 5)."Mbps Facebook 50Mbps YouTube BDIX-50Mbps";
+                        $seedJson = json_encode($popPackages);
+                        foreach ($popPackages as $pIdx => $pp) {
+                            $pName = $pp['name'] ?? '';
+                            $pBw = $pp['bandwidth_mb'] ?? 5;
+                            $pDet = $pp['details'] ?? '';
                             echo '<tr>';
-                            echo '<td>'.$sn++.'</td>';
-                            echo '<td class="fw-medium">'.e($pkg->name).' ('.number_format((float) $pkg->monthly_price, 0).')</td>';
-                            echo '<td>'.$mb.'</td>';
-                            echo '<td>'.e($details).'</td>';
-                            echo '<td>';
-                            echo '<a href="'.route('packages.index').'" class="text-success me-2" title="Edit"><i class="bi bi-pencil-square"></i></a>';
-                            echo '<a href="'.route('packages.index').'" class="text-danger" title="Delete"><i class="bi bi-trash-fill"></i></a>';
+                            echo '<td>'.($pIdx + 1).'</td>';
+                            echo '<td class="fw-medium">'.e($pName).'</td>';
+                            echo '<td>'.e($pBw).'</td>';
+                            echo '<td>'.e($pDet).'</td>';
+                            echo '<td class="text-nowrap">';
+                            echo '<button type="button" class="btn btn-link p-0 text-success me-2 edit-pop-pkg-btn" data-idx="'.$pIdx.'" data-name="'.e($pName).'" data-bw="'.e($pBw).'" data-details="'.e($pDet).'" title="Edit"><i class="bi bi-pencil-square"></i></button>';
+                            echo '<form action="'.route('pops.store').'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete this POP package?\')">';
+                            echo csrf_field();
+                            echo '<input type="hidden" name="pop_action" value="delete_pop_package">';
+                            echo '<input type="hidden" name="delete_pkg_index" value="'.$pIdx.'">';
+                            echo '<input type="hidden" name="seed_pop_packages" value="'.e($seedJson).'">';
+                            echo '<button type="submit" class="btn btn-link p-0 text-danger" title="Delete"><i class="bi bi-trash-fill"></i></button>';
+                            echo '</form>';
                             echo '</td>';
                             echo '</tr>';
                         }
-                        if ($packages->isEmpty()) {
-                            echo '<tr><td colspan="5" class="py-4 text-muted">No packages configured yet. Click + Package to add one.</td></tr>';
+                        if (empty($popPackages)) {
+                            echo '<tr><td colspan="5" class="py-4 text-muted">No POP packages added yet. Click <strong>+ Package</strong> to add one.</td></tr>';
                         }
                     @endphp
                 </tbody>
             </table>
         </div>
         <div class="d-flex justify-content-between align-items-center mt-3 small">
-            <div class="text-muted">Showing 1 to {{ $packages->count() }} of {{ $packages->count() }} entries</div>
+            <div class="text-muted">Showing 1 to {{ count($popPackages) }} of {{ count($popPackages) }} entries</div>
             <nav><ul class="pagination pagination-sm mb-0"><li class="page-item disabled"><span class="page-link">Previous</span></li><li class="page-item active"><span class="page-link">1</span></li><li class="page-item disabled"><span class="page-link">Next</span></li></ul></nav>
         </div>
     </div>
 
+    {{-- Reference Screenshot: "Add Package" Modal inside POP -> Package --}}
+    <div class="modal fade" id="popPackageModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form action="{{ route('pops.store') }}" method="POST" id="popPackageForm" class="modal-content border-0 shadow-lg p-2">
+                @csrf
+                <input type="hidden" name="pop_action" value="save_pop_package">
+                <input type="hidden" name="edit_pkg_index" id="editPkgIndexInput" value="">
+                <input type="hidden" name="seed_pop_packages" value="{{ json_encode($popPackages) }}">
+
+                <div class="modal-header border-0 pb-1">
+                    <h4 class="modal-title fw-normal text-dark" id="popPkgModalTitle">Add Package</h4>
+                    <button type="button" class="btn-close text-danger" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body pt-2 small">
+                    <div class="mb-3">
+                        <label class="lbl-upper">PACKAGE NAME <span class="text-danger">*</span></label>
+                        <input type="text" name="pop_pkg_name" id="popPkgNameInput" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="lbl-upper">BANDWITH ALLOCATION MB (ONLY FOR BTRC REPORT) <span class="text-danger">*</span></label>
+                        <input type="number" name="pop_pkg_bw" id="popPkgBwInput" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="lbl-upper">DETAILS(OPTIONAL)</label>
+                        <textarea name="pop_pkg_details" id="popPkgDetailsInput" rows="2" class="form-control"></textarea>
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <button type="button" onclick="clearPopPackageForm()" class="btn-modal-red w-100">Clear</button>
+                        </div>
+                        <div class="col-6">
+                            <button type="submit" class="btn-modal-blue w-100">Save</button>
+                        </div>
+                    </div>
+                    <div class="text-end mt-2">
+                        <button type="button" class="btn-modal-red px-4" data-bs-dismiss="modal">Close</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
 {{-- =====================================================================
-     2. POP -> TARIFF CONFIG (Screenshots 1, 7, 8: POP Tariffs + Add/Edit Modal)
+     2. POP -> TARIFF CONFIG
      ===================================================================== --}}
 @elseif($activeTab === 'tariff-config')
     <div class="saas-card p-3">
@@ -307,7 +383,7 @@
         </div>
     </div>
 
-    {{-- Screenshots 7 & 8: Add / Edit Tariff Modal --}}
+    {{-- Edit / Configure Tariff Modal --}}
     <div class="modal fade" id="tariffConfigModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
             <form action="{{ route('pops.store') }}" method="POST" class="modal-content border-0 shadow-lg">
@@ -345,8 +421,9 @@
                         <select id="modalPkgSelect" class="form-select">
                             <option value="">Select</option>
                             @php
-                                foreach ($packages as $pkg) {
-                                    echo '<option value="'.e($pkg->name).' ('.number_format((float) $pkg->monthly_price, 0).')" data-rate="'.round((float) $pkg->monthly_price * 0.4).'">'.e($pkg->name).' ('.number_format((float) $pkg->monthly_price, 0).')</option>';
+                                foreach ($popPackages as $pp) {
+                                    $pName = $pp['name'] ?? '';
+                                    echo '<option value="'.e($pName).'" data-rate="200">'.e($pName).'</option>';
                                 }
                             @endphp
                         </select>
@@ -428,13 +505,12 @@
     </div>
 
 {{-- =====================================================================
-     3. POP -> ADD POP (Screenshots 2 & 3: Personal Info, Business & Login, POP Menus)
+     3. POP -> ADD POP
      ===================================================================== --}}
 @elseif($activeTab === 'add-pop')
     <form action="{{ route('pops.store') }}" method="POST">
         @csrf
 
-        {{-- Card 1: Personal Information --}}
         <div class="saas-card p-4 mb-4">
             <div class="form-sec-title"><i class="bi bi-person-circle fs-5"></i> Personal Information</div>
             <div class="row g-3 small">
@@ -536,7 +612,6 @@
             </div>
         </div>
 
-        {{-- Card 2: Business & Login Information --}}
         <div class="saas-card p-4 mb-4">
             <div class="form-sec-title"><i class="bi bi-briefcase-fill fs-5"></i> Business &amp; Login Information</div>
             <div class="row g-3 small">
@@ -556,641 +631,4 @@
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="lbl-upper">WANT TO DISABLED CLIENTS? <i class="bi bi-info-circle-fill text-dark"></i></label>
-                    <select class="form-select form-select-sm">
-                        <option value="yes" selected>Yes, I Want</option>
-                        <option value="no">No</option>
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label class="lbl-upper">MINIMUM BALANCE</label>
-                    <input type="number" name="min_balance" class="form-control form-control-sm bg-light" value="0" readonly>
-                </div>
-
-                <div class="col-md-4">
-                    <label class="lbl-upper">USER NAME <span class="text-danger">*</span></label>
-                    <input type="text" name="pop_username" class="form-control form-control-sm" required>
-                </div>
-                <div class="col-md-4">
-                    <label class="lbl-upper">PASSWORD <span class="text-danger">*</span></label>
-                    <input type="password" class="form-control form-control-sm" required>
-                </div>
-                <div class="col-md-4">
-                    <label class="lbl-upper">CONFIRM PASSWORD <span class="text-danger">*</span></label>
-                    <input type="password" class="form-control form-control-sm" required>
-                </div>
-            </div>
-        </div>
-
-        {{-- Card 3: POP Menus Permissions (Screenshot 3) --}}
-        <div class="saas-card p-4 mb-4">
-            <div class="form-sec-title"><i class="bi bi-list fs-5"></i> POP Menus</div>
-            <div class="d-flex flex-column gap-3 small">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="selectAllPopMenus">
-                    <label class="form-check-label fw-bold text-muted" for="selectAllPopMenus">SELECT ALL MENUS</label>
-                </div>
-                @php
-                    $popMenuItems = [
-                        'CONFIGURATION', 'MIKROTIK CLIENT', 'EMPLOYEE', 'CLIENT',
-                        'BILLING', 'MONITORING', 'CLIENT SUPPORT', 'SMS SERVICE',
-                        'REPORT', 'FUND HISTORY', 'TUTORIALS', 'VOICE CALL',
-                    ];
-                    foreach ($popMenuItems as $mIdx => $mLabel) {
-                        echo '<div class="form-check">';
-                        echo '<input class="form-check-input pop-menu-cb" type="checkbox" name="pop_menus[]" value="'.e($mLabel).'" id="pmenu_'.$mIdx.'">';
-                        echo '<label class="form-check-label fw-semibold text-muted" for="pmenu_'.$mIdx.'">'.e($mLabel).'</label>';
-                        echo '</div>';
-                    }
-                @endphp
-            </div>
-        </div>
-
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <a href="{{ route('pops.index', ['tab' => 'pop-list']) }}" class="btn-pill-navy">
-                <i class="bi bi-chevron-left"></i> Go To List
-            </a>
-            <button type="submit" class="btn-pill-navy px-4">
-                Save <i class="bi bi-chevron-right"></i>
-            </button>
-        </div>
-    </form>
-
-{{-- =====================================================================
-     4. POP -> POP LIST (Screenshot 4: POPs with 3 Cards, 7 Filters & 16-Col Table)
-     ===================================================================== --}}
-@elseif($activeTab === 'pop-list')
-    <div class="saas-card p-3">
-        <div class="d-flex justify-content-end mb-3">
-            <a href="{{ route('pops.index', ['tab' => 'add-pop']) }}" class="btn-pill-navy">
-                <i class="bi bi-plus-circle-fill text-info"></i> POP
-            </a>
-        </div>
-
-        {{-- 3 Summary Gradient Cards --}}
-        <div class="row g-3 mb-3">
-            <div class="col-md-4">
-                <div class="pop-card-blue shadow-sm">
-                    <div class="p-3 d-flex align-items-center gap-3">
-                        <i class="bi bi-person-badge fs-1 opacity-75"></i>
-                        <div>
-                            <div class="small">Total POPs</div>
-                            <div class="fs-5 fw-bold">{{ $popStats['total_pops'] }}</div>
-                        </div>
-                    </div>
-                    <div class="pop-card-footer">Total POPs of admin</div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="pop-card-teal shadow-sm">
-                    <div class="p-3 d-flex align-items-center gap-3">
-                        <i class="bi bi-people-fill fs-1 opacity-75"></i>
-                        <div>
-                            <div class="small">Total POP Client</div>
-                            <div class="fs-5 fw-bold">{{ $popStats['total_pop_clients'] }}</div>
-                        </div>
-                    </div>
-                    <div class="pop-card-footer">Total running client of POPs</div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="pop-card-purple shadow-sm">
-                    <div class="p-3 d-flex align-items-center gap-3">
-                        <i class="bi bi-person-check-fill fs-1 opacity-75"></i>
-                        <div>
-                            <div class="small">Online Clients</div>
-                            <div class="fs-5 fw-bold">{{ $popStats['online_pop_clients'] }}</div>
-                        </div>
-                    </div>
-                    <div class="pop-card-footer">Total exported online client of POPs</div>
-                </div>
-            </div>
-        </div>
-
-        {{-- 7 Filter Inputs --}}
-        <div class="row g-2 mb-3 small">
-            <div class="col-md-3">
-                <label class="lbl-upper">FUND START</label>
-                <select class="form-select form-select-sm"><option value="">Select</option><option>Enabled</option><option>Disabled</option></select>
-            </div>
-            <div class="col-md-3">
-                <label class="lbl-upper">POP TYPE</label>
-                <select class="form-select form-select-sm"><option value="">Select</option><option>Prepaid</option><option>Postpaid</option></select>
-            </div>
-            <div class="col-md-3">
-                <label class="lbl-upper">LOGIN STATUS</label>
-                <select class="form-select form-select-sm"><option value="">Select</option><option>Active</option><option>Locked</option></select>
-            </div>
-            <div class="col-md-3">
-                <label class="lbl-upper">CLIENT ENABLED</label>
-                <select class="form-select form-select-sm"><option value="">Select</option><option>Yes</option><option>No</option></select>
-            </div>
-            <div class="col-md-4">
-                <label class="lbl-upper">POP STATUS</label>
-                <select class="form-select form-select-sm"><option value="">Select</option><option>Active</option><option>Inactive</option></select>
-            </div>
-            <div class="col-md-4">
-                <label class="lbl-upper">CREATION FROM</label>
-                <input type="text" onfocus="(this.type='date')" class="form-control form-control-sm" placeholder="DD-MM-YYYY">
-            </div>
-            <div class="col-md-4">
-                <label class="lbl-upper">CREATION TO</label>
-                <input type="text" onfocus="(this.type='date')" class="form-control form-control-sm" placeholder="DD-MM-YYYY">
-            </div>
-        </div>
-
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small">
-            <div class="d-flex align-items-center gap-2">
-                <span class="text-muted fw-semibold">SHOW</span>
-                <select class="form-select form-select-sm" style="width: 75px;"><option>100</option><option>50</option></select>
-                <span class="text-muted fw-semibold">ENTRIES</span>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <label class="text-muted fw-semibold mb-0">SEARCH:</label>
-                <input type="text" id="popListSearch" class="form-control form-control-sm" style="width: 220px;">
-            </div>
-        </div>
-
-        {{-- 16-Column POP Table with Total Row --}}
-        <div class="table-responsive">
-            <table class="table table-bordered table-hover table-pop-navy mb-0" id="popListTable">
-                <thead>
-                    <tr>
-                        <th>Code</th>
-                        <th>POP Name</th>
-                        <th>POP Type</th>
-                        <th>ContactPerson</th>
-                        <th>Server Name</th>
-                        <th>Mobile</th>
-                        <th>Company Name</th>
-                        <th>Level</th>
-                        <th>TarifName</th>
-                        <th>Clients(Running)</th>
-                        <th>Clients(Enabled)</th>
-                        <th>Clients(Disabled)</th>
-                        <th>Clients(Left)</th>
-                        <th>RemainingFund</th>
-                        <th>ClientEnabled</th>
-                        <th>FundStart</th>
-                        <th>IsLocked?</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @php
-                        $sumRun = 0;
-                        foreach ($pops as $pop) {
-                            $meta = json_decode((string) $pop->notes, true) ?: [];
-                            $pType = $meta['pop_type'] ?? 'Prepaid';
-                            $tName = $meta['tariff_name'] ?? 'CHAHAT';
-                            $runCnt = (int) $pop->clients_count;
-                            $sumRun += $runCnt;
-
-                            echo '<tr>';
-                            echo '<td class="fw-bold">'.e($pop->code).'</td>';
-                            echo '<td class="fw-semibold">'.e($pop->name).'</td>';
-                            echo '<td><span class="badge rounded-pill bg-info text-white px-2">'.e($pType).'</span></td>';
-                            echo '<td>'.e($pop->contact_person ?: '-').'</td>';
-                            echo '<td>'.e($servers->first()?->name ?? 'RE').'</td>';
-                            echo '<td>'.e($pop->phone ?: '-').'</td>';
-                            echo '<td>'.e($pop->name).'</td>';
-                            echo '<td>Level 1</td>';
-                            echo '<td>'.e($tName).'</td>';
-                            echo '<td>'.$runCnt.'</td>';
-                            echo '<td>'.$runCnt.'</td>';
-                            echo '<td>0</td>';
-                            echo '<td>0</td>';
-                            echo '<td class="fw-semibold">0.00</td>';
-                            echo '<td><div class="form-check form-switch d-inline-block mb-0"><input class="form-check-input" type="checkbox" checked></div></td>';
-                            echo '<td><div class="form-check form-switch d-inline-block mb-0"><input class="form-check-input" type="checkbox" checked></div></td>';
-                            echo '<td><div class="form-check form-switch d-inline-block mb-0"><input class="form-check-input" type="checkbox"></div></td>';
-                            echo '<td>';
-                            echo '<form action="'.route('pops.destroy', $pop).'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete POP?\')">';
-                            echo csrf_field().method_field('DELETE');
-                            echo '<button type="submit" class="btn btn-link p-0 text-danger" title="Delete"><i class="bi bi-trash"></i></button>';
-                            echo '</form>';
-                            echo '</td>';
-                            echo '</tr>';
-                        }
-                        if ($pops->isEmpty()) {
-                            echo '<tr><td colspan="18" class="py-4 text-muted">No POPs registered yet. Click <strong>+ POP</strong> to create one.</td></tr>';
-                        }
-                    @endphp
-                </tbody>
-                @if($pops->isNotEmpty())
-                    <tfoot>
-                        <tr class="fw-bold text-center bg-light">
-                            <td colspan="9" class="text-end">Total</td>
-                            <td>{{ $sumRun }}</td>
-                            <td>{{ $sumRun }}</td>
-                            <td>0</td>
-                            <td>0</td>
-                            <td colspan="5"></td>
-                        </tr>
-                    </tfoot>
-                @endif
-            </table>
-        </div>
-        <div class="mt-3"><x-pagination :paginator="$pops" /></div>
-    </div>
-
-{{-- =====================================================================
-     5. POP -> POP FUNDING (Screenshot 5: MAC Reseller Funding / POP Fund)
-     ===================================================================== --}}
-@elseif($activeTab === 'pop-funding')
-    <div class="saas-card p-3">
-        {{-- Top Left & Right Pill Buttons --}}
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-            <div class="d-flex flex-wrap gap-2">
-                <button type="button" class="btn-pill-navy"><i class="bi bi-list-ul"></i> MACReseller Fund</button>
-                <button type="button" class="btn-pill-outline-navy"><i class="bi bi-clock-history"></i> MACReseller Fund History</button>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-                <button type="button" onclick="window.print()" class="btn-pill-navy"><i class="bi bi-file-earmark-pdf-fill"></i> Download PDF</button>
-                <button type="button" onclick="exportFundCsv()" class="btn-pill-navy"><i class="bi bi-file-earmark-excel-fill"></i> Download Excel</button>
-                <button type="button" class="btn-pill-navy" data-bs-toggle="modal" data-bs-target="#givePopFundModal">
-                    <i class="bi bi-plus-circle-fill text-info"></i> Give Fund
-                </button>
-            </div>
-        </div>
-
-        <div class="mb-3">
-            <button type="button" class="btn-pill-navy"><i class="bi bi-slash-circle"></i> BulkOnlineFundRechargeRestriction(Block/Unblock)</button>
-        </div>
-
-        {{-- 7 Filter Dropdowns --}}
-        <div class="row g-2 mb-3 small">
-            <div class="col-md-3">
-                <label class="lbl-upper">MAC RESELLERS / POP</label>
-                <select class="form-select form-select-sm">
-                    <option value="">Select MACReseller</option>
-                    @php
-                        foreach ($allPops as $p) {
-                            echo '<option value="'.$p->id.'">'.e($p->name).'</option>';
-                        }
-                    @endphp
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="lbl-upper">TRANSACTION STATUS</label>
-                <select class="form-select form-select-sm"><option value="">Select</option><option>Paid</option><option>Due</option></select>
-            </div>
-            <div class="col-md-3">
-                <label class="lbl-upper">FROM DATE</label>
-                <input type="text" onfocus="(this.type='date')" class="form-control form-control-sm bg-light" placeholder="DD/MM/YYYY">
-            </div>
-            <div class="col-md-3">
-                <label class="lbl-upper">TO DATE</label>
-                <input type="text" onfocus="(this.type='date')" class="form-control form-control-sm bg-light" placeholder="DD/MM/YYYY">
-            </div>
-            <div class="col-md-4">
-                <label class="lbl-upper">PAYMENT BY</label>
-                <select class="form-select form-select-sm"><option value="">Select</option><option>SSLCommerz</option><option>bKash</option><option>Cash</option></select>
-            </div>
-            <div class="col-md-4">
-                <label class="lbl-upper">RECEIVED BY</label>
-                <select class="form-select form-select-sm"><option value="">Select</option><option>Admin</option></select>
-            </div>
-            <div class="col-md-4">
-                <label class="lbl-upper">RESTRICT STATUS</label>
-                <select class="form-select form-select-sm"><option value="">Select</option><option>Allowed</option><option>Blocked</option></select>
-            </div>
-        </div>
-
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small">
-            <div class="d-flex align-items-center gap-2">
-                <span class="text-muted fw-semibold">SHOW</span>
-                <select class="form-select form-select-sm" style="width: 75px;"><option>25</option><option>50</option><option>100</option></select>
-                <span class="text-muted fw-semibold">ENTRIES</span>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <label class="text-muted fw-semibold mb-0">SEARCH:</label>
-                <input type="text" class="form-control form-control-sm" style="width: 220px;">
-            </div>
-        </div>
-
-        {{-- 16-Column Funding Ledger Table --}}
-        <div class="table-responsive">
-            <table class="table table-bordered table-hover table-pop-navy mb-0" id="popFundTable">
-                <thead>
-                    <tr>
-                        <th><input type="checkbox" class="form-check-input"></th>
-                        <th>ResellerName</th>
-                        <th>InvoiceNumber</th>
-                        <th>FundAmount</th>
-                        <th>Payment</th>
-                        <th>P.Processing Fee</th>
-                        <th>Vat</th>
-                        <th>Discount</th>
-                        <th>DueAmount</th>
-                        <th>FundingDate</th>
-                        <th>FundGivenBy</th>
-                        <th>ReceivedDate(Last)</th>
-                        <th>ReceivedBy(Last)</th>
-                        <th>Remarks</th>
-                        <th>Trans.Status</th>
-                        <th>RestrictOnlinePayment</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @php
-                        foreach ($fundHistory as $fh) {
-                            echo '<tr>';
-                            echo '<td><input type="checkbox" class="form-check-input"></td>';
-                            echo '<td class="fw-semibold">'.e($fh['reseller_name']).'</td>';
-                            echo '<td>'.e($fh['invoice_no']).'</td>';
-                            echo '<td class="fw-bold">'.e($fh['fund_amount']).'</td>';
-                            echo '<td>'.e($fh['payment']).'</td>';
-                            echo '<td>'.e($fh['fee']).'</td>';
-                            echo '<td></td><td></td>';
-                            echo '<td>'.e($fh['due']).'</td>';
-                            echo '<td>'.e($fh['funding_date']).'</td>';
-                            echo '<td>'.e($fh['given_by']).'</td>';
-                            echo '<td>'.e($fh['received_date']).'</td>';
-                            echo '<td>'.e($fh['received_by']).'</td>';
-                            echo '<td>'.e($fh['remarks']).'</td>';
-                            echo '<td><span class="badge bg-success">Paid</span></td>';
-                            echo '<td><i class="bi bi-check-lg text-success fw-bold"></i></td>';
-                            echo '<td class="text-nowrap"><i class="bi bi-receipt text-primary me-1"></i><i class="bi bi-eye-fill text-info me-1"></i><i class="bi bi-trash-fill text-danger"></i></td>';
-                            echo '</tr>';
-                        }
-                        if (empty($fundHistory)) {
-                            echo '<tr><td colspan="17" class="py-4 text-muted">No POP funding records yet. Click <strong>+ Give Fund</strong> to credit a POP balance.</td></tr>';
-                        }
-                    @endphp
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    {{-- Give Fund Modal --}}
-    <div class="modal fade" id="givePopFundModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <form action="{{ route('pops.store') }}" method="POST" class="modal-content border-0 shadow-lg">
-                @csrf
-                <input type="hidden" name="pop_action" value="give_fund">
-                <div class="modal-header bg-dark text-white">
-                    <h6 class="modal-title fw-bold">Give Fund to POP / Reseller</h6>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-4 small">
-                    <div class="mb-3">
-                        <label class="lbl-upper">SELECT POP / RESELLER *</label>
-                        <select name="pop_id" class="form-select" required>
-                            <option value="">Select</option>
-                            @php
-                                foreach ($allPops as $p) {
-                                    echo '<option value="'.$p->id.'">'.e($p->name).' ('.e($p->code).')</option>';
-                                }
-                            @endphp
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="lbl-upper">FUND AMOUNT (৳) *</label>
-                        <input type="number" step="0.01" name="fund_amount" class="form-control" placeholder="e.g. 1500" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="lbl-upper">PAYMENT METHOD</label>
-                        <select name="payment_by" class="form-select">
-                            <option value="SSLCommerz">SSLCommerz</option>
-                            <option value="bKash">bKash</option>
-                            <option value="Cash">Cash</option>
-                        </select>
-                    </div>
-                    <div class="mb-2">
-                        <label class="lbl-upper">REMARKS</label>
-                        <input type="text" name="remarks" class="form-control" placeholder="Optional note">
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn-pill-navy">Credit Fund</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-{{-- =====================================================================
-     6. CLIENT PGW PAYMENTS TAB
-     ===================================================================== --}}
-@elseif($activeTab === 'pgw-payments')
-    <div class="saas-card p-3">
-        <div class="table-responsive">
-            <table class="table table-bordered table-hover table-pop-navy mb-0">
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Receipt No</th>
-                        <th>Client Name</th>
-                        <th>POP Name</th>
-                        <th>Payment Gateway</th>
-                        <th>Amount (৳)</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @php
-                        foreach ($pgwPayments as $pay) {
-                            echo '<tr>';
-                            echo '<td>'.e($pay->payment_date).'</td>';
-                            echo '<td class="fw-bold">'.e($pay->receipt_number).'</td>';
-                            echo '<td>'.e($pay->client?->name ?? '-').'</td>';
-                            echo '<td>'.e($pay->client?->pop?->name ?? 'Main POP').'</td>';
-                            echo '<td><span class="badge bg-info text-dark text-uppercase">'.e($pay->payment_method).'</span></td>';
-                            echo '<td class="fw-bold text-success">৳'.number_format((float) $pay->amount, 2).'</td>';
-                            echo '<td><span class="badge bg-success">Paid</span></td>';
-                            echo '</tr>';
-                        }
-                        if ($pgwPayments->isEmpty()) {
-                            echo '<tr><td colspan="7" class="py-4 text-muted">No PGW payments found.</td></tr>';
-                        }
-                    @endphp
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-{{-- =====================================================================
-     7. PGW TRANSACTION SETTLEMENT TAB
-     ===================================================================== --}}
-@elseif($activeTab === 'pgw-settlement')
-    <div class="saas-card p-3">
-        <div class="table-responsive">
-            <table class="table table-bordered table-hover table-pop-navy mb-0">
-                <thead>
-                    <tr>
-                        <th>Code</th>
-                        <th>POP Name</th>
-                        <th>PGW Collection (৳)</th>
-                        <th>Gateway Charge</th>
-                        <th>Net Settlement (৳)</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @php
-                        foreach ($allPops as $p) {
-                            echo '<tr>';
-                            echo '<td class="fw-bold">'.e($p->code).'</td>';
-                            echo '<td>'.e($p->name).'</td>';
-                            echo '<td>৳0.00</td><td>৳0.00</td>';
-                            echo '<td class="fw-bold text-success">৳0.00</td>';
-                            echo '<td><span class="badge bg-primary">Settled</span></td>';
-                            echo '</tr>';
-                        }
-                    @endphp
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-{{-- =====================================================================
-     8. POP NOTICE TAB
-     ===================================================================== --}}
-@elseif($activeTab === 'pop-notice')
-    <div class="row g-3">
-        <div class="col-md-4">
-            <div class="saas-card p-3">
-                <h6 class="fw-bold border-bottom pb-2 mb-3">Publish POP Notice</h6>
-                <form action="{{ route('pops.store') }}" method="POST" class="small">
-                    @csrf
-                    <input type="hidden" name="pop_action" value="save_notice">
-                    <div class="mb-3">
-                        <label class="lbl-upper">TARGET POP</label>
-                        <select name="target_pop" class="form-select form-select-sm">
-                            <option value="All POPs">All POPs</option>
-                            @php
-                                foreach ($allPops as $p) {
-                                    echo '<option value="'.e($p->name).'">'.e($p->name).'</option>';
-                                }
-                            @endphp
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="lbl-upper">NOTICE TITLE *</label>
-                        <input type="text" name="notice_title" class="form-control form-control-sm" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="lbl-upper">MESSAGE *</label>
-                        <textarea name="notice_message" rows="3" class="form-control form-control-sm" required></textarea>
-                    </div>
-                    <button type="submit" class="btn-pill-navy w-100 justify-content-center">Publish Notice</button>
-                </form>
-            </div>
-        </div>
-        <div class="col-md-8">
-            <div class="saas-card p-3">
-                <h6 class="fw-bold mb-3">Published POP Notices</h6>
-                <div class="list-group small">
-                    @php
-                        foreach ($popNotices as $n) {
-                            echo '<div class="list-group-item">';
-                            echo '<div class="d-flex justify-content-between"><strong class="text-primary">'.e($n['title']).' ('.e($n['target']).')</strong><span class="text-muted">'.e($n['date']).'</span></div>';
-                            echo '<p class="mb-0 mt-1 text-muted">'.e($n['message']).'</p>';
-                            echo '</div>';
-                        }
-                    @endphp
-                </div>
-            </div>
-        </div>
-    </div>
-
-{{-- =====================================================================
-     DEFAULT CONFIGURATION ZONE / SUB-ZONE TABLE
-     ===================================================================== --}}
-@else
-    <div class="saas-card p-3">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h6 class="fw-bold mb-0">{{ $activeTab === 'sub-zone' ? 'Sub Zone List' : 'Zone List' }}</h6>
-            <a href="{{ route('pops.index', ['tab' => 'add-pop']) }}" class="btn-pill-navy">+ Add New</a>
-        </div>
-        <div class="table-responsive">
-            <table class="table table-bordered table-hover table-pop-navy mb-0">
-                <thead>
-                    <tr>
-                        <th>Code</th>
-                        <th>Name</th>
-                        <th>Area</th>
-                        <th>Capacity</th>
-                        <th>Clients</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @php
-                        foreach ($pops as $pop) {
-                            echo '<tr>';
-                            echo '<td class="fw-bold">'.e($pop->code).'</td>';
-                            echo '<td>'.e($pop->name).'</td>';
-                            echo '<td>'.e($pop->area).'</td>';
-                            echo '<td>'.$pop->capacity_gbps.' Gbps</td>';
-                            echo '<td>'.$pop->clients_count.'</td>';
-                            echo '<td><span class="badge bg-success">'.ucfirst($pop->status).'</span></td>';
-                            echo '<td><form action="'.route('pops.destroy', $pop).'" method="POST" class="d-inline">'.csrf_field().method_field('DELETE').'<button type="submit" class="btn btn-link p-0 text-danger"><i class="bi bi-trash"></i></button></form></td>';
-                            echo '</tr>';
-                        }
-                    @endphp
-                </tbody>
-            </table>
-        </div>
-    </div>
-@endif
-@endsection
-
-@push('scripts')
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    // Select All POP Menus
-    document.getElementById('selectAllPopMenus')?.addEventListener('change', function () {
-        document.querySelectorAll('.pop-menu-cb').forEach(cb => cb.checked = this.checked);
-    });
-
-    // Auto fill rate on Tariff modal package change
-    document.getElementById('modalPkgSelect')?.addEventListener('change', function () {
-        const rate = this.options[this.selectedIndex]?.dataset?.rate || '';
-        const rateInput = document.getElementById('modalPkgRate');
-        if (rateInput) rateInput.value = rate;
-    });
-});
-
-function addTariffPackageRow() {
-    const pkgSel = document.getElementById('modalPkgSelect');
-    const rateVal = document.getElementById('modalPkgRate')?.value || '0';
-    const valDays = document.getElementById('modalPkgValidity')?.value || '30';
-    const minDays = document.getElementById('modalPkgMinDays')?.value || '1';
-    const srvVal = document.getElementById('modalServerSelect')?.value || 'RE';
-    const tbody = document.getElementById('tariffItemsBody');
-
-    if (!pkgSel || !pkgSel.value || !tbody) {
-        alert('Please select a Package Name first.');
-        return;
-    }
-    const rowNum = tbody.rows.length + 1;
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-        <td>${rowNum}</td>
-        <td><input type="hidden" name="pkg_names[]" value="${pkgSel.value}">${pkgSel.value}</td>
-        <td>${srvVal}</td>
-        <td>PPPOE</td>
-        <td>${pkgSel.value.split(' ')[0]}-${rateVal}tk</td>
-        <td><input type="hidden" name="pkg_rates[]" value="${rateVal}">${rateVal}</td>
-        <td><input type="hidden" name="pkg_validities[]" value="${valDays}">${valDays}</td>
-        <td><input type="hidden" name="pkg_min_days[]" value="${minDays}">${minDays}</td>
-        <td><button type="button" class="btn btn-link p-0 text-danger" onclick="this.closest('tr').remove()"><i class="bi bi-trash-fill"></i></button></td>
-    `;
-    tbody.appendChild(tr);
-}
-
-function exportFundCsv() {
-    const rows = Array.from(document.querySelectorAll('#popFundTable tr'));
-    const csv = rows.map(r => Array.from(r.cells).slice(1, 15).map(c => `"${c.innerText.trim()}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'pop-funding-history.csv';
-    a.click();
-}
-</script>
-@endpush
+                    <label class="lbl-upper">WANT TO DISABLED CLI
