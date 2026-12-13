@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\StorePaymentRequest;
 use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\Pop;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\ActivityLogger;
@@ -22,9 +22,16 @@ class BillingController extends Controller
 {
     public function __construct(protected BillingService $billingService) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|StreamedResponse
     {
-        $query = Invoice::with(['client', 'subscription.package']);
+        $query = Invoice::with([
+            'client.user',
+            'client.package',
+            'client.pop',
+            'client.mikrotikServer',
+            'subscription.package',
+            'payments' => fn ($q) => $q->latest('payment_date'),
+        ]);
 
         if ($search = $request->string('search')->trim()->toString()) {
             $query->where(function ($q) use ($search) {
@@ -32,7 +39,9 @@ class BillingController extends Controller
                     ->orWhereHas('client', function ($cq) use ($search) {
                         $cq->where('name', 'like', "%{$search}%")
                             ->orWhere('customer_id', 'like', "%{$search}%")
-                            ->orWhere('phone', 'like', "%{$search}%");
+                            ->orWhere('phone', 'like', "%{$search}%")
+                            ->orWhere('pppoe_username', 'like', "%{$search}%")
+                            ->orWhere('ip_address', 'like', "%{$search}%");
                     });
             });
         }
@@ -40,26 +49,76 @@ class BillingController extends Controller
         if ($status = $request->string('status')->toString()) {
             $query->where('status', $status);
         }
+
         if ($month = $request->string('billing_month')->toString()) {
             $query->where('billing_month', $month);
         }
 
-        $invoices = $query->latest('invoice_date')->latest('id')->paginate(15)->withQueryString();
+        if ($popId = $request->string('pop_id')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId));
+        }
+
+        // Excel / CSV Export for Billing List
+        if ($request->get('export') === 'excel') {
+            $rows = (clone $query)->latest('invoice_date')->latest('id')->get();
+            $filename = 'billing-list-'.now()->format('Y-m-d').'.csv';
+
+            return response()->streamDownload(function () use ($rows) {
+                $handle = fopen('php://output', 'w');
+                fputcsv($handle, [
+                    'C.Code', 'ID/IP', 'Cus. Name', 'MobileNumber', 'Zone', 'Cus. Type',
+                    'Conn. Type', 'R.Address', 'Package', 'Speed', 'Ex.Date',
+                    'M.Bill', 'Received', 'VAT', 'BalanceDue', 'PaymentDate', 'Server', 'M.Status', 'B.Status',
+                ]);
+                foreach ($rows as $inv) {
+                    $c = $inv->client;
+                    $pkg = $inv->subscription?->package ?? $c?->package;
+                    $lastPay = $inv->payments->first();
+                    fputcsv($handle, [
+                        $c?->customer_id,
+                        $c?->pppoe_username ?? $c?->user?->username ?? $c?->customer_id,
+                        $c?->name,
+                        $c?->phone,
+                        $c?->pop?->name ?? 'Default Zone',
+                        ucfirst($c?->connection_type ?? 'Home'),
+                        'Optical Fiber',
+                        $c?->ip_address ?? '-',
+                        $pkg?->name ?? '-',
+                        $pkg ? ($pkg->download_speed.'Mbps') : '-',
+                        $inv->due_date?->format('d M Y') ?? '-',
+                        $inv->total_amount,
+                        $inv->paid_amount,
+                        $inv->tax_amount ?? 0,
+                        $inv->due_amount,
+                        $lastPay?->payment_date?->format('d M Y') ?? '-',
+                        $c?->mikrotikServer?->name ?? 'Main-Server',
+                        ucfirst($c?->status ?? 'active'),
+                        strtoupper($inv->status),
+                    ]);
+                }
+                fclose($handle);
+            }, $filename);
+        }
+
+        $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100]) ? (int) $request->get('per_page') : 100;
+        $invoices = $query->latest('invoice_date')->latest('id')->paginate($perPage)->withQueryString();
+
+        $currentMonth = $request->string('billing_month')->toString() ?: now()->format('Y-m');
 
         $summary = [
-            'total_invoices' => Invoice::count(),
-            'paid_invoices' => Invoice::where('status', 'paid')->count(),
-            'unpaid_invoices' => Invoice::where('status', 'unpaid')->count(),
-            'partial_invoices' => Invoice::where('status', 'partial')->count(),
-            'overdue_invoices' => Invoice::where('status', 'overdue')->count(),
-            'monthly_revenue' => (float) Payment::whereBetween('payment_date', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount'),
-            'daily_collection' => (float) Payment::whereDate('payment_date', now()->toDateString())->sum('amount'),
-            'total_due' => (float) Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount'),
+            'paid_clients' => Invoice::where('billing_month', $currentMonth)->where('status', 'paid')->distinct('client_id')->count('client_id'),
+            'unpaid_clients' => Invoice::where('billing_month', $currentMonth)->whereIn('status', ['unpaid', 'partial', 'overdue'])->distinct('client_id')->count('client_id'),
+            'received_bill' => (float) Payment::whereBetween('payment_date', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount'),
+            'due_amount' => (float) Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount'),
+            'generated_bill' => (float) Invoice::where('billing_month', $currentMonth)->sum('total_amount'),
+            'advance_amount' => 0.00,
+            'monthly_bill' => (float) Invoice::where('billing_month', $currentMonth)->sum('subtotal'),
         ];
 
         $clients = Client::where('status', '!=', 'left')->orderBy('name')->get();
+        $pops = Pop::orderBy('name')->get();
 
-        return view('billing.index', compact('invoices', 'summary', 'clients'));
+        return view('billing.index', compact('invoices', 'summary', 'clients', 'pops'));
     }
 
     public function generateMonthly(Request $request): RedirectResponse
@@ -95,7 +154,7 @@ class BillingController extends Controller
             $client = Client::findOrFail($data['client_id']);
             $invoice = $this->billingService->createSingleInvoice($client, $data, $request->user());
 
-            return redirect()->route('billing.show', $invoice)
+            return redirect()->route('billing.index')
                 ->with('success', "Invoice {$invoice->invoice_number} created successfully.");
         } catch (Throwable $e) {
             return back()->withInput()->with('error', $e->getMessage());
@@ -141,7 +200,6 @@ class BillingController extends Controller
     {
         $query = Payment::with(['client.user', 'client.package', 'invoice', 'receiver']);
 
-        // Filters
         if ($clientId = $request->string('client_id')->toString()) {
             $query->where('client_id', $clientId);
         }
@@ -179,7 +237,6 @@ class BillingController extends Controller
             });
         }
 
-        // CSV Export support
         if ($request->get('export') === 'csv') {
             $rows = (clone $query)->latest('payment_date')->get();
             $filename = 'daily-bill-collection-'.now()->format('Y-m-d').'.csv';
@@ -209,7 +266,6 @@ class BillingController extends Controller
             }, $filename);
         }
 
-        // Totals calculation matching filtered query
         $filteredPayments = (clone $query)->get();
         $totalReceived = (float) $filteredPayments->sum('amount');
         $totalDiscount = (float) $filteredPayments->sum(fn ($p) => (float) ($p->invoice?->discount ?? 0));
@@ -218,7 +274,6 @@ class BillingController extends Controller
         $perPage = in_array((int) $request->get('per_page'), [10, 25, 50, 100]) ? (int) $request->get('per_page') : 25;
         $payments = $query->latest('payment_date')->paginate($perPage)->withQueryString();
 
-        // All portal clients & open invoices for Receive Bill search
         $allClients = Client::with(['user', 'package', 'invoices' => function ($q) {
             $q->whereIn('status', ['unpaid', 'partial', 'overdue'])->latest();
         }])->orderBy('name')->get();
@@ -257,13 +312,11 @@ class BillingController extends Controller
                 $invoice = Invoice::findOrFail($data['invoice_id']);
             } elseif (! empty($data['client_id'])) {
                 $client = Client::with('package')->findOrFail($data['client_id']);
-                // Check if client already has an open invoice
                 $invoice = Invoice::where('client_id', $client->id)
                     ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                     ->latest()
                     ->first();
 
-                // If no open invoice exists, auto-create one for this payment
                 if (! $invoice) {
                     $billAmount = (float) $data['amount'] + (float) ($data['discount'] ?? 0);
                     $invoice = $this->billingService->createSingleInvoice($client, [
@@ -290,7 +343,7 @@ class BillingController extends Controller
 
             $payment = $this->billingService->recordPayment($invoice, $data, $request->user());
 
-            return redirect()->route('billing.payments')
+            return back()
                 ->with('success', "Bill Received! Receipt #{$payment->receipt_number} of ৳".number_format((float) $payment->amount, 2).' recorded successfully.');
         } catch (Throwable $e) {
             return back()->withInput()->with('error', $e->getMessage());
