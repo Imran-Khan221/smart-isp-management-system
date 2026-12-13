@@ -192,7 +192,25 @@
             </div>
         @endif
 
-        {{-- 3. MIKROTIK SERVER --}}
+        {{-- 3. BILLING --}}
+        @if($can('invoices.view'))
+            <div class="isp-menu-group">
+                <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuBilling" aria-expanded="{{ $isBillingOpen ? 'true' : 'false' }}">
+                    <span class="menu-left"><i class="bi bi-receipt"></i> <span>Billing</span></span>
+                    <i class="bi bi-caret-down-fill small"></i>
+                </button>
+                <div class="collapse {{ $isBillingOpen ? 'show' : '' }} isp-submenu" id="menuBilling">
+                    <a href="{{ route('billing.index') }}" class="isp-submenu-link {{ request()->routeIs('billing.index', 'billing.show') ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>Billing List</span>
+                    </a>
+                    <a href="{{ route('billing.payments') }}" class="isp-submenu-link {{ request()->routeIs('billing.payments', 'billing.receipt') ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>Daily Bill Collection</span>
+                    </a>
+                </div>
+            </div>
+        @endif
+
+        {{-- 4. MIKROTIK SERVER --}}
         @if($can('mikrotik.view'))
             <div class="isp-menu-group">
                 <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuMikrotik" aria-expanded="{{ $isMikrotikOpen ? 'true' : 'false' }}">
@@ -224,19 +242,54 @@
             </div>
         @endif
 
-        {{-- Billing & Accounts --}}
-        @if($can('invoices.view'))
+        {{-- 5. HR & PAYROLL (Reference Screenshot) --}}
+        @if($can('employees.manage') or $can('tasks.view'))
             <div class="isp-menu-group">
-                <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuBilling" aria-expanded="{{ $isBillingOpen ? 'true' : 'false' }}">
-                    <span class="menu-left"><i class="bi bi-receipt"></i> <span>Billing</span></span>
+                <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuHr" aria-expanded="{{ $isHrOpen ? 'true' : 'false' }}">
+                    <span class="menu-left"><i class="bi bi-person-vcard-fill"></i> <span>HR &amp; Payroll</span></span>
                     <i class="bi bi-caret-down-fill small"></i>
                 </button>
-                <div class="collapse {{ $isBillingOpen ? 'show' : '' }} isp-submenu" id="menuBilling">
-                    <a href="{{ route('billing.index') }}" class="isp-submenu-link {{ request()->routeIs('billing.index', 'billing.show') ? 'active' : '' }}">
-                        <i class="bi bi-record-circle"></i> <span>Billing List</span>
-                    </a>
-                    <a href="{{ route('billing.payments') }}" class="isp-submenu-link {{ request()->routeIs('billing.payments', 'billing.receipt') ? 'active' : '' }}">
-                        <i class="bi bi-record-circle"></i> <span>Daily Bill Collection</span>
+                <div class="collapse {{ $isHrOpen ? 'show' : '' }} isp-submenu" id="menuHr">
+                    @if($can('employees.manage'))
+                        <a href="{{ route('employees.index', ['tab' => 'department']) }}" class="isp-submenu-link {{ request('tab') === 'department' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Department</span>
+                        </a>
+                        <a href="{{ route('employees.index', ['tab' => 'payhead']) }}" class="isp-submenu-link {{ request('tab') === 'payhead' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Payhead</span>
+                        </a>
+                        <a href="{{ route('employees.index', ['tab' => 'payroll']) }}" class="isp-submenu-link {{ request('tab') === 'payroll' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Payroll</span>
+                        </a>
+                        <a href="{{ route('employees.index', ['tab' => 'position']) }}" class="isp-submenu-link {{ request('tab') === 'position' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Position</span>
+                        </a>
+                        <a href="{{ route('employees.index', ['tab' => 'payslip']) }}" class="isp-submenu-link {{ request('tab') === 'payslip' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Payslip</span>
+                        </a>
+                        <a href="{{ route('employees.index', ['tab' => 'add']) }}" class="isp-submenu-link {{ request('tab') === 'add' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Add Employee</span>
+                        </a>
+                        <a href="{{ route('employees.index') }}" class="isp-submenu-link {{ request()->routeIs('employees.index', 'employees.edit') && !request('tab') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Employee List</span>
+                        </a>
+                        <a href="{{ route('employees.index', ['tab' => 'salary-sheet']) }}" class="isp-submenu-link {{ request('tab') === 'salary-sheet' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Salary Sheet</span>
+                        </a>
+                        <a href="{{ route('employees.leaves', ['tab' => 'resign-rule']) }}" class="isp-submenu-link {{ request('tab') === 'resign-rule' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Resign Rule</span>
+                        </a>
+                        <a href="{{ route('employees.leaves', ['tab' => 'resignation']) }}" class="isp-submenu-link {{ request('tab') === 'resignation' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Resignation</span>
+                        </a>
+                        <a href="{{ route('employees.leaves', ['tab' => 'rejoin']) }}" class="isp-submenu-link {{ request('tab') === 'rejoin' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Rejoin</span>
+                        </a>
+                        <a href="{{ route('employees.leaves') }}" class="isp-submenu-link {{ request()->routeIs('employees.leaves') && !request('tab') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Attendance</span>
+                        </a>
+                    @endif
+                    <a href="{{ route('employees.tasks') }}" class="isp-submenu-link {{ request()->routeIs('employees.tasks') ? 'active' : '' }}">
+                        <i class="bi bi-record-circle"></i> <span>{{ $can('employees.manage') ? 'Task Management' : 'My Technical Tasks' }}</span>
                     </a>
                 </div>
             </div>
@@ -260,29 +313,6 @@
                     @endif
                     <a href="{{ route('support.history') }}" class="isp-submenu-link {{ request()->routeIs('support.history') ? 'active' : '' }}">
                         <i class="bi bi-record-circle"></i> <span>Support History</span>
-                    </a>
-                </div>
-            </div>
-        @endif
-
-        {{-- HR & Employees --}}
-        @if($can('employees.manage') or $can('tasks.view'))
-            <div class="isp-menu-group">
-                <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuHr" aria-expanded="{{ $isHrOpen ? 'true' : 'false' }}">
-                    <span class="menu-left"><i class="bi bi-person-badge"></i> <span>HR &amp; Employees</span></span>
-                    <i class="bi bi-caret-down-fill small"></i>
-                </button>
-                <div class="collapse {{ $isHrOpen ? 'show' : '' }} isp-submenu" id="menuHr">
-                    @if($can('employees.manage'))
-                        <a href="{{ route('employees.index') }}" class="isp-submenu-link {{ request()->routeIs('employees.index', 'employees.edit') ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>Employees</span>
-                        </a>
-                        <a href="{{ route('employees.leaves') }}" class="isp-submenu-link {{ request()->routeIs('employees.leaves') ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>Leave Management</span>
-                        </a>
-                    @endif
-                    <a href="{{ route('employees.tasks') }}" class="isp-submenu-link {{ request()->routeIs('employees.tasks') ? 'active' : '' }}">
-                        <i class="bi bi-record-circle"></i> <span>{{ $can('employees.manage') ? 'Task Management' : 'My Technical Tasks' }}</span>
                     </a>
                 </div>
             </div>
