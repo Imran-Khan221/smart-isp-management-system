@@ -42,36 +42,42 @@ class MikroTikController extends Controller
     {
         $data = $request->validate([
             'pop_id' => ['nullable', 'exists:pops,id'],
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['nullable', 'string', 'max:120'],
             'host' => ['required', 'string', 'max:120'],
             'api_port' => ['required', 'integer', 'min:1', 'max:65535'],
             'username' => ['required', 'string', 'max:100'],
             'password' => ['required', 'string', 'max:150'],
-            'routeros_version' => ['required', 'string', 'max:40'],
+            'routeros_version' => ['required', 'string', 'max:80'],
             'timeout_seconds' => ['required', 'integer', 'min:1', 'max:60'],
-            'mode' => ['required', Rule::in(['demo', 'live'])],
+            'mode' => ['nullable', Rule::in(['demo', 'live'])],
             'is_enabled' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
+        $serverName = ! empty($data['name'])
+            ? $data['name']
+            : 'MikroTik-'.(Server::count() + 1).' ('.$data['host'].')';
+
+        $mode = $data['mode'] ?? config('mikrotik.mode', 'demo');
+
         $server = Server::create([
             'pop_id' => $data['pop_id'] ?? null,
-            'name' => $data['name'],
+            'name' => $serverName,
             'host' => $data['host'],
             'api_port' => $data['api_port'],
             'username_encrypted' => $data['username'],
             'password_encrypted' => $data['password'],
             'routeros_version' => $data['routeros_version'],
             'timeout_seconds' => $data['timeout_seconds'],
-            'mode' => $data['mode'],
+            'mode' => $mode,
             'is_enabled' => (bool) ($data['is_enabled'] ?? true),
-            'connection_status' => $data['mode'] === 'demo' ? 'demo' : 'disconnected',
+            'connection_status' => $mode === 'demo' ? 'connected' : 'disconnected',
             'notes' => $data['notes'] ?? null,
         ]);
 
         ActivityLogger::log('mikrotik.server_created', "Added MikroTik server {$server->name} ({$server->host}:{$server->api_port}, mode: {$server->mode})", $server);
 
-        return redirect()->route('mikrotik.index')->with('success', "MikroTik server {$server->name} added with encrypted credentials.");
+        return redirect()->route('mikrotik.index')->with('success', "MikroTik server {$server->name} added successfully.");
     }
 
     public function edit(Server $server): View
@@ -90,7 +96,7 @@ class MikroTikController extends Controller
             'api_port' => ['required', 'integer', 'min:1', 'max:65535'],
             'username' => ['nullable', 'string', 'max:100'],
             'password' => ['nullable', 'string', 'max:150'],
-            'routeros_version' => ['required', 'string', 'max:40'],
+            'routeros_version' => ['required', 'string', 'max:80'],
             'timeout_seconds' => ['required', 'integer', 'min:1', 'max:60'],
             'mode' => ['required', Rule::in(['demo', 'live'])],
             'is_enabled' => ['nullable', 'boolean'],
@@ -116,7 +122,7 @@ class MikroTikController extends Controller
             $payload['password_encrypted'] = $data['password'];
         }
         if ($data['mode'] === 'demo') {
-            $payload['connection_status'] = 'demo';
+            $payload['connection_status'] = 'connected';
         }
 
         $server->update($payload);
@@ -289,7 +295,7 @@ class MikroTikController extends Controller
 
         foreach ($lines as $idx => $line) {
             $line = trim($line);
-            if ($line === '' || ($idx === 0 && str_starts_with(strtolower($line), 'name,'))) {
+            if ($line === '' or ($idx === 0 and str_starts_with(strtolower($line), 'name,'))) {
                 continue;
             }
             $cols = str_getcsv($line);
@@ -301,7 +307,7 @@ class MikroTikController extends Controller
             [$name, $phone, $area, $pppoe] = array_map('trim', array_slice($cols, 0, 4));
             $address = trim($cols[4] ?? ($area.', Dhaka'));
 
-            if (! $name || ! $phone || ($pppoe && Client::where('pppoe_username', $pppoe)->exists())) {
+            if (! $name or ! $phone or ($pppoe and Client::where('pppoe_username', $pppoe)->exists())) {
                 $skipped++;
 
                 continue;
