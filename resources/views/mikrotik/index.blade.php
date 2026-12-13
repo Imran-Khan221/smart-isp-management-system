@@ -147,12 +147,18 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($servers as $idx =>$srv)
+                @forelse($servers as $idx => $srv)
                     @php
-                        $isConnected = in_array($srv->connection_status, ['connected', 'demo', 'online']);$verLabel = match ($srv->routeros_version) { 'Version 6.43 or older' => 'v1', 'Newer than version 7.0' => 'v3 (7.0+)', default => 'v2', };$encUserDisplay = base64_encode($srv->maskedUsername().'-'.$srv->id.'-R1TSeLUKphTRaFu8=');
+                        $isConnected = in_array($srv->connection_status, ['connected', 'demo', 'online']);
+                        $verLabel = match ($srv->routeros_version) {
+                            'Version 6.43 or older' => 'v1',
+                            'Newer than version 7.0' => 'v3 (7.0+)',
+                            default => 'v2',
+                        };
+                        $encUserDisplay = base64_encode($srv->maskedUsername().'-'.$srv->id.'-R1TSeLUKphTRaFu8=');
                     @endphp
                     <tr>
-                        <td>{{ $servers->firstItem() +$idx }}</td>
+                        <td>{{ $servers->firstItem() + $idx }}</td>
                         <td>
                             <div class="fw-semibold text-dark">{{ $srv->name }}</div>
                             @if($isConnected)
@@ -165,7 +171,7 @@
                                 </div>
                             @endif
                             <div class="mt-1">
-                                <span class="text-dark" style="cursor: pointer;" title="Mode: {{ strtoupper($srv->mode) }} | Clients: {{ $srv->clients_count ?? 0 }} \vert{} Version: {{ $srv->routeros_version }}">
+                                <span class="text-dark" style="cursor: pointer;" title="Mode: {{ strtoupper($srv->mode) }} | Clients: {{ $srv->clients_count ?? 0 }} | Version: {{ $srv->routeros_version }}">
                                     <i class="bi bi-info-circle-fill"></i>
                                 </span>
                             </div>
@@ -202,9 +208,116 @@
                                         <i class="bi bi-arrow-repeat"></i>
                                     </button>
                                 </form>
-
                                 <a href="{{ route('mikrotik.edit', $srv) }}" class="mk-action-btn text-success text-decoration-none" title="Edit Server">
                                     <i class="bi bi-pencil-square"></i>
                                 </a>
+                                <form action="{{ route('mikrotik.test', $srv) }}" method="POST" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="mk-action-btn" style="color: #7c3aed;" title="Test Connection">
+                                        <i class="bi bi-arrow-clockwise"></i>
+                                    </button>
+                                </form>
+                                <form action="{{ route('mikrotik.destroy', $srv) }}" method="POST" class="d-inline" data-confirm="Delete MikroTik server {{ $srv->name }}?">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="mk-action-btn text-danger" title="Delete Server">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="10" class="py-4 text-muted">
+                            No MikroTik servers registered yet. Click <strong>Add New Server</strong> to connect your router.
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+    <div class="mt-3"><x-pagination :paginator="$servers" /></div>
+</div>
 
-                                <form action="{{ route('mikrotik.test', $srv) }}" method="POST" class="d
+@if(auth()->user()->hasPermission('mikrotik.manage'))
+<div class="modal fade add-server-modal" id="addServerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form action="{{ route('mikrotik.store') }}" method="POST" class="modal-content border-0 shadow-lg p-2">
+            @csrf
+            <div class="modal-header border-0 pb-1">
+                <h4 class="modal-title fw-normal text-dark">Add New Server</h4>
+                <button type="button" class="btn-close text-danger" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <div class="mb-3">
+                    <label class="form-label">SERVER IP <span class="text-danger">*</span></label>
+                    <input type="text" name="host" class="form-control" placeholder="e.g. 103.83.234.150" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">SERVER NAME (OPTIONAL)</label>
+                    <input type="text" name="name" class="form-control" placeholder="e.g. Mrp or Main-Router">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">USER NAME <span class="text-danger">*</span></label>
+                    <input type="text" name="username" class="form-control" placeholder="RouterOS API Username" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">PASSWORD <span class="text-danger">*</span></label>
+                    <input type="password" name="password" class="form-control" placeholder="RouterOS API Password" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">API PORT <span class="text-danger">*</span></label>
+                    <input type="number" name="api_port" class="form-control" value="8728" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">MIKROTIK VERSION</label>
+                    <select name="routeros_version" class="form-select" required>
+                        <option value="Version 6.43 or older">Version 6.43 or older</option>
+                        <option value="Version greater 6.43 or older 7.0" selected>Version greater 6.43 or older 7.0</option>
+                        <option value="Newer than version 7.0">Newer than version 7.0</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">API REQUEST TIMEOUT</label>
+                    <input type="number" name="timeout_seconds" class="form-control" value="10" min="1" max="60" required>
+                </div>
+            </div>
+            <div class="modal-footer border-0 d-flex justify-content-between align-items-center pt-2">
+                <button type="button" class="btn-modal-close-red" data-bs-dismiss="modal">Close</button>
+                <button type="submit" class="btn-modal-save-blue">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+@endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.toggle-pw-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const id = this.dataset.id;
+            const dots = document.getElementById('pw-mask-' + id);
+            const real = document.getElementById('pw-real-' + id);
+            if (dots && real) {
+                dots.classList.toggle('d-none');
+                real.classList.toggle('d-none');
+            }
+        });
+    });
+
+    const searchInput = document.getElementById('liveServerSearch');
+    const rows = document.querySelectorAll('#mikrotikServerTable tbody tr');
+    searchInput?.addEventListener('keyup', function () {
+        const term = this.value.toLowerCase().trim();
+        rows.forEach(row => {
+            if (row.cells.length > 1) {
+                row.style.display = row.textContent.toLowerCase().includes(term) ? '' : 'none';
+            }
+        });
+    });
+});
+</script>
+@endpush
