@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\Server;
+use App\Models\Setting;
 use App\Services\ActivityLogger;
 use App\Services\ClientService;
 use Illuminate\Http\RedirectResponse;
@@ -22,7 +23,6 @@ class ClientController extends Controller
 
     public function index(Request $request): View|StreamedResponse
     {
-        // Show ALL clients (Active, Free/Waiver, Inactive, Suspended, and Left)
         $query = Client::with(['package', 'pop', 'server', 'user', 'assignedTechnician']);
 
         if ($search = $request->string('search')->trim()->toString()) {$query->where(function ($q) use ($search) {
@@ -51,7 +51,6 @@ class ClientController extends Controller
             $query->where('server_id',$serverId);
         }
 
-        // Excel / CSV Export
         if ($request->get('export') === 'excel') {$rows = (clone $query)->latest()->get();$filename = 'client-list-'.now()->format('Y-m-d').'.csv';
 
             return response()->streamDownload(function () use ($rows) {$handle = fopen('php://output', 'w');
@@ -83,7 +82,6 @@ class ClientController extends Controller
         $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100]) ? (int)$request->get('per_page') : 100;
         $clients = $query->paginate($perPage)->withQueryString();
 
-        // 4 Summary Cards matching reference screenshot
         $stats = [
             'running_clients' => Client::where('status', '!=', 'left')->count(),
             'new_clients' => Client::whereMonth('created_at', now()->month)->whereYear('created_at', now()->year)->count(),
@@ -118,7 +116,25 @@ class ClientController extends Controller
         $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();$pops = Pop::orderBy('name')->get();
         $servers = Server::where('is_enabled', true)->orderBy('name')->get();$technicians = Employee::where('status', 'active')->orderBy('name')->get();
 
-        return view('clients.create', compact('nextCustomerId', 'packages', 'pops', 'servers', 'technicians'));
+        // Load configured Districts & Upazilas from Configuration
+        $districtSetting = Setting::where('key', 'config_list_district')->first();$districts = $districtSetting &&$districtSetting->value
+            ? (json_decode($districtSetting->value, true) ?: [])
+            : [
+                ['name' => 'DHAKA', 'code' => 'DHK', 'status' => 'Active'],
+                ['name' => 'GAZIPUR', 'code' => 'GZP', 'status' => 'Active'],
+                ['name' => 'NARAYANGANJ', 'code' => 'NRG', 'status' => 'Active'],
+            ];
+
+        $upazilaSetting = Setting::where('key', 'config_list_upazila')->first();$upazilas = $upazilaSetting &&$upazilaSetting->value
+            ? (json_decode($upazilaSetting->value, true) ?: [])
+            : [
+                ['name' => 'Mirpur', 'code' => 'DHAKA', 'status' => 'Active'],
+                ['name' => 'Uttara', 'code' => 'DHAKA', 'status' => 'Active'],
+                ['name' => 'Dhanmondi', 'code' => 'DHAKA', 'status' => 'Active'],
+                ['name' => 'Savar', 'code' => 'DHAKA', 'status' => 'Active'],
+            ];
+
+        return view('clients.create', compact('nextCustomerId', 'packages', 'pops', 'servers', 'technicians', 'districts', 'upazilas'));
     }
 
     public function store(StoreClientRequest $request): RedirectResponse
