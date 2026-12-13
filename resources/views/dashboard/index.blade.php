@@ -2,334 +2,412 @@
 
 @section('title', 'Admin Dashboard - Smart ISP Management System')
 
+@push('styles')
+<style>
+    .kpi-tile {
+        border-radius: 5px;
+        color: #ffffff;
+        overflow: hidden;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+        transition: transform 0.15s;
+        text-decoration: none;
+        display: block;
+    }
+    .kpi-tile:hover {
+        transform: translateY(-2px);
+        color: #ffffff;
+    }
+    .kpi-tile-body {
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .kpi-tile-icon {
+        font-size: 32px;
+        opacity: 0.92;
+        line-height: 1;
+        min-width: 38px;
+        text-align: center;
+    }
+    .kpi-tile-title {
+        font-size: 11.5px;
+        font-weight: 500;
+        opacity: 0.95;
+        line-height: 1.2;
+    }
+    .kpi-tile-value {
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.25;
+        margin-top: 2px;
+    }
+    .kpi-tile-footer {
+        background: rgba(0, 0, 0, 0.14);
+        font-size: 10px;
+        padding: 3px 8px;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .tile-blue { background: linear-gradient(135deg, #0088cc 0%, #26c6da 100%); }
+    .tile-teal { background: linear-gradient(135deg, #169c9c 0%, #28b899 100%); }
+    .tile-purple { background: linear-gradient(135deg, #7952b3 0%, #6495ed 100%); }
+    .tile-dark { background: linear-gradient(135deg, #434850 0%, #5c636e 100%); }
+    .tile-red { background: linear-gradient(135deg, #c0392b 0%, #a93226 100%); }
+    .tile-amber { background: linear-gradient(135deg, #d68910 0%, #b9770e 100%); }
+
+    .dash-panel {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 5px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+        padding: 14px;
+        height: 100%;
+    }
+    .dash-panel-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: #1e293b;
+        text-align: center;
+        margin-bottom: 10px;
+    }
+    .unpaid-box-header {
+        background-color: #0275b8;
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 600;
+        padding: 10px 16px;
+        border-radius: 5px 5px 0 0;
+        text-transform: uppercase;
+    }
+    .table-unpaid thead th {
+        background-color: #16324f !important;
+        color: #ffffff !important;
+        font-size: 12px;
+        font-weight: 600;
+        text-align: center;
+        padding: 9px 8px;
+    }
+    .table-unpaid tbody td {
+        font-size: 12px;
+        text-align: center;
+        padding: 8px;
+    }
+</style>
+@endpush
+
 @section('content')
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-    <div>
-        <h4 class="fw-bold mb-0 text-dark">Operations Dashboard</h4>
-        <div class="text-muted small">Real-time ISP subscribers, billing collection, network health &amp; support overview</div>
+@php
+    $part1Cards = [
+        // Row 1
+        ['title' => 'Total Client', 'val' => $stats['total_clients'], 'sub' => 'All over the number of clients at present', 'icon' => 'bi-people-fill', 'bg' => 'tile-blue', 'url' => route('clients.index')],
+        ['title' => 'Running Clients', 'val' => $stats['running_clients'], 'sub' => 'Number of clients without LeftOut status', 'icon' => 'bi-person-check-fill', 'bg' => 'tile-teal', 'url' => route('clients.index')],
+        ['title' => 'Inactive Clients', 'val' => $stats['inactive_clients'], 'sub' => 'Number of clients whose status are inactive', 'icon' => 'bi-person-x-fill', 'bg' => 'tile-purple', 'url' => route('clients.index', ['status' => 'inactive'])],
+        ['title' => 'Waiver Clients', 'val' => $stats['waiver_clients'], 'sub' => 'Number of clients those are free/personal', 'icon' => 'bi-person-dash-fill', 'bg' => 'tile-dark', 'url' => route('clients.index', ['status' => 'waiver'])],
+        // Row 2
+        ['title' => 'New Client', 'val' => $stats['new_clients'], 'sub' => 'Monthly number of clients those are new', 'icon' => 'bi-person-plus-fill', 'bg' => 'tile-blue', 'url' => route('clients.index')],
+        ['title' => 'Renewed Clients', 'val' => $stats['renewed_clients'], 'sub' => 'Monthly number of newly renewed clients', 'icon' => 'bi-arrow-repeat', 'bg' => 'tile-teal', 'url' => route('clients.index')],
+        ['title' => 'Deactivated Clients', 'val' => $stats['deactivated_clients'], 'sub' => 'Monthly number of newly deactivated clients', 'icon' => 'bi-person-slash', 'bg' => 'tile-purple', 'url' => route('clients.index', ['status' => 'inactive'])],
+        ['title' => 'Left Clients', 'val' => $stats['left_clients'], 'sub' => 'Number of clients those are not exist', 'icon' => 'bi-person-fill-dash', 'bg' => 'tile-dark', 'url' => route('clients.left')],
+        // Row 3
+        ['title' => 'Billing Clients', 'val' => $stats['billing_clients'], 'sub' => 'Number of clients whom bill generated', 'icon' => 'bi-person-lines-fill', 'bg' => 'tile-blue', 'url' => route('billing.index')],
+        ['title' => 'Paid Clients', 'val' => $stats['paid_clients'], 'sub' => 'Number of clients those are fully paid', 'icon' => 'bi-file-earmark-check-fill', 'bg' => 'tile-teal', 'url' => route('billing.index', ['status' => 'paid'])],
+        ['title' => 'Partially Paid', 'val' => $stats['partially_paid'], 'sub' => 'Number of clients those are partially paid', 'icon' => 'bi-cash-stack', 'bg' => 'tile-purple', 'url' => route('billing.index', ['status' => 'partial'])],
+        ['title' => 'Unpaid Clients', 'val' => $stats['unpaid_clients'], 'sub' => 'Number of clients those are fully unpaid', 'icon' => 'bi-search', 'bg' => 'tile-dark', 'url' => route('billing.index', ['status' => 'unpaid'])],
+        // Row 4
+        ['title' => 'Online Clients', 'val' => $stats['online_clients'], 'sub' => 'Number of clients those are connected', 'icon' => 'bi-bar-chart-fill', 'bg' => 'tile-blue', 'url' => route('mikrotik.connections')],
+        ['title' => 'Blocked Clients', 'val' => $stats['blocked_clients'], 'sub' => 'Number of clients those are active & disabled', 'icon' => 'bi-slash-circle-fill', 'bg' => 'tile-teal', 'url' => route('clients.index', ['status' => 'suspended'])],
+        ['title' => 'Bill Date Expire', 'val' => $stats['bill_date_expire'], 'sub' => 'Number of clients whom billing date expired', 'icon' => 'bi-calendar-x-fill', 'bg' => 'tile-purple', 'url' => route('billing.index', ['status' => 'overdue'])],
+        ['title' => 'Unpaid Extension', 'val' => $stats['unpaid_extension'], 'sub' => 'Clients those are expired but extended', 'icon' => 'bi-clock-history', 'bg' => 'tile-dark', 'url' => route('billing.index')],
+        // Row 5
+        ['title' => 'Total POPs', 'val' => $stats['total_pops'], 'sub' => 'Total number of POPs you have', 'icon' => 'bi-diagram-3-fill', 'bg' => 'tile-blue', 'url' => route('pops.index')],
+        ['title' => 'Total POP Clients', 'val' => $stats['total_pop_clients'], 'sub' => 'Number of exported & unexported POP clients', 'icon' => 'bi-people', 'bg' => 'tile-teal', 'url' => route('pops.index')],
+        ['title' => 'Enabled POP Clients', 'val' => $stats['enabled_pop_clients'], 'sub' => 'Number of exported POP clients those are enabled', 'icon' => 'bi-person-check', 'bg' => 'tile-purple', 'url' => route('pops.index')],
+        ['title' => 'Disabled POP Clients', 'val' => $stats['disabled_pop_clients'], 'sub' => 'Number of exported POP clients those are disabled', 'icon' => 'bi-person-x', 'bg' => 'tile-dark', 'url' => route('pops.index')],
+    ];
+
+    $part3Cards = [
+        // Row 1
+        ['title' => 'Monthly Bill', 'val' => number_format($stats['monthly_bill'], 0), 'sub' => 'Current month total customer monthly bill', 'icon' => 'bi-calendar3', 'bg' => 'tile-blue', 'url' => route('billing.index')],
+        ['title' => 'Collected Bill', 'val' => number_format($stats['collected_bill'], 0), 'sub' => 'Current month total received amount', 'icon' => 'bi-calendar2-check', 'bg' => 'tile-teal', 'url' => route('billing.payments')],
+        ['title' => 'Discount', 'val' => number_format($stats['discount'], 0), 'sub' => 'Current month total discount amount', 'icon' => 'bi-tag-fill', 'bg' => 'tile-purple', 'url' => route('billing.index')],
+        ['title' => 'Total Due', 'val' => number_format($stats['total_due'], 0), 'sub' => 'Total due bill of client', 'icon' => 'bi-file-earmark-medical', 'bg' => 'tile-dark', 'url' => route('billing.index', ['status' => 'unpaid'])],
+        // Row 2
+        ['title' => 'Service Sales Invoice', 'val' => '0', 'sub' => 'Monthly installation fee & others service sales', 'icon' => 'bi-cash-coin', 'bg' => 'tile-blue', 'url' => route('billing.index')],
+        ['title' => 'Product Sales Invoice', 'val' => '0', 'sub' => 'Current month total product sales', 'icon' => 'bi-graph-up-arrow', 'bg' => 'tile-teal', 'url' => route('billing.index')],
+        ['title' => 'Income', 'val' => number_format($stats['collected_bill'], 0), 'sub' => 'Current month total income amount', 'icon' => 'bi-graph-up', 'bg' => 'tile-purple', 'url' => route('reports.index')],
+        ['title' => 'Expense', 'val' => '0', 'sub' => 'Current month total expense amount', 'icon' => 'bi-graph-down', 'bg' => 'tile-dark', 'url' => route('reports.index')],
+        // Row 3
+        ['title' => 'Credited Amount', 'val' => '0', 'sub' => 'Monthly credited amount of POPs', 'icon' => 'bi-credit-card', 'bg' => 'tile-blue', 'url' => route('pops.index')],
+        ['title' => 'POP Fund', 'val' => '0', 'sub' => 'Monthly given fund amount to POPs', 'icon' => 'bi-wallet2', 'bg' => 'tile-teal', 'url' => route('pops.index')],
+        ['title' => 'POP Bill', 'val' => '0', 'sub' => 'Monthly received amount from POPs', 'icon' => 'bi-receipt', 'bg' => 'tile-purple', 'url' => route('pops.index')],
+        ['title' => 'Receivable Amount', 'val' => number_format($stats['total_due'], 0), 'sub' => 'Monthly receivable amount from POPs', 'icon' => 'bi-funnel-fill', 'bg' => 'tile-dark', 'url' => route('pops.index')],
+        // Row 4
+        ['title' => 'B.Width Provider Bill', 'val' => '0', 'sub' => 'Monthly paid amount to B.Width providers', 'icon' => 'bi-hdd-network', 'bg' => 'tile-blue', 'url' => route('reports.index')],
+        ['title' => 'B.Width Provider Due', 'val' => '0', 'sub' => 'All over B.Width providers payable due', 'icon' => 'bi-exclamation-diamond', 'bg' => 'tile-teal', 'url' => route('reports.index')],
+        ['title' => 'B.Width POP Bill', 'val' => '0', 'sub' => 'Monthly received amount from B.Width POPs', 'icon' => 'bi-router', 'bg' => 'tile-purple', 'url' => route('reports.index')],
+        ['title' => 'Paid Salary', 'val' => number_format($stats['paid_salary'], 0), 'sub' => 'Current month total paid salary amount', 'icon' => 'bi-person-badge', 'bg' => 'tile-dark', 'url' => route('employees.index', ['tab' => 'payroll'])],
+        // Row 5
+        ['title' => 'SMS Balance', 'val' => '2131.5', 'sub' => 'This is your total sms balance amount', 'icon' => 'bi-envelope-fill', 'bg' => 'tile-blue', 'url' => route('system.settings')],
+        ['title' => 'Purchase Payable Due', 'val' => '0', 'sub' => 'All over inventory purchase payable due', 'icon' => 'bi-cart-x', 'bg' => 'tile-teal', 'url' => route('reports.index')],
+        ['title' => 'Purchase Paid Amount', 'val' => '0', 'sub' => 'Current month total inventory purchase paid amount', 'icon' => 'bi-cart-check', 'bg' => 'tile-purple', 'url' => route('reports.index')],
+        ['title' => 'Cash On Hand', 'val' => number_format($stats['cash_on_hand'], 0), 'sub' => 'Current month total CashOnHand amount', 'icon' => 'bi-safe-fill', 'bg' => 'tile-dark', 'url' => route('billing.payments')],
+    ];
+@endphp
+
+{{-- =====================================================================
+     PART 1: 20 Client/POP Summary Cards + Donut Charts & Ticket/Task Cards
+     ===================================================================== --}}
+<div class="row g-2 mb-3">
+    @php
+        foreach ($part1Cards as $c) {
+            echo '<div class="col-6 col-md-3">';
+            echo '<a href="'.$c['url'].'" class="kpi-tile '.$c['bg'].'">';
+            echo '<div class="kpi-tile-body">';
+            echo '<div class="kpi-tile-icon"><i class="bi '.$c['icon'].'"></i></div>';
+            echo '<div class="overflow-hidden">';
+            echo '<div class="kpi-tile-title">'.e($c['title']).'</div>';
+            echo '<div class="kpi-tile-value">'.e($c['val']).'</div>';
+            echo '</div></div>';
+            echo '<div class="kpi-tile-footer">'.e($c['sub']).'</div>';
+            echo '</a></div>';
+        }
+    @endphp
+</div>
+
+{{-- Donut Charts & Ticket/Task Row --}}
+<div class="row g-3 mb-4">
+    <div class="col-lg-3 col-md-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Zone Wise Problem Occurrence</div>
+            <div style="height: 210px;"><canvas id="zoneDonutChart"></canvas></div>
+        </div>
     </div>
-    <div class="d-flex flex-wrap gap-2">
-        @if(auth()->user()->hasPermission('clients.manage'))
-            <a href="{{ route('clients.create') }}" class="btn btn-navy btn-sm"><i class="bi bi-person-plus me-1"></i>Add Client</a>
-        @endif
-        @if(auth()->user()->hasPermission('invoices.manage'))
-            <form action="{{ route('billing.generateMonthly') }}" method="POST" class="d-inline" data-confirm="Generate monthly invoices for {{ now()->format('F Y') }} active subscriptions?">
-                @csrf
-                <input type="hidden" name="billing_month" value="{{ now()->format('Y-m') }}">
-                <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-receipt me-1"></i>Generate {{ now()->format('M') }} Bills</button>
-            </form>
-        @endif
-        @if(auth()->user()->hasPermission('payments.record'))
-            <a href="{{ route('billing.payments') }}" class="btn btn-success btn-sm"><i class="bi bi-cash-coin me-1"></i>Collect Payment</a>
-        @endif
+
+    <div class="col-lg-3 col-md-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Sub-Zone Wise Problem Occurrence</div>
+            <div style="height: 210px;"><canvas id="subZoneDonutChart"></canvas></div>
+        </div>
+    </div>
+
+    {{-- Center 4 Ticket & Task Cards --}}
+    <div class="col-lg-3 col-md-6 d-flex flex-column justify-content-between gap-2">
+        <a href="{{ route('support.index') }}" class="kpi-tile tile-red">
+            <div class="kpi-tile-body py-2">
+                <div class="kpi-tile-icon fs-4"><i class="bi bi-ticket-detailed-fill"></i></div>
+                <div>
+                    <div class="kpi-tile-title">Pending Tickets</div>
+                    <div class="kpi-tile-value fs-5">{{ $stats['pending_tickets'] }}</div>
+                </div>
+            </div>
+            <div class="kpi-tile-footer">Number of support tickets that's are pending</div>
+        </a>
+
+        <a href="{{ route('support.index') }}" class="kpi-tile tile-amber">
+            <div class="kpi-tile-body py-2">
+                <div class="kpi-tile-icon fs-4"><i class="bi bi-arrow-repeat"></i></div>
+                <div>
+                    <div class="kpi-tile-title">Processing Tickets</div>
+                    <div class="kpi-tile-value fs-5">{{ $stats['processing_tickets'] }}</div>
+                </div>
+            </div>
+            <div class="kpi-tile-footer">Number of support tickets that's are processing</div>
+        </a>
+
+        <a href="{{ route('employees.tasks') }}" class="kpi-tile tile-red">
+            <div class="kpi-tile-body py-2">
+                <div class="kpi-tile-icon fs-4"><i class="bi bi-list-task"></i></div>
+                <div>
+                    <div class="kpi-tile-title">Pending Task</div>
+                    <div class="kpi-tile-value fs-5">{{ $stats['pending_tasks'] }}</div>
+                </div>
+            </div>
+            <div class="kpi-tile-footer">Number of created task that's are pending</div>
+        </a>
+
+        <a href="{{ route('employees.tasks') }}" class="kpi-tile tile-amber">
+            <div class="kpi-tile-body py-2">
+                <div class="kpi-tile-icon fs-4"><i class="bi bi-gear-wide-connected"></i></div>
+                <div>
+                    <div class="kpi-tile-title">Processing Task</div>
+                    <div class="kpi-tile-value fs-5">{{ $stats['processing_tasks'] }}</div>
+                </div>
+            </div>
+            <div class="kpi-tile-footer">Number of task that's are processing</div>
+        </a>
+    </div>
+
+    <div class="col-lg-3 col-md-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Monthly Problem Occurrence</div>
+            <div style="height: 210px;"><canvas id="monthlyProblemDonutChart"></canvas></div>
+        </div>
     </div>
 </div>
 
-{{-- Primary Client & Financial KPI Cards --}}
-<div class="row g-3 mb-4">
-    <div class="col-6 col-md-4 col-xl-3">
-        <x-stat-card title="Total Clients" :value="$stats['total_clients']" subtitle="Active & non-left accounts" icon="bi-people-fill" variant="cyan" :href="route('clients.index')" />
-    </div>
-    <div class="col-6 col-md-4 col-xl-3">
-        <x-stat-card title="Running Clients" :value="$stats['running_clients']" subtitle="Currently active subscribers" icon="bi-person-check-fill" variant="emerald" :href="route('clients.index', ['status' => 'active'])" />
-    </div>
-    <div class="col-6 col-md-4 col-xl-3">
-        <x-stat-card title="Inactive / Suspended" :value="$stats['inactive_clients']" subtitle="Temporarily paused accounts" icon="bi-person-x-fill" variant="purple" :href="route('clients.index', ['status' => 'inactive'])" />
-    </div>
-    <div class="col-6 col-md-4 col-xl-3">
-        <x-stat-card title="Waiver Clients" :value="$stats['waiver_clients']" subtitle="Complimentary / free connections" icon="bi-gift-fill" variant="slate" />
+{{-- =====================================================================
+     PART 2: Analytics Bar Charts & TOP 20 UNPAID CLIENT Table
+     ===================================================================== --}}
+<div class="row g-3 mb-3">
+    <div class="col-lg-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Most Problem Solver (Quantity)</div>
+            <div style="height: 230px;"><canvas id="problemSolverChart"></canvas></div>
+        </div>
     </div>
 
-    <div class="col-6 col-md-4 col-xl-3">
-        <x-stat-card title="New Clients (This Month)" :value="$stats['new_clients']" subtitle="Pending requests: {{ $stats['pending_requests'] }}" icon="bi-person-plus-fill" variant="blue" :href="route('requests.index')" />
-    </div>
-    <div class="col-6 col-md-4 col-xl-3">
-        <x-stat-card title="Left Clients" :value="$stats['left_clients']" subtitle="Archived / discontinued" icon="bi-person-dash-fill" variant="slate" :href="route('clients.left')" />
-    </div>
-    <div class="col-6 col-md-4 col-xl-3">
-        <x-stat-card title="Monthly Revenue" :value="'৳' . number_format($stats['monthly_revenue'], 0)" subtitle="Today's collection: ৳{{ number_format($stats['todays_collection'], 0) }}" icon="bi-currency-exchange" variant="emerald" :href="route('billing.payments')" />
-    </div>
-    <div class="col-6 col-md-4 col-xl-3">
-        <x-stat-card title="Pending Bills" :value="'৳' . number_format($stats['pending_bills_amount'], 0)" subtitle="{{ $stats['pending_bills_count'] }} unpaid / overdue invoices" icon="bi-exclamation-circle-fill" variant="amber" :href="route('billing.index', ['status' => 'unpaid'])" />
-    </div>
-</div>
-
-{{-- Secondary Operational Metrics --}}
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="saas-card p-3 d-flex align-items-center justify-content-between">
-            <div>
-                <div class="text-muted small fw-semibold">Open Support Tickets</div>
-                <div class="fs-4 fw-bold text-dark">{{ $stats['open_tickets'] }}</div>
-            </div>
-            <a href="{{ route('support.index') }}" class="btn btn-light btn-sm border">Manage <i class="bi bi-arrow-right ms-1"></i></a>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="saas-card p-3 d-flex align-items-center justify-content-between">
-            <div>
-                <div class="text-muted small fw-semibold">Active Packages</div>
-                <div class="fs-4 fw-bold text-dark">{{ $stats['active_packages'] }}</div>
-            </div>
-            <a href="{{ route('packages.index') }}" class="btn btn-light btn-sm border">View Plans <i class="bi bi-arrow-right ms-1"></i></a>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="saas-card p-3 d-flex align-items-center justify-content-between">
-            <div>
-                <div class="text-muted small fw-semibold">Active Employees</div>
-                <div class="fs-4 fw-bold text-dark">{{ $stats['total_employees'] }}</div>
-            </div>
-            <a href="{{ route('employees.index') }}" class="btn btn-light btn-sm border">HR Roster <i class="bi bi-arrow-right ms-1"></i></a>
-        </div>
-    </div>
-</div>
-
-{{-- Charts Row --}}
-<div class="row g-3 mb-4">
-    <div class="col-lg-8">
-        <div class="saas-card h-100">
-            <div class="saas-card-header">
-                <h6 class="fw-bold mb-0"><i class="bi bi-bar-chart-fill text-primary me-2"></i>Monthly Billed vs. Collected Revenue (BDT ৳)</h6>
-                <span class="badge bg-light text-dark border">Last 6 Months</span>
-            </div>
-            <div class="p-3" style="height: 290px;">
-                <canvas id="revenueChart"></canvas>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-4">
-        <div class="saas-card h-100">
-            <div class="saas-card-header">
-                <h6 class="fw-bold mb-0"><i class="bi bi-pie-chart-fill text-success me-2"></i>Active vs. Inactive Clients</h6>
-            </div>
-            <div class="p-3 d-flex align-items-center justify-content-center" style="height: 290px;">
-                <canvas id="clientStatusChart"></canvas>
-            </div>
+    <div class="col-lg-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Monthly New Client</div>
+            <div style="height: 230px;"><canvas id="monthlyNewClientChart"></canvas></div>
         </div>
     </div>
 </div>
 
 <div class="row g-3 mb-4">
     <div class="col-lg-6">
-        <div class="saas-card h-100">
-            <div class="saas-card-header">
-                <h6 class="fw-bold mb-0"><i class="bi bi-graph-up-arrow text-info me-2"></i>Customer Growth Trend</h6>
-            </div>
-            <div class="p-3" style="height: 240px;">
-                <canvas id="growthChart"></canvas>
-            </div>
+        <div class="dash-panel">
+            <div class="dash-panel-title">Company Performance (Active Client)</div>
+            <div style="height: 260px;"><canvas id="companyPerformanceChart"></canvas></div>
         </div>
     </div>
-    <div class="col-lg-6">
-        <div class="saas-card h-100">
-            <div class="saas-card-header">
-                <h6 class="fw-bold mb-0"><i class="bi bi-wallet-fill text-purple me-2"></i>Payment Collection by Method</h6>
-            </div>
-            <div class="p-3" style="height: 240px;">
-                <canvas id="paymentMethodChart"></canvas>
-            </div>
-        </div>
-    </div>
-</div>
 
-{{-- Operational Tables & Server Status --}}
-<div class="row g-3 mb-4">
     <div class="col-lg-6">
-        <div class="saas-card h-100">
-            <div class="saas-card-header">
-                <h6 class="fw-bold mb-0"><i class="bi bi-cash-stack text-success me-2"></i>Recent Payments</h6>
-                <a href="{{ route('billing.payments') }}" class="small text-decoration-none">All Payments</a>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-hover mb-0 small">
-                    <thead class="table-light">
+        <div class="bg-white rounded shadow-sm border overflow-hidden h-100">
+            <div class="unpaid-box-header">TOP 20 UNPAID CLIENT</div>
+            <div class="table-responsive" style="max-height: 270px; overflow-y: auto;">
+                <table class="table table-bordered table-hover table-unpaid mb-0">
+                    <thead>
                         <tr>
-                            <th>Receipt</th>
-                            <th>Client</th>
-                            <th>Method</th>
-                            <th class="text-end">Amount</th>
+                            <th>User Name</th>
+                            <th>Mobile</th>
+                            <th>Bill Amount</th>
+                            <th>Due Amount</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($recentPayments as $payment)
+                        @forelse($topUnpaidClients as $uClient)
                             <tr>
-                                <td><a href="{{ route('billing.receipt', $payment) }}" class="fw-semibold text-decoration-none">{{ $payment->receipt_number }}</a></td>
-                                <td>{{ $payment->client?->name }}</td>
-                                <td><span class="badge bg-light text-dark border text-uppercase">{{ $payment->payment_method }}</span></td>
-                                <td class="text-end fw-bold text-success">৳{{ number_format((float) $payment->amount, 2) }}</td>
+                                <td class="fw-medium">{{ $uClient->pppoe_username ?: $uClient->name }}</td>
+                                <td>{{ $uClient->phone ?: '-' }}</td>
+                                <td>{{ number_format((float) $uClient->monthly_fee, 2) }}</td>
+                                <td class="fw-bold text-danger">{{ number_format((float) $uClient->total_due_sum, 2) }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="text-center text-muted py-4">No payments recorded yet.</td></tr>
+                            <tr>
+                                <td colspan="4" class="py-4 text-muted">No unpaid clients found.</td>
+                            </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
-
-    <div class="col-lg-6">
-        <div class="saas-card h-100">
-            <div class="saas-card-header">
-                <h6 class="fw-bold mb-0"><i class="bi bi-person-lines-fill text-primary me-2"></i>Recent Customers</h6>
-                <a href="{{ route('clients.index') }}" class="small text-decoration-none">View All</a>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-hover mb-0 small">
-                    <thead class="table-light">
-                        <tr>
-                            <th>ID</th>
-                            <th>Name</th>
-                            <th>Package</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($recentClients as $client)
-                            <tr>
-                                <td><a href="{{ route('clients.show', $client) }}" class="fw-semibold text-decoration-none">{{ $client->customer_id }}</a></td>
-                                <td>{{ $client->name }}</td>
-                                <td>{{ $client->package?->name ?? '-' }}</td>
-                                <td><x-status-badge :status="$client->status" /></td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="4" class="text-center text-muted py-4">No customers found.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
 </div>
 
-<div class="row g-3">
-    <div class="col-lg-5">
-        <div class="saas-card h-100">
-            <div class="saas-card-header">
-                <h6 class="fw-bold mb-0"><i class="bi bi-router-fill text-info me-2"></i>MikroTik Server Status</h6>
-                <a href="{{ route('mikrotik.index') }}" class="small text-decoration-none">Manage</a>
-            </div>
-            <div class="p-3 d-flex flex-column gap-2">
-                @forelse($servers as $srv)
-                    <div class="p-2 border rounded d-flex justify-content-between align-items-center">
-                        <div>
-                            <div class="fw-semibold small">{{ $srv->name }} <span class="text-muted">({{ $srv->host }})</span></div>
-                            <div class="text-muted" style="font-size: 0.74rem;">{{ $srv->pop?->name ?? 'Core' }} &bull; {{ $srv->clients_count }} clients &bull; Mode: {{ strtoupper($srv->mode) }}</div>
-                        </div>
-                        <x-status-badge :status="$srv->connection_status" />
-                    </div>
-                @empty
-                    <div class="text-muted small text-center py-3">No routers registered.</div>
-                @endforelse
-            </div>
-        </div>
-    </div>
-
-    <div class="col-lg-4">
-        <div class="saas-card h-100">
-            <div class="saas-card-header">
-                <h6 class="fw-bold mb-0"><i class="bi bi-headset text-warning me-2"></i>Recent Support Tickets</h6>
-                <a href="{{ route('support.index') }}" class="small text-decoration-none">All Tickets</a>
-            </div>
-            <div class="list-group list-group-flush small">
-                @forelse($recentTickets as $ticket)
-                    <a href="{{ route('support.show', $ticket) }}" class="list-group-item list-group-item-action">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="fw-semibold text-primary">{{ $ticket->ticket_number }}</span>
-                            <x-status-badge :status="$ticket->status" />
-                        </div>
-                        <div class="text-truncate text-dark fw-medium">{{ $ticket->subject }}</div>
-                        <div class="text-muted" style="font-size: 0.74rem;">{{ $ticket->client?->name }} &bull; {{ ucfirst($ticket->priority) }}</div>
-                    </a>
-                @empty
-                    <div class="p-3 text-center text-muted">No support tickets.</div>
-                @endforelse
-            </div>
-        </div>
-    </div>
-
-    <div class="col-lg-3">
-        <div class="saas-card h-100">
-            <div class="saas-card-header">
-                <h6 class="fw-bold mb-0"><i class="bi bi-activity text-secondary me-2"></i>Recent Activities</h6>
-            </div>
-            <div class="p-3 d-flex flex-column gap-2 small">
-                @forelse($recentActivities as $act)
-                    <div class="border-start border-2 border-primary ps-2">
-                        <div class="fw-medium text-dark" style="font-size: 0.78rem;">{{ \Illuminate\Support\Str::limit($act->description, 65) }}</div>
-                        <div class="text-muted" style="font-size: 0.7rem;">{{ $act->user?->name ?? 'System' }} &bull; {{ $act->created_at->diffForHumans() }}</div>
-                    </div>
-                @empty
-                    <div class="text-muted text-center py-3">No activity recorded.</div>
-                @endforelse
-            </div>
-        </div>
-    </div>
+{{-- =====================================================================
+     PART 3: 20 Financial & Accounts Summary Cards
+     ===================================================================== --}}
+<div class="row g-2 mb-3">
+    @php
+        foreach ($part3Cards as $f) {
+            echo '<div class="col-6 col-md-3">';
+            echo '<a href="'.$f['url'].'" class="kpi-tile '.$f['bg'].'">';
+            echo '<div class="kpi-tile-body">';
+            echo '<div class="kpi-tile-icon"><i class="bi '.$f['icon'].'"></i></div>';
+            echo '<div class="overflow-hidden">';
+            echo '<div class="kpi-tile-title">'.e($f['title']).'</div>';
+            echo '<div class="kpi-tile-value">'.e($f['val']).'</div>';
+            echo '</div></div>';
+            echo '<div class="kpi-tile-footer">'.e($f['sub']).'</div>';
+            echo '</a></div>';
+        }
+    @endphp
 </div>
 @endsection
 
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const labels = @json($monthLabels);
-    const revData = @json($revenueSeries);
-    const billedData = @json($billedSeries);
-    const growthData = @json($clientGrowthSeries);
-    const statusObj = @json($clientStatusBreakdown);
-    const methodObj = @json($paymentMethods);
+    const zoneLabels = @json($zoneLabels);
+    const zoneData = @json($zoneData);
+    const subZoneLabels = @json($subZoneLabels);
+    const subZoneData = @json($subZoneData);
+    const problemLabels = @json($problemLabels);
+    const problemData = @json($problemData);
+    const months12 = @json($months12);
+    const monthlyNew12 = @json($monthlyNewClients12);
+    const companyPerf12 = @json($companyPerf12);
+    const solverLabels = @json($solverLabels);
+    const solverData = @json($solverData);
 
-    new Chart(document.getElementById('revenueChart'), {
-        type: 'bar',
-        data: {
-            labels: labels,
-            datasets: [
-                { label: 'Billed (৳)', data: billedData, backgroundColor: 'rgba(15, 41, 66, 0.25)', borderColor: '#0f2942', borderWidth: 1, borderRadius: 6 },
-                { label: 'Collected (৳)', data: revData, backgroundColor: '#10b981', borderRadius: 6 }
-            ]
-        },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } } }
-    });
+    const barColors12 = [
+        '#0095ff', '#17c3b2', '#ffca3a', '#ff8c24',
+        '#ff3b6b', '#a5a5af', '#7b2cbf', '#2ec46b',
+        '#38b2ac', '#3dd5b0', '#9d65c9', '#c8550a'
+    ];
 
-    new Chart(document.getElementById('clientStatusChart'), {
+    // 1. Zone Wise Donut
+    new Chart(document.getElementById('zoneDonutChart'), {
         type: 'doughnut',
         data: {
-            labels: Object.keys(statusObj),
-            datasets: [{
-                data: Object.values(statusObj),
-                backgroundColor: ['#10b981', '#64748b', '#ef4444', '#f59e0b', '#94a3b8']
-            }]
+            labels: zoneLabels,
+            datasets: [{ data: zoneData, backgroundColor: ['#0095ff', '#26c6da', '#f59e0b', '#8b5cf6'] }]
         },
-        options: { responsive: true, maintainAspectRatio: false, cutout: '64%' }
+        options: { responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } }
     });
 
-    new Chart(document.getElementById('growthChart'), {
-        type: 'line',
+    // 2. Sub-Zone Wise Donut
+    new Chart(document.getElementById('subZoneDonutChart'), {
+        type: 'doughnut',
         data: {
-            labels: labels,
-            datasets: [{
-                label: 'Active Subscriber Base',
-                data: growthData,
-                borderColor: '#0ea5e9',
-                backgroundColor: 'rgba(14, 165, 233, 0.14)',
-                fill: true,
-                tension: 0.35
-            }]
+            labels: subZoneLabels,
+            datasets: [{ data: subZoneData, backgroundColor: ['#0095ff', '#26c6da', '#ffca3a'] }]
         },
-        options: { responsive: true, maintainAspectRatio: false }
+        options: { responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } }
     });
 
-    new Chart(document.getElementById('paymentMethodChart'), {
+    // 3. Monthly Problem Occurrence Donut
+    new Chart(document.getElementById('monthlyProblemDonutChart'), {
+        type: 'doughnut',
+        data: {
+            labels: problemLabels,
+            datasets: [{ data: problemData, backgroundColor: ['#0095ff', '#26c6da', '#ef4444'] }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } }
+    });
+
+    // 4. Most Problem Solver (Horizontal Bar)
+    new Chart(document.getElementById('problemSolverChart'), {
         type: 'bar',
         data: {
-            labels: Object.keys(methodObj).map(m => m.toUpperCase()),
-            datasets: [{
-                label: 'Collection (৳)',
-                data: Object.values(methodObj),
-                backgroundColor: ['#0f2942', '#e11d48', '#f97316', '#2563eb', '#8b5cf6'],
-                borderRadius: 6
-            }]
+            labels: solverLabels.length ? solverLabels : ['Support Team'],
+            datasets: [{ label: 'Solved Tasks', data: solverData.length ? solverData : [0], backgroundColor: '#0095ff' }]
         },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { beginAtZero: true, max: 1 } } }
+    });
+
+    // 5. Monthly New Client (12-Month Colorful Bar)
+    new Chart(document.getElementById('monthlyNewClientChart'), {
+        type: 'bar',
+        data: {
+            labels: months12,
+            datasets: [{ label: 'New Clients', data: monthlyNew12, backgroundColor: barColors12, borderRadius: 2 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    });
+
+    // 6. Company Performance (Active Client 12-Month Bar)
+    new Chart(document.getElementById('companyPerformanceChart'), {
+        type: 'bar',
+        data: {
+            labels: months12,
+            datasets: [{ label: 'Active Clients', data: companyPerf12, backgroundColor: ['#2ec46b', '#2ec46b', '#ffca3a', '#9d65c9', '#26c6da', '#9d65c9', '#26c6da', '#2ec46b', '#ff3b6b', '#7b2cbf', '#26c6da', '#2ec46b'], borderRadius: 2 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
     });
 });
 </script>
