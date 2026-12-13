@@ -54,6 +54,66 @@
         background-color: #0d2136;
         color: #ffffff;
     }
+    /* Custom Month Picker Popup matching screenshot */
+    .month-picker-wrapper {
+        position: relative;
+    }
+    .month-picker-popup {
+        position: absolute;
+        bottom: 108%;
+        left: 0;
+        width: 245px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+        padding: 12px;
+        z-index: 1060;
+        display: none;
+    }
+    .month-picker-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 700;
+        font-size: 14px;
+        padding-bottom: 10px;
+        color: #1e293b;
+    }
+    .month-picker-nav {
+        background: none;
+        border: none;
+        font-size: 15px;
+        font-weight: 700;
+        color: #475569;
+        cursor: pointer;
+        padding: 2px 8px;
+    }
+    .month-picker-nav:hover {
+        color: #0f172a;
+    }
+    .month-picker-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+    }
+    .month-cell {
+        text-align: center;
+        padding: 8px 4px;
+        font-size: 13px;
+        border-radius: 4px;
+        cursor: pointer;
+        color: #1e293b;
+        transition: background 0.15s;
+    }
+    .month-cell:hover {
+        background-color: #f1f5f9;
+    }
+    .month-cell.selected {
+        background-color: #0d9488;
+        color: #ffffff;
+        font-weight: 700;
+    }
 </style>
 @endpush
 
@@ -99,17 +159,42 @@
                 <input type="text" name="nid_number" class="form-control form-pill-input" placeholder="NID Number" value="{{ old('nid_number') }}">
             </div>
             <div class="col-md-3">
-                <label class="field-label-upper">DISTRICT / AREA <span class="text-danger">*</span></label>
-                <input type="text" name="area" class="form-control form-pill-input" placeholder="e.g. Mirpur, Dhaka" value="{{ old('area', 'Dhaka') }}" required>
+                <label class="field-label-upper">
+                    DISTRICT <span class="text-danger">*</span>
+                    <a href="{{ route('system.settings', ['tab' => 'district']) }}" target="_blank" class="badge-mini-plus">+ DISTRICT</a>
+                </label>
+                <select id="districtSelect" class="form-select form-pill-select" required>
+                    <option value="">Select</option>
+                    @foreach($districts as $dist)
+                        @php $dName = strtoupper($dist['name'] ?? ''); @endphp
+                        <option value="{{ $dName }}" @selected($dName === 'DHAKA')>{{ $dName }}</option>
+                    @endforeach
+                </select>
             </div>
-            <div class="col-md-6">
+            <div class="col-md-3">
+                <label class="field-label-upper">
+                    UPAZILA / AREA <span class="text-danger">*</span>
+                    <a href="{{ route('system.settings', ['tab' => 'upazila']) }}" target="_blank" class="badge-mini-plus">+ UPAZILA</a>
+                </label>
+                <select name="area" id="upazilaSelect" class="form-select form-pill-select" required>
+                    <option value="">Select Area</option>
+                    @foreach($upazilas as $upz)
+                        @php
+                            $uName = $upz['name'] ?? '';
+                            $uDist = strtoupper($upz['code'] ?? 'DHAKA');
+                        @endphp
+                        <option value="{{ $uName }}" data-district="{{ $uDist }}" @selected(old('area', 'Mirpur') === $uName)>{{ $uName }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-3">
                 <label class="field-label-upper">FULL ADDRESS <span class="text-danger">*</span></label>
-                <input type="text" name="address" class="form-control form-pill-input" placeholder="House, Road, Block, Area" value="{{ old('address') }}" required>
+                <input type="text" name="address" class="form-control form-pill-input" placeholder="House, Road, Block" value="{{ old('address') }}" required>
             </div>
         </div>
     </div>
 
-    {{-- SECTION 2: Network & Product Information (Matches Reference Screenshot Top Half) --}}
+    {{-- SECTION 2: Network & Product Information --}}
     <div class="saas-card mb-4">
         <div class="section-banner-navy">
             <div class="title"><i class="bi bi-wifi"></i> Network &amp; Product Information</div>
@@ -218,7 +303,7 @@
         </div>
     </div>
 
-    {{-- SECTION 3: Service Information (Matches Reference Screenshot Bottom Half) --}}
+    {{-- SECTION 3: Service Information --}}
     <div class="saas-card mb-4">
         <div class="section-banner-navy">
             <div class="title"><i class="bi bi-hdd-network-fill"></i> Service Information</div>
@@ -288,13 +373,28 @@
                 </div>
             </div>
 
-            <div class="col-md-2">
+            {{-- BILLING START MONTH with Interactive Month/Year Grid Popup --}}
+            <div class="col-md-2 month-picker-wrapper">
                 <label class="field-label-upper">BILLING START MONTH <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark"></i></label>
-                <input type="text" class="form-control form-pill-input" value="{{ now()->format('m/Y') }}" readonly>
+                <input type="text" id="billingStartMonthInput" class="form-control form-pill-input bg-light" value="{{ now()->format('m/Y') }}" readonly style="cursor: pointer;">
+
+                <div class="month-picker-popup" id="monthPickerPopup">
+                    <div class="month-picker-header">
+                        <button type="button" class="month-picker-nav" id="prevYearBtn">&laquo;</button>
+                        <span id="pickerYearDisplay">{{ now()->year }}</span>
+                        <button type="button" class="month-picker-nav" id="nextYearBtn">&raquo;</button>
+                    </div>
+                    <div class="month-picker-grid" id="monthPickerGrid">
+                        @foreach(['01' => 'Jan', '02' => 'Feb', '03' => 'Mar', '04' => 'Apr', '05' => 'May', '06' => 'Jun', '07' => 'Jul', '08' => 'Aug', '09' => 'Sep', '10' => 'Oct', '11' => 'Nov', '12' => 'Dec'] as $mNum => $mName)
+                            <div class="month-cell {{ now()->format('m') === $mNum ? 'selected' : '' }}" data-month="{{ $mNum }}">{{ $mName }}</div>
+                        @endforeach
+                    </div>
+                </div>
             </div>
+
             <div class="col-md-2">
                 <label class="field-label-upper">EXPIRE DATE <span class="text-danger">*</span></label>
-                <input type="date" name="subscription_start_date" class="form-control form-pill-input" value="{{ old('subscription_start_date', now()->toDateString()) }}">
+                <input type="date" name="subscription_start_date" id="expireDateInput" class="form-control form-pill-input" value="{{ old('subscription_start_date', now()->toDateString()) }}">
             </div>
             <div class="col-md-2">
                 <label class="field-label-upper">REFERENCE BY</label>
@@ -304,7 +404,7 @@
                 <label class="field-label-upper text-warning"><i class="bi bi-award-fill"></i> IS VIP CLIENT?</label>
                 <div class="form-check mt-1">
                     <input class="form-check-input" type="checkbox" name="is_waiver" value="1" id="isWaiverCheck" @checked(old('is_waiver'))>
-                    <label class="form-check-label fw-semibold" for="isWaiverCheck">Click to Set (Free/VIP)</label>
+                    <label class="form-check-label fw-semibold" for="isWaiverCheck">Click to Set</label>
                 </div>
             </div>
             <div class="col-md-2">
@@ -341,16 +441,76 @@
 
 @push('scripts')
 <script>
-document.getElementById('packageSelect')?.addEventListener('change', function () {
-    const opt = this.options[this.selectedIndex];
-    const price = opt?.dataset?.price;
-    const name = opt?.dataset?.name;
-    if (price !== undefined) {
-        document.getElementById('monthlyFeeInput').value = price;
-    }
-    if (name !== undefined) {
-        document.getElementById('profileDisplayInput').value = name;
-    }
+document.addEventListener('DOMContentLoaded', function () {
+    // 1. Auto-fill Monthly Bill & Profile from selected Package
+    document.getElementById('packageSelect')?.addEventListener('change', function () {
+        const opt = this.options[this.selectedIndex];
+        const price = opt?.dataset?.price;
+        const name = opt?.dataset?.name;
+        if (price !== undefined) {
+            document.getElementById('monthlyFeeInput').value = price;
+        }
+        if (name !== undefined) {
+            document.getElementById('profileDisplayInput').value = name;
+        }
+    });
+
+    // 2. Interactive Month/Year Picker Popup for BILLING START MONTH
+    const monthInput = document.getElementById('billingStartMonthInput');
+    const popup = document.getElementById('monthPickerPopup');
+    const yearDisplay = document.getElementById('pickerYearDisplay');
+    const expireInput = document.getElementById('expireDateInput');
+    let selectedYear = parseInt(yearDisplay?.textContent || new Date().getFullYear());
+    let selectedMonth = monthInput?.value.split('/')[0] || '12';
+
+    monthInput?.addEventListener('click', function (e) {
+        e.stopPropagation();
+        popup.style.display = (popup.style.display === 'block') ? 'none' : 'block';
+    });
+
+    document.getElementById('prevYearBtn')?.addEventListener('click', function (e) {
+        e.stopPropagation();
+        selectedYear--;
+        yearDisplay.textContent = selectedYear;
+    });
+
+    document.getElementById('nextYearBtn')?.addEventListener('click', function (e) {
+        e.stopPropagation();
+        selectedYear++;
+        yearDisplay.textContent = selectedYear;
+    });
+
+    document.querySelectorAll('.month-cell').forEach(cell => {
+        cell.addEventListener('click', function (e) {
+            e.stopPropagation();
+            document.querySelectorAll('.month-cell').forEach(c => c.classList.remove('selected'));
+            this.classList.add('selected');
+            selectedMonth = this.dataset.month;
+            monthInput.value = `${selectedMonth}/${selectedYear}`;
+            if (expireInput) {
+                expireInput.value = `${selectedYear}-${selectedMonth}-10`;
+            }
+            popup.style.display = 'none';
+        });
+    });
+
+    document.addEventListener('click', function (e) {
+        if (popup && !popup.contains(e.target) && e.target !== monthInput) {
+            popup.style.display = 'none';
+        }
+    });
+
+    // 3. Filter Upazila/Area options automatically when District changes
+    const districtSelect = document.getElementById('districtSelect');
+    const upazilaSelect = document.getElementById('upazilaSelect');
+    districtSelect?.addEventListener('change', function () {
+        const chosenDist = this.value.toUpperCase();
+        Array.from(upazilaSelect.options).forEach(opt => {
+            if (!opt.value) return;
+            const optDist = (opt.dataset.district || '').toUpperCase();
+            opt.hidden = (chosenDist !== '' && optDist !== '' && optDist !== chosenDist);
+        });
+    });
 });
 </script>
 @endpush
