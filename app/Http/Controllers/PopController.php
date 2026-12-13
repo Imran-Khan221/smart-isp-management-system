@@ -24,16 +24,27 @@ class PopController extends Controller
         $packages = Package::orderBy('monthly_price')->get();
         $servers = Server::orderBy('name')->get();
 
+        // Independent Configuration Zones (separate from POPs)
+        $zoneRow = Setting::where('key', 'config_zones_list')->first();
+        $configZones = $zoneRow && $zoneRow->value ? (json_decode($zoneRow->value, true) ?: []) : [
+            ['name' => 'DARUSALAM', 'details' => ''],
+            ['name' => 'MIRPUR-1', 'details' => 'সেকশন-১, ওয়াপদা কলোনী, ব্লক-এ, ব্লক-বি, ব্লক-সি, উত্তর বিশিল, প্রিয়াংকা হাউজিং'],
+            ['name' => 'KALLYANPUR', 'details' => ''],
+        ];
+
+        // Independent Configuration Sub Zones (separate from POPs)
+        $subZoneRow = Setting::where('key', 'config_sub_zones_list')->first();
+        $configSubZones = $subZoneRow && $subZoneRow->value ? (json_decode($subZoneRow->value, true) ?: []) : [
+            ['zone' => 'MIRPUR-1', 'name' => 'Section-1 Block-A', 'details' => 'Road 1 to 10'],
+            ['zone' => 'MIRPUR-1', 'name' => 'Uttar Bishil', 'details' => 'Main Road'],
+            ['zone' => 'KALLYANPUR', 'name' => 'Notun Bazar', 'details' => ''],
+        ];
+
+        // Independent POP Packages
         $popPkgRow = Setting::where('key', 'pop_custom_packages')->first();
         $popPackages = $popPkgRow && $popPkgRow->value ? (json_decode($popPkgRow->value, true) ?: []) : [
             ['name' => 'Reference/Free', 'bandwidth_mb' => 3, 'details' => '2AM-8PM- 3Mbps Internet 6Mbps Facebook 30Mbps YouTube BDIX-30Mbps'],
             ['name' => 'EXTREME P7 (2000)', 'bandwidth_mb' => 45, 'details' => '2AM-8PM- 45Mbps Internet 55Mbps Facebook 100Mbps YouTube BDIX-100Mbps'],
-            ['name' => 'Ultra P7 (1500)', 'bandwidth_mb' => 35, 'details' => '2AM-8PM- 35Mbps Internet 45Mbps Facebook 100Mbps YouTube BDIX-100Mbps'],
-            ['name' => 'Mega P6 (1200)', 'bandwidth_mb' => 25, 'details' => '2AM-8PM- 25Mbps Internet 35Mbps Facebook 70Mbps YouTube BDIX-70Mbps'],
-            ['name' => 'Dimond P5 (1000)', 'bandwidth_mb' => 22, 'details' => '2AM-8PM- 22Mbps Internet 30Mbps Facebook 70Mbps YouTube BDIX-70Mbps'],
-            ['name' => 'Gold P4 (800)', 'bandwidth_mb' => 15, 'details' => '2AM-8PM- 15Mbps Internet 20Mbps Facebook 50Mbps YouTube BDIX-60Mbps'],
-            ['name' => 'Copper P3 (700)', 'bandwidth_mb' => 10, 'details' => '2AM-8PM- 10Mbps Internet 15Mbps Facebook 50Mbps YouTube BDIX-60Mbps'],
-            ['name' => 'Silver P2 (600)', 'bandwidth_mb' => 6, 'details' => '2AM-8PM- 6Mbps Internet 12Mbps Facebook 50Mbps YouTube BDIX-50Mbps'],
             ['name' => 'Starter P1 (500)', 'bandwidth_mb' => 5, 'details' => '2AM-8PM- 5Mbps Internet 10Mbps Facebook 50Mbps YouTube BDIX-50Mbps'],
         ];
 
@@ -54,22 +65,14 @@ class PopController extends Controller
                 'id' => 1,
                 'name' => 'CHAHAT',
                 'assigned_pops' => $allPops->first()?->name ?? 'CHAHAT NETWORK',
-                'packages_summary' => 'Starter P1 (500), Silver P2 (600), Copper P3 (700), Gold P4 (800), Dimond P5 (1000), Mega P6 (1200), Ultra P7 (1500), EXTREME P7 (2000), Reference/Free',
+                'packages_summary' => 'Starter P1 (500), Silver P2 (600), Reference/Free',
                 'server_name' => $servers->first()?->name ?? 'RE',
-                'profiles_summary' => 'Chahat-500tk, Chahat-600tk, Chahat-700tk, Chahat-800tk, Chahat-1000tk, Chahat-1200tk, Chahat-1500tk, Chahat-2000tk, FREE',
+                'profiles_summary' => 'Chahat-500tk, Chahat-600tk, FREE',
                 'created_on' => now()->format('d M Y'),
                 'created_by' => auth()->user()?->name ?? 'admin',
                 'tariff_type' => 'Custom',
                 'items' => [
                     ['package' => 'Starter P1 (500)', 'server' => 'RE', 'protocol' => 'PPPOE', 'profile' => 'Chahat-500tk', 'rate' => 200, 'validity' => 30, 'min_days' => 1],
-                    ['package' => 'Silver P2 (600)', 'server' => 'RE', 'protocol' => 'PPPOE', 'profile' => 'Chahat-600tk', 'rate' => 240, 'validity' => 30, 'min_days' => 1],
-                    ['package' => 'Copper P3 (700)', 'server' => 'RE', 'protocol' => 'PPPOE', 'profile' => 'Chahat-700tk', 'rate' => 280, 'validity' => 30, 'min_days' => 1],
-                    ['package' => 'Gold P4 (800)', 'server' => 'RE', 'protocol' => 'PPPOE', 'profile' => 'Chahat-800tk', 'rate' => 320, 'validity' => 30, 'min_days' => 1],
-                    ['package' => 'Dimond P5 (1000)', 'server' => 'RE', 'protocol' => 'PPPOE', 'profile' => 'Chahat-1000tk', 'rate' => 400, 'validity' => 30, 'min_days' => 1],
-                    ['package' => 'Mega P6 (1200)', 'server' => 'RE', 'protocol' => 'PPPOE', 'profile' => 'Chahat-1200tk', 'rate' => 480, 'validity' => 30, 'min_days' => 1],
-                    ['package' => 'Ultra P7 (1500)', 'server' => 'RE', 'protocol' => 'PPPOE', 'profile' => 'Chahat-1500tk', 'rate' => 600, 'validity' => 30, 'min_days' => 1],
-                    ['package' => 'EXTREME P7 (2000)', 'server' => 'RE', 'protocol' => 'PPPOE', 'profile' => 'Chahat-2000tk', 'rate' => 800, 'validity' => 30, 'min_days' => 1],
-                    ['package' => 'Reference/Free', 'server' => 'RE', 'protocol' => 'PPPOE', 'profile' => 'FREE', 'rate' => 0, 'validity' => 30, 'min_days' => 0],
                 ],
             ],
         ];
@@ -103,6 +106,8 @@ class PopController extends Controller
             'allPops',
             'packages',
             'popPackages',
+            'configZones',
+            'configSubZones',
             'servers',
             'districts',
             'upazilas',
@@ -118,92 +123,143 @@ class PopController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        // A. Configuration -> Zone (Add / Edit / Delete - Completely separate from POP)
+        if ($request->input('pop_action') === 'save_cfg_zone') {
+            $row = Setting::where('key', 'config_zones_list')->first();
+            $list = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
+            if (empty($list) && $request->has('seed_zones')) {
+                $list = json_decode((string) $request->input('seed_zones'), true) ?: [];
+            }
+
+            $item = [
+                'name' => strtoupper(trim((string) $request->input('zone_name'))),
+                'details' => trim((string) $request->input('zone_details', '')),
+            ];
+
+            $editIdx = $request->input('edit_zone_index');
+            if ($editIdx !== null && $editIdx !== '' && isset($list[(int) $editIdx])) {
+                $list[(int) $editIdx] = $item;
+            } else {
+                $list[] = $item;
+            }
+
+            Setting::updateOrCreate(['key' => 'config_zones_list'], ['group' => 'configuration', 'value' => json_encode(array_values($list))]);
+
+            return redirect()->route('pops.index')->with('success', 'Zone saved successfully.');
+        }
+
+        if ($request->input('pop_action') === 'delete_cfg_zone') {
+            $row = Setting::where('key', 'config_zones_list')->first();
+            $list = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
+            if (empty($list) && $request->has('seed_zones')) {
+                $list = json_decode((string) $request->input('seed_zones'), true) ?: [];
+            }
+            $delIdx = (int) $request->input('delete_zone_index');
+            if (isset($list[$delIdx])) {
+                array_splice($list, $delIdx, 1);
+                Setting::updateOrCreate(['key' => 'config_zones_list'], ['group' => 'configuration', 'value' => json_encode(array_values($list))]);
+            }
+
+            return redirect()->route('pops.index')->with('success', 'Zone deleted.');
+        }
+
+        // B. Configuration -> Sub Zone (Add / Edit / Delete - Completely separate from POP)
+        if ($request->input('pop_action') === 'save_cfg_sub_zone') {
+            $row = Setting::where('key', 'config_sub_zones_list')->first();
+            $list = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
+            if (empty($list) && $request->has('seed_sub_zones')) {
+                $list = json_decode((string) $request->input('seed_sub_zones'), true) ?: [];
+            }
+
+            $item = [
+                'zone' => strtoupper(trim((string) $request->input('parent_zone', 'GENERAL'))),
+                'name' => trim((string) $request->input('sub_zone_name')),
+                'details' => trim((string) $request->input('sub_zone_details', '')),
+            ];
+
+            $editIdx = $request->input('edit_sub_zone_index');
+            if ($editIdx !== null && $editIdx !== '' && isset($list[(int) $editIdx])) {
+                $list[(int) $editIdx] = $item;
+            } else {
+                $list[] = $item;
+            }
+
+            Setting::updateOrCreate(['key' => 'config_sub_zones_list'], ['group' => 'configuration', 'value' => json_encode(array_values($list))]);
+
+            return redirect()->route('pops.index', ['tab' => 'sub-zone'])->with('success', 'Sub Zone saved successfully.');
+        }
+
+        if ($request->input('pop_action') === 'delete_cfg_sub_zone') {
+            $row = Setting::where('key', 'config_sub_zones_list')->first();
+            $list = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
+            if (empty($list) && $request->has('seed_sub_zones')) {
+                $list = json_decode((string) $request->input('seed_sub_zones'), true) ?: [];
+            }
+            $delIdx = (int) $request->input('delete_sub_zone_index');
+            if (isset($list[$delIdx])) {
+                array_splice($list, $delIdx, 1);
+                Setting::updateOrCreate(['key' => 'config_sub_zones_list'], ['group' => 'configuration', 'value' => json_encode(array_values($list))]);
+            }
+
+            return redirect()->route('pops.index', ['tab' => 'sub-zone'])->with('success', 'Sub Zone deleted.');
+        }
+
+        // C. POP -> Package
         if ($request->input('pop_action') === 'save_pop_package') {
             $row = Setting::where('key', 'pop_custom_packages')->first();
             $list = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
-
             if (empty($list) && $request->has('seed_pop_packages')) {
                 $list = json_decode((string) $request->input('seed_pop_packages'), true) ?: [];
             }
-
             $pkgItem = [
                 'name' => trim((string) $request->input('pop_pkg_name')),
                 'bandwidth_mb' => (int) $request->input('pop_pkg_bw', 5),
-                'details' => trim((string) $request->input('pop_pkg_details', '')),
+                'details' => trim((string)$request->input('pop_pkg_details', '')),
             ];
-
-            $editIdx = $request->input('edit_pkg_index');
-            if ($editIdx !== null && $editIdx !== '' && isset($list[(int) $editIdx])) {
-                $list[(int) $editIdx] = $pkgItem;
+            $editIdx =$request->input('edit_pkg_index');
+            if ($editIdx !== null && $editIdx !== '' && isset($list[(int) $editIdx])) {$list[(int) $editIdx] =$pkgItem;
             } else {
-                array_unshift($list, $pkgItem);
+                array_unshift($list,$pkgItem);
             }
-
             Setting::updateOrCreate(['key' => 'pop_custom_packages'], ['group' => 'pop', 'value' => json_encode(array_values($list))]);
 
-            return redirect()->route('pops.index', ['tab' => 'pop-package'])->with('success', 'POP Package saved successfully.');
+            return redirect()->route('pops.index', ['tab' => 'pop-package'])->with('success', 'POP Package saved.');
         }
 
-        if ($request->input('pop_action') === 'delete_pop_package') {
-            $row = Setting::where('key', 'pop_custom_packages')->first();
-            $list = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
-
-            if (empty($list) && $request->has('seed_pop_packages')) {
-                $list = json_decode((string) $request->input('seed_pop_packages'), true) ?: [];
-            }
-
-            $delIdx = (int) $request->input('delete_pkg_index');
+        if ($request->input('pop_action') === 'delete_pop_package') {$row = Setting::where('key', 'pop_custom_packages')->first();
+            $list =$row && $row->value ? (json_decode($row->value, true) ?: []) : [];
+            $delIdx = (int)$request->input('delete_pkg_index');
             if (isset($list[$delIdx])) {
-                array_splice($list, $delIdx, 1);
+                array_splice($list,$delIdx, 1);
                 Setting::updateOrCreate(['key' => 'pop_custom_packages'], ['group' => 'pop', 'value' => json_encode(array_values($list))]);
             }
 
             return redirect()->route('pops.index', ['tab' => 'pop-package'])->with('success', 'POP Package deleted.');
         }
 
-        if ($request->input('pop_action') === 'save_tariff') {
-            $row = Setting::where('key', 'pop_tariffs_list')->first();
-            $tariffs = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
-
-            $tName = strtoupper(trim((string) $request->input('tariff_name', 'NEW TARIFF')));
-            $serverName = $request->input('server_name', 'RE');
-            $pkgNames = $request->input('pkg_names', []);
-            $pkgRates = $request->input('pkg_rates', []);
-            $pkgValidities = $request->input('pkg_validities', []);
-            $pkgMinDays = $request->input('pkg_min_days', []);
+        // D. POP -> Tariff Config
+        if ($request->input('pop_action') === 'save_tariff') {$row = Setting::where('key', 'pop_tariffs_list')->first();
+            $tariffs =$row && $row->value ? (json_decode($row->value, true) ?: []) : [];
+            $tName = strtoupper(trim((string)$request->input('tariff_name', 'NEW TARIFF')));
+            $serverName =$request->input('server_name', 'RE');
+            $pkgNames =$request->input('pkg_names', []);
+            $pkgRates =$request->input('pkg_rates', []);
 
             $items = [];
-            $pkgSummary = [];
-            $profSummary = [];
-            foreach ($pkgNames as $idx => $pName) {
+            $pkgSummary = [];$profSummary = [];
+            foreach ($pkgNames as $idx =>$pName) {
                 if (! $pName) {
                     continue;
-                }
-                $rate = (float) ($pkgRates[$idx] ?? 0);
-                $prof = strtolower($tName).'-'.(int) $rate.'tk';
-                $items[] = [
-                    'package' => $pName,
-                    'server' => $serverName,
-                    'protocol' => 'PPPOE',
-                    'profile' => $prof,
-                    'rate' => $rate,
-                    'validity' => (int) ($pkgValidities[$idx] ?? 30),
-                    'min_days' => (int) ($pkgMinDays[$idx] ?? 1),
-                ];
-                $pkgSummary[] = $pName;
-                $profSummary[] = $prof;
-            }
-
-            if (empty($items)) {
-                $items[] = ['package' => 'Starter P1 (500)', 'server' => $serverName, 'protocol' => 'PPPOE', 'profile' => strtolower($tName).'-200tk', 'rate' => 200, 'validity' => 30, 'min_days' => 1];
-                $pkgSummary[] = 'Starter P1 (500)';
-                $profSummary[] = strtolower($tName).'-200tk';
+                }$rate = (float) ($pkgRates[$idx] ?? 0);
+                $prof = strtolower($tName).'-'.(int) $rate.'tk';$items[] = ['package' => $pName, 'server' =>$serverName, 'protocol' => 'PPPOE', 'profile' => $prof, 'rate' =>$rate, 'validity' => 30, 'min_days' => 1];
+                $pkgSummary[] =$pName;
+                $profSummary[] =$prof;
             }
 
             $tariffs[] = [
                 'id' => count($tariffs) + 1,
-                'name' => $tName,
-                'assigned_pops' => $request->input('assigned_pop', 'ALL POPS'),
+                'name' =>$tName,
+                'assigned_pops' => 'ALL POPS',
                 'packages_summary' => implode(', ', $pkgSummary),
                 'server_name' => $serverName,
                 'profiles_summary' => implode(', ', $profSummary),
@@ -212,80 +268,57 @@ class PopController extends Controller
                 'tariff_type' => $request->input('tariff_type', 'Custom'),
                 'items' => $items,
             ];
-
             Setting::updateOrCreate(['key' => 'pop_tariffs_list'], ['group' => 'pop', 'value' => json_encode($tariffs)]);
 
-            return redirect()->route('pops.index', ['tab' => 'tariff-config'])->with('success', "Tariff '{$tName}' saved successfully.");
+            return redirect()->route('pops.index', ['tab' => 'tariff-config'])->with('success', "Tariff '{$tName}' saved.");
         }
 
-        if ($request->input('pop_action') === 'delete_tariff') {
-            $row = Setting::where('key', 'pop_tariffs_list')->first();
-            $tariffs = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
-            $delIdx = (int) $request->input('tariff_index');
+        if ($request->input('pop_action') === 'delete_tariff') {$row = Setting::where('key', 'pop_tariffs_list')->first();
+            $tariffs =$row && $row->value ? (json_decode($row->value, true) ?: []) : [];
+            $delIdx = (int)$request->input('tariff_index');
             if (isset($tariffs[$delIdx])) {
-                array_splice($tariffs, $delIdx, 1);
+                array_splice($tariffs,$delIdx, 1);
                 Setting::updateOrCreate(['key' => 'pop_tariffs_list'], ['group' => 'pop', 'value' => json_encode(array_values($tariffs))]);
             }
 
             return redirect()->route('pops.index', ['tab' => 'tariff-config'])->with('success', 'Tariff deleted.');
         }
 
-        if ($request->input('pop_action') === 'give_fund') {
-            $row = Setting::where('key', 'pop_funding_history')->first();
-            $funds = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
-
+        // E. POP -> Funding & Notice
+        if ($request->input('pop_action') === 'give_fund') {$row = Setting::where('key', 'pop_funding_history')->first();
+            $funds =$row && $row->value ? (json_decode($row->value, true) ?: []) : [];
             $popObj = Pop::find($request->input('pop_id'));
-            $amount = (float) $request->input('fund_amount', 0);
-
+            $amount = (float)$request->input('fund_amount', 0);
             array_unshift($funds, [
                 'reseller_name' => $popObj?->name ?? 'POP Branch',
                 'invoice_no' => '24t'.now()->format('ymdHis'),
                 'fund_amount' => $amount,
                 'payment' => $amount,
-                'fee' => 0,
-                'due' => 0,
                 'funding_date' => now()->format('d/m/Y'),
                 'given_by' => $request->user()?->username ?? 'admin',
-                'received_date' => now()->format('d/m/Y'),
-                'received_by' => $request->input('payment_by', 'Cash / SSLCommerz'),
-                'remarks' => $request->input('remarks', ''),
-                'status' => 'Paid',
+                'received_by' => $request->input('payment_by', 'Cash'),
             ]);
-
             Setting::updateOrCreate(['key' => 'pop_funding_history'], ['group' => 'pop', 'value' => json_encode($funds)]);
 
-            return redirect()->route('pops.index', ['tab' => 'pop-funding'])->with('success', "Fund of ৳{$amount} credited to {$popObj?->name}.");
+            return redirect()->route('pops.index', ['tab' => 'pop-funding'])->with('success', 'Fund credited.');
         }
 
-        if ($request->input('pop_action') === 'save_notice') {
-            $row = Setting::where('key', 'pop_notices_list')->first();
+        if ($request->input('pop_action') === 'save_notice') {$row = Setting::where('key', 'pop_notices_list')->first();
             $notices = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
-
             array_unshift($notices, [
                 'target' => $request->input('target_pop', 'All POPs'),
                 'title' => $request->input('notice_title', 'Announcement'),
                 'message' => $request->input('notice_message', ''),
                 'date' => now()->format('d M Y'),
             ]);
-
             Setting::updateOrCreate(['key' => 'pop_notices_list'], ['group' => 'pop', 'value' => json_encode($notices)]);
 
-            return redirect()->route('pops.index', ['tab' => 'pop-notice'])->with('success', 'POP Notice published.');
+            return redirect()->route('pops.index', ['tab' => 'pop-notice'])->with('success', 'Notice published.');
         }
 
-        $code = trim((string) $request->input('code')) ?: str_pad((string) ((Pop::max('id') ?? 0) + 1), 4, '0', STR_PAD_LEFT);
-        $name = trim((string) ($request->input('name') ?: $request->input('business_name') ?: 'POP-'.$code));
-        $area = trim((string) ($request->input('area') ?: $request->input('upazila') ?: $request->input('district') ?: 'Dhaka'));
-
-        $notesMeta = json_encode([
-            'pop_type' => $request->input('pop_type', 'Prepaid'),
-            'pop_prefix' => $request->input('pop_prefix', ''),
-            'tariff_name' => $request->input('tariff_name', 'CHAHAT'),
-            'min_recharge' => $request->input('min_recharge', 5),
-            'min_balance' => $request->input('min_balance', 0),
-            'username' => $request->input('pop_username', ''),
-            'menus' => $request->input('pop_menus', []),
-        ]);
+        // F. POP -> Add POP (Only creates actual POP branch)
+        $code = trim((string)$request->input('code')) ?: str_pad((string) ((Pop::max('id') ?? 0) + 1), 4, '0', STR_PAD_LEFT);
+        $name = trim((string) ($request->input('name') ?: 'POP-'.$code));$area = trim((string) ($request->input('area') ?:$request->input('upazila') ?: 'Dhaka'));
 
         $pop = Pop::create([
             'code' => $code,
@@ -296,53 +329,40 @@ class PopController extends Controller
             'phone' => $request->input('phone'),
             'upstream_provider' => $request->input('upstream_provider', 'Main ISP Core'),
             'capacity_gbps' => (float) ($request->input('capacity_gbps') ?: 10),
-            'status' => $request->input('status', 'active'),
-            'notes' => $notesMeta,
+            'status' =>$request->input('status', 'active'),
+            'notes' => json_encode(['pop_type' => $request->input('pop_type', 'Prepaid'), 'tariff_name' =>$request->input('tariff_name', 'CHAHAT')]),
         ]);
 
         ActivityLogger::log('pop.created', "Created POP {$pop->code} ({$pop->name})", $pop);
 
-        return redirect()->route('pops.index', ['tab' => 'pop-list'])->with('success', "POP {$pop->name} ({$pop->code}) created successfully.");
+        return redirect()->route('pops.index', ['tab' => 'pop-list'])->with('success', "POP {$pop->name} created.");
     }
 
-    public function update(Request $request, Pop $pop): RedirectResponse
+    public function update(Request $request, Pop$pop): RedirectResponse
     {
-        $data = $request->validate([
+        $data =$request->validate([
             'code' => ['required', 'string', 'max:30', Rule::unique('pops', 'code')->ignore($pop->id)],
             'name' => ['required', 'string', 'max:120'],
             'area' => ['required', 'string', 'max:120'],
-            'address' => ['nullable', 'string', 'max:255'],
-            'contact_person' => ['nullable', 'string', 'max:120'],
-            'phone' => ['nullable', 'string', 'max:30'],
-            'upstream_provider' => ['nullable', 'string', 'max:120'],
-            'capacity_gbps' => ['required', 'numeric', 'min:0.1'],
             'status' => ['required', Rule::in(['active', 'maintenance', 'inactive'])],
-            'notes' => ['nullable', 'string', 'max:500'],
         ]);
-
         $pop->update($data);
-        ActivityLogger::log('pop.updated', "Updated POP {$pop->code}", $pop);
 
-        return back()->with('success', "POP {$pop->name} updated successfully.");
+        return back()->with('success', "POP {$pop->name} updated.");
     }
 
     public function destroy(Pop $pop): RedirectResponse
     {
         if ($pop->clients()->exists() or $pop->servers()->exists()) {
-            return back()->with('error', 'Cannot delete a POP that still has assigned clients or routers.');
-        }
-
-        $pop->delete();
+            return back()->with('error', 'Cannot delete a POP with assigned clients or routers.');
+        }$pop->delete();
 
         return back()->with('success', 'POP deleted.');
     }
 
     public function networkDiagram(): View
     {
-        $pops = Pop::with(['servers' => fn ($q) => $q->withCount('clients')])
-            ->withCount('clients')
-            ->orderBy('code')
-            ->get();
+        $pops = Pop::with(['servers' => fn ($q) =>$q->withCount('clients')])->withCount('clients')->orderBy('code')->get();
 
         return view('pops.diagram', compact('pops'));
     }
