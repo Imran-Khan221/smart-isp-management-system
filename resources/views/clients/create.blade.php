@@ -161,10 +161,13 @@
                 </label>
                 <select id="districtSelect" class="form-select form-pill-select">
                     <option value="">Select</option>
-                    @foreach($districts as$dist)
-                        @php $dName = strtoupper($dist['name'] ?? ''); @endphp
-                        <option value="{{ $dName }}" @selected($dName === 'DHAKA')>{{$dName }}</option>
-                    @endforeach
+                    @php
+                        foreach ($districts as$dist) {
+                            $dName = strtoupper($dist['name'] ?? '');
+                            $sel = ($dName === 'DHAKA') ? 'selected' : '';
+                            echo '<option value="'.e($dName).'" '.$sel.'>'.e($dName).'</option>';
+                        }
+                    @endphp
                 </select>
             </div>
             <div class="col-md-3">
@@ -174,13 +177,14 @@
                 </label>
                 <select name="area" id="upazilaSelect" class="form-select form-pill-select">
                     <option value="">Select Area</option>
-                    @foreach($upazilas as$upz)
-                        @php
+                    @php
+                        foreach ($upazilas as$upz) {
                             $uName =$upz['name'] ?? '';
                             $uDist = strtoupper($upz['code'] ?? 'DHAKA');
-                        @endphp
-                        <option value="{{ $uName }}" data-district="{{ $uDist }}" @selected(old('area') === $uName)>{{$uName }}</option>
-                    @endforeach
+                            $sel = (old('area') ===$uName) ? 'selected' : '';
+                            echo '<option value="'.e($uName).'" data-district="'.e($uDist).'" '.$sel.'>'.e($uName).'</option>';
+                        }
+                    @endphp
                 </select>
             </div>
             <div class="col-md-3">
@@ -201,10 +205,36 @@
                 <label class="field-label-upper">SERVER <span class="text-danger">*</span></label>
                 <select name="server_id" class="form-select form-pill-select">
                     <option value="">Select</option>
-                    @foreach($servers as$srv)
-                        <option value="{{ $srv->id }}" @selected(old('server_id') == $srv->id)>{{ $srv->name }} ({{$srv->host }})</option>
-                    @endforeach
+                    @php
+                        foreach ($servers as$srv) {
+                            $sel = (old('server_id') ==$srv->id) ? 'selected' : '';
+                            echo '<option value="'.$srv->id.'" '.$sel.'>'.e($srv->name).' ('.e($srv->host).')</option>';
+                        }
+                    @endphp
                 </select>
             </div>
             <div class="col-md-4">
-                <label class
+                <label class="field-label-upper">PROTOCOL TYPE <span class="text-danger">*</span></label>
+                <select name="connection_type" class="form-select form-pill-select" required>
+                    <option value="PPPoE" @selected(old('connection_type', 'PPPoE') === 'PPPoE')>PPPoE</option>
+                    <option value="Static IP" @selected(old('connection_type') === 'Static IP')>Static IP</option>
+                    <option value="Hotspot" @selected(old('connection_type') === 'Hotspot')>Hotspot</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="field-label-upper">
+                    ZONE <span class="text-danger">*</span>
+                    <a href="{{ route('pops.index') }}" target="_blank" class="badge-mini-plus">+ ZONE</a>
+                </label>
+                <select name="pop_id" id="zoneSelect" class="form-select form-pill-select">
+                    <option value="">Select</option>
+                    @php
+                        foreach ($pops as$pop) {
+                            $sel = (old('pop_id') ==$pop->id) ? 'selected' : '';
+                            echo '<option value="'.$pop->id.'" data-area="'.e($pop->area).'" '.$sel.'>'.e($pop->name).'</option>';
+                        }
+                    @endphp
+                </select>
+            </div>
+
+            <div class="col-md
