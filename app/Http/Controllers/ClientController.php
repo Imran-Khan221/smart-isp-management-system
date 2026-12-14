@@ -290,6 +290,10 @@ class ClientController extends Controller
             $query->where('package_id', $packageId);
         }
 
+        if ($serverId = $request->string('server_id')->toString()) {
+            $query->where('server_id', $serverId);
+        }
+
         if ($request->get('export') === 'csv' || $request->get('export') === 'excel') {
             $rows = (clone $query)->latest('id')->get();
             $filename = 'clients-list-'.now()->format('Y-m-d').'.csv';
@@ -344,9 +348,10 @@ class ClientController extends Controller
 
         $clients = $query->latest('id')->paginate(25)->withQueryString();
         $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $servers = Server::orderBy('name')->get();
         $zones = $this->getZoneOptions();
 
-        return view('clients.index', compact('clients', 'packages', 'zones', 'stats'));
+        return view('clients.index', compact('clients', 'packages', 'servers', 'zones', 'stats'));
     }
 
     public function leftClients(Request $request): View
