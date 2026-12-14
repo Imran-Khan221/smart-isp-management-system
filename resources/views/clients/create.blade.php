@@ -1,659 +1,642 @@
-@extends('layouts.app')
+<?php
 
-@section('title', 'Add New Client - Smart ISP')
+namespace App\Http\Controllers;
 
-@push('styles')
-<style>
-    .section-banner-navy {
-        background-color: #16324f;
-        color: #ffffff;
-        padding: 10px 16px;
-        border-radius: 4px 4px 0 0;
-    }
-    .section-banner-navy .title {
-        font-size: 13.5px;
-        font-weight: 700;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-    .section-banner-navy .subtitle {
-        font-size: 11.5px;
-        color: rgba(255, 255, 255, 0.85);
-    }
-    .form-pill-input,
-    .form-pill-select {
-        border-radius: 20px !important;
-        padding: 7px 15px !important;
-        font-size: 13px !important;
-        border: 1px solid #cbd5e1 !important;
-    }
-    .form-pill-input[readonly] {
-        background-color: #e9ecef !important;
-        cursor: not-allowed;
-    }
-    .field-label-upper {
-        font-size: 11px;
-        font-weight: 700;
-        color: #475569;
-        text-transform: uppercase;
-        margin-bottom: 5px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-    .badge-mini-plus {
-        background-color: #16324f;
-        color: #ffffff;
-        font-size: 10px;
-        font-weight: 700;
-        padding: 2px 8px;
-        border-radius: 4px;
-        text-decoration: none;
-    }
-    .badge-mini-plus:hover {
-        background-color: #0d2136;
-        color: #ffffff;
-    }
-    .month-picker-wrapper {
-        position: relative;
-    }
-    .month-picker-popup {
-        position: absolute;
-        bottom: 108%;
-        left: 0;
-        width: 245px;
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
-        border-radius: 6px;
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
-        padding: 12px;
-        z-index: 1060;
-        display: none;
-    }
-    .month-picker-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-weight: 700;
-        font-size: 14px;
-        padding-bottom: 10px;
-        color: #1e293b;
-    }
-    .month-picker-nav {
-        background: none;
-        border: none;
-        font-size: 15px;
-        font-weight: 700;
-        color: #475569;
-        cursor: pointer;
-        padding: 2px 8px;
-    }
-    .month-picker-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 6px;
-    }
-    .month-cell {
-        text-align: center;
-        padding: 8px 4px;
-        font-size: 13px;
-        border-radius: 4px;
-        cursor: pointer;
-        color: #1e293b;
-    }
-    .month-cell:hover {
-        background-color: #f1f5f9;
-    }
-    .month-cell.selected {
-        background-color: #0d9488;
-        color: #ffffff;
-        font-weight: 700;
-    }
-</style>
-@endpush
+use App\Models\Client;
+use App\Models\Employee;
+use App\Models\Package;
+use App\Models\Pop;
+use App\Models\Role;
+use App\Models\Server;
+use App\Models\User;
+use App\Services\ActivityLogger;
+use App\Services\BillingService;
+use App\Services\MikroTikService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
-@section('content')
-@php
-    $districtList = (isset($districts) && is_array($districts)) ? $districts : [];
-    $upazilaList = (isset($upazilas) && is_array($upazilas)) ? $upazilas : [];
-    $serverList = isset($servers) ? $servers : collect();
-    $popList = isset($pops) ? $pops : collect();
-    $packageList = isset($packages) ? $packages : collect();
-    $profileList = (isset($mikrotikProfiles) && is_array($mikrotikProfiles)) ? $mikrotikProfiles : [];
-    $prefillData = (isset($prefill) && is_array($prefill)) ? $prefill : [];
+class ClientController extends Controller
+{
+    public function __construct(
+        protected BillingService $billingService,
+        protected MikroTikService $mikroTikService
+    ) {}
 
-    if (isset($employees) && method_exists($employees, 'isNotEmpty') && $employees->isNotEmpty()) {
-        $employeeList = $employees;
-    } elseif (isset($technicians)) {
-        $employeeList = $technicians;
-    } else {
-        $employeeList = collect();
-    }
-
-    if (isset($zones) && is_array($zones) && count($zones) > 0) {
-        $zoneBase = $zones;
-    } else {
-        $zoneBase = $popList->pluck('name')->filter()->unique()->values()->all();
-    }
-
-    $defaultZones = ['Mirpur-1', 'Mirpur-2', 'Mirpur-10', 'Mirpur-11', 'Mirpur-12', 'Kallyanpur', 'Uttara', 'Banani', 'Gulshan', 'Dhanmondi', 'Mohammadpur', 'Tejgaon'];
-    $zoneList = array_values(array_unique(array_merge($zoneBase, $defaultZones)));
-    $defaultSubZones = ['Block-A', 'Block-B', 'Block-C', 'Block-D', 'Section-1', 'Section-2', 'Section-6', 'Section-7', 'Road-01', 'Road-05', 'Main Road'];
-
-    $autoCode = (isset($nextCustomerId) && $nextCustomerId !== '') ? $nextCustomerId : '1';
-    $prefillZone = isset($prefillData['zone']) ? $prefillData['zone'] : '';
-    $prefillPackageId = isset($prefillData['package_id']) ? $prefillData['package_id'] : '';
-@endphp
-
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div class="d-flex align-items-center gap-2">
-        <i class="bi bi-person-plus-fill fs-4 text-primary"></i>
-        <h4 class="fw-bold mb-0">Add New Client</h4>
-        <span class="text-muted small">Auto Code (#{{ $autoCode }}) &amp; Auto-Sync PPPoE to Server</span>
-    </div>
-    <x-breadcrumbs :items="['Client' => route('clients.index'), 'Add New' => null]" />
-</div>
-
-<form action="{{ route('clients.store') }}" method="POST">
-    @csrf
-    <input type="hidden" name="customer_id" value="{{ $autoCode }}">
-
-    {{-- SECTION 1: Personal & Contact Information --}}
-    <div class="saas-card mb-4">
-        <div class="section-banner-navy">
-            <div class="title"><i class="bi bi-person-badge-fill"></i> Personal &amp; Contact Information</div>
-            <div class="subtitle">Auto Client Code starts from 1 (#{{ $autoCode }}) &bull; Fill Up Required(<span class="text-danger fw-bold">*</span>) Field Data</div>
-        </div>
-        <div class="p-4 row g-3">
-            <div class="col-md-2">
-                <label class="field-label-upper">C.CODE (AUTO)</label>
-                <input type="text" class="form-control form-pill-input fw-bold" value="{{ $autoCode }}" readonly>
-            </div>
-            <div class="col-md-4">
-                <label class="field-label-upper">CUSTOMER NAME <span class="text-danger">*</span></label>
-                <input type="text" name="name" class="form-control form-pill-input" placeholder="Full Name" value="{{ old('name') }}" required>
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">MOBILE NUMBER</label>
-                <input type="text" name="phone" class="form-control form-pill-input" placeholder="017XXXXXXXX" value="{{ old('phone') }}">
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">EMAIL ADDRESS</label>
-                <input type="email" name="email" class="form-control form-pill-input" placeholder="client@example.com" value="{{ old('email') }}">
-            </div>
-
-            <div class="col-md-3">
-                <label class="field-label-upper">NATIONAL ID (NID)</label>
-                <input type="text" name="nid_number" class="form-control form-pill-input" placeholder="NID Number" value="{{ old('nid_number') }}">
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">
-                    DISTRICT
-                    <a href="{{ route('system.settings', ['tab' => 'district']) }}" target="_blank" class="badge-mini-plus">+ DISTRICT</a>
-                </label>
-                <select id="districtSelect" class="form-select form-pill-select">
-                    <option value="">Select</option>
-                    <?php foreach ($districtList as $dist) {
-                        $dName = strtoupper($dist['name'] ?? '');
-                        $sel = ($dName === 'DHAKA') ? ' selected' : '';
-                        echo '<option value="'.e($dName).'"'.$sel.'>'.e($dName).'</option>';
-                    } ?>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">
-                    UPAZILA / AREA
-                    <a href="{{ route('system.settings', ['tab' => 'upazila']) }}" target="_blank" class="badge-mini-plus">+ UPAZILA</a>
-                </label>
-                <select name="area" id="upazilaSelect" class="form-select form-pill-select">
-                    <option value="">Select Area</option>
-                    <?php foreach ($upazilaList as $upz) {
-                        $uName = $upz['name'] ?? '';
-                        $uDist = strtoupper($upz['code'] ?? 'DHAKA');
-                        $sel = (old('area') === $uName) ? ' selected' : '';
-                        echo '<option value="'.e($uName).'" data-district="'.e($uDist).'"'.$sel.'>'.e($uName).'</option>';
-                    } ?>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">FULL ADDRESS</label>
-                <input type="text" name="address" class="form-control form-pill-input" placeholder="House, Road, Block" value="{{ old('address') }}">
-            </div>
-        </div>
-    </div>
-
-    {{-- SECTION 2: Network & Product Information --}}
-    <div class="saas-card mb-4">
-        <div class="section-banner-navy">
-            <div class="title"><i class="bi bi-wifi"></i> Network &amp; Product Information</div>
-            <div class="subtitle">Select Server &amp; PPPoE to Auto-Sync Connection Line to Selected Server</div>
-        </div>
-        <div class="p-4 row g-3">
-            <div class="col-md-4">
-                <label class="field-label-upper">SERVER (AUTO PPPoE SYNC) <span class="text-danger">*</span></label>
-                <select name="server_id" id="serverSelect" class="form-select form-pill-select">
-                    <option value="">Select Server</option>
-                    <?php foreach ($serverList as $srv) {
-                        $sel = (old('server_id') == $srv->id) ? ' selected' : '';
-                        echo '<option value="'.$srv->id.'"'.$sel.'>'.e($srv->name).' ('.e($srv->host).')</option>';
-                    } ?>
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="field-label-upper">PROTOCOL TYPE <span class="text-danger">*</span></label>
-                <select name="connection_type" id="protocolTypeSelect" class="form-select form-pill-select" required>
-                    <option value="">Select</option>
-                    <option value="PPPoE" @selected(old('connection_type', 'PPPoE') === 'PPPoE')>PPPoE</option>
-                    <option value="Static IP" @selected(old('connection_type') === 'Static IP')>Static IP</option>
-                    <option value="Hotspot" @selected(old('connection_type') === 'Hotspot')>Hotspot</option>
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="field-label-upper">
-                    ZONE <span class="text-danger">*</span>
-                    <a href="{{ route('pops.index') }}" target="_blank" class="badge-mini-plus">+ ZONE</a>
-                </label>
-                <select name="zone" id="zoneSelect" class="form-select form-pill-select" required>
-                    <option value="">Select</option>
-                    <?php foreach ($zoneList as $zoneName) {
-                        $sel = (old('zone', $prefillZone) === $zoneName) ? ' selected' : '';
-                        echo '<option value="'.e($zoneName).'"'.$sel.'>'.e($zoneName).'</option>';
-                    } ?>
-                </select>
-            </div>
-
-            <div class="col-md-4">
-                <label class="field-label-upper">
-                    SUB ZONE
-                    <a href="{{ route('pops.index', ['tab' => 'sub-zone']) }}" target="_blank" class="badge-mini-plus">+ SUB ZONE</a>
-                </label>
-                <select name="sub_zone" id="subZoneSelect" class="form-select form-pill-select">
-                    <option value="">Select</option>
-                    <?php foreach ($popList as $pop) {
-                        $sel = (old('sub_zone') === $pop->name) ? ' selected' : '';
-                        $areaText = !empty($pop->area) ? ' ('.e($pop->area).')' : '';
-                        echo '<option value="'.e($pop->name).'" data-zone-name="'.e($pop->name).'"'.$sel.'>'.e($pop->name).$areaText.'</option>';
-                    } ?>
-                    <?php foreach ($defaultSubZones as $subZone) {
-                        $sel = (old('sub_zone') === $subZone) ? ' selected' : '';
-                        echo '<option value="'.e($subZone).'"'.$sel.'>'.e($subZone).'</option>';
-                    } ?>
-                </select>
-            </div>
-
-            <div class="col-md-4">
-                <label class="field-label-upper">
-                    BOX
-                    <a href="{{ route('pops.diagram') }}" target="_blank" class="badge-mini-plus">+ BOX</a>
-                </label>
-                <select class="form-select form-pill-select">
-                    <option value="">Select</option>
-                    <option value="TJ-Box-01">TJ-Box-01</option>
-                    <option value="Splitter-Box-02">Splitter-Box-02</option>
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="field-label-upper">CONNECTION TYPE <span class="text-danger">*</span></label>
-                <select class="form-select form-pill-select">
-                    <option value="">Select</option>
-                    <option value="Optical Fiber" selected>Optical Fiber</option>
-                    <option value="UTP Cable">UTP Cable</option>
-                    <option value="Wireless">Wireless</option>
-                </select>
-            </div>
-
-            <div class="col-md-3">
-                <label class="field-label-upper">CABLE REQUIREMENT IN METRE</label>
-                <input type="text" class="form-control form-pill-input" placeholder="Example: 100">
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">FIBER CODE</label>
-                <input type="text" class="form-control form-pill-input" placeholder="Example: 121">
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">NUMBER OF CORE</label>
-                <input type="text" class="form-control form-pill-input" placeholder="Example: 2">
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">CORE COLOR</label>
-                <input type="text" class="form-control form-pill-input" placeholder="Example: Red">
-            </div>
-
-            <div class="col-md-3">
-                <label class="field-label-upper">DEVICE</label>
-                <select class="form-select form-pill-select">
-                    <option value="">Select</option>
-                    <option value="ONU">EPON / GPON ONU</option>
-                    <option value="Router">WiFi Router</option>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">DEVICE MAC/SERIAL NO</label>
-                <input type="text" class="form-control form-pill-input" placeholder="MAC or Serial">
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">VENDOR</label>
-                <select class="form-select form-pill-select">
-                    <option value="">Select</option>
-                    <option value="Huawei">Huawei</option>
-                    <option value="BDCOM">BDCOM</option>
-                    <option value="TP-Link">TP-Link</option>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">PURCHASE DATE</label>
-                <input type="date" class="form-control form-pill-input" placeholder="DD/MM/YYYY">
-            </div>
-        </div>
-    </div>
-
-    {{-- SECTION 3: Service Information --}}
-    <div class="saas-card mb-4">
-        <div class="section-banner-navy">
-            <div class="title"><i class="bi bi-hdd-network-fill"></i> Service Information</div>
-            <div class="subtitle">Fill Up All Required(<span class="text-danger fw-bold">*</span>) Field Data</div>
-        </div>
-        <div class="p-4 row g-3">
-            <div class="col-md-3">
-                <label class="field-label-upper">
-                    PACKAGE <span class="text-danger">*</span>
-                    <a href="{{ route('packages.index') }}" target="_blank" class="badge-mini-plus">+ PACKAGE</a>
-                </label>
-                <select name="package_id" id="packageSelect" class="form-select form-pill-select" required>
-                    <option value="" data-price="" data-profile="">Select</option>
-                    <?php foreach ($packageList as $pkg) {
-                        $mkProfile = $pkg->mikrotik_profile ?: $pkg->name;
-                        $sel = (old('package_id', $prefillPackageId) == $pkg->id) ? ' selected' : '';
-                        echo '<option value="'.$pkg->id.'" data-price="'.$pkg->monthly_price.'" data-profile="'.e($mkProfile).'"'.$sel.'>'.e($pkg->name).' (৳'.number_format((float) $pkg->monthly_price, 0).')</option>';
-                    } ?>
-                </select>
-            </div>
-
-            <div class="col-md-3">
-                <label class="field-label-upper">PROFILE <span class="text-danger">*</span></label>
-                <select name="mikrotik_profile" id="profileSelect" class="form-select form-pill-select" required>
-                    <option value="">Select Profile</option>
-                    <?php foreach ($packageList as $pkg) {
-                        $prof = $pkg->mikrotik_profile ?: $pkg->name;
-                        $sel = (old('mikrotik_profile') === $prof) ? ' selected' : '';
-                        echo '<option value="'.e($prof).'" data-package-id="'.$pkg->id.'"'.$sel.'>'.e($prof).'</option>';
-                    } ?>
-                    <?php foreach ($profileList as $mProf) {
-                        $sel = (old('mikrotik_profile') === $mProf) ? ' selected' : '';
-                        echo '<option value="'.e($mProf).'"'.$sel.'>'.e($mProf).'</option>';
-                    } ?>
-                </select>
-            </div>
-
-            <div class="col-md-3">
-                <label class="field-label-upper">
-                    CLIENT TYPE <span class="text-danger">*</span>
-                    <a href="{{ route('system.settings', ['tab' => 'client-type']) }}" target="_blank" class="badge-mini-plus">+ CLIENT TYPE</a>
-                </label>
-                <select class="form-select form-pill-select">
-                    <option value="">Select</option>
-                    <option value="Home" selected>Home</option>
-                    <option value="Corporate">Corporate</option>
-                    <option value="VIP">VIP / Free</option>
-                </select>
-            </div>
-
-            <div class="col-md-3">
-                <label class="field-label-upper">BILLING STATUS <span class="text-danger">*</span></label>
-                <select id="billingStatusSelect" class="form-select form-pill-select" required>
-                    <option value="">Select</option>
-                    <option value="active" selected>Active</option>
-                    <option value="inactive">Inactive</option>
-                    <option value="personal">Personal</option>
-                    <option value="free">Free</option>
-                    <option value="left">Left</option>
-                </select>
-                <input type="hidden" name="status" id="realClientStatusInput" value="active">
-            </div>
-
-            <div class="col-md-2">
-                <label class="field-label-upper">PPPoE USERNAME/IP <span class="text-danger">*</span></label>
-                <input type="text" name="pppoe_username" class="form-control form-pill-input" placeholder="PPPoE ID" value="{{ old('pppoe_username') }}" required>
-            </div>
-            <div class="col-md-3">
-                <label class="field-label-upper">REMOTEADDRESS</label>
-                <input type="text" name="remote_address" class="form-control form-pill-input" placeholder="Optional IP" value="{{ old('remote_address') }}">
-            </div>
-            <div class="col-md-2">
-                <label class="field-label-upper">PASSWORD <span class="text-danger">*</span></label>
-                <input type="text" name="pppoe_password" class="form-control form-pill-input" placeholder="Secret" value="{{ old('pppoe_password', '123456') }}" required>
-            </div>
-            <div class="col-md-2">
-                <label class="field-label-upper">JOINING DATE (NO RELATION IN BILLING) <span class="text-danger">*</span></label>
-                <input type="date" name="installation_date" class="form-control form-pill-input" placeholder="DD/MM/YYYY" value="{{ old('installation_date', now()->toDateString()) }}">
-            </div>
-
-            <div class="col-md-3">
-                <label class="field-label-upper">MONTHLY BILL <span class="text-danger">*</span></label>
-                <div class="d-flex align-items-center gap-2">
-                    <input type="number" step="0.01" min="0" name="monthly_fee" id="monthlyFeeInput" class="form-control form-pill-input fw-bold" placeholder="Provide client monthly bill amount." value="{{ old('monthly_fee') }}" readonly required>
-                    <button type="button" id="toggleEditBillBtn" class="btn btn-link p-0 text-dark" title="Click to edit/adjust Monthly Bill">
-                        <i class="bi bi-pencil-square fs-5"></i>
-                    </button>
-                </div>
-            </div>
-
-            <div class="col-md-2 month-picker-wrapper">
-                <label class="field-label-upper">BILLING START MONTH <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark"></i></label>
-                <input type="text" id="billingStartMonthInput" class="form-control form-pill-input bg-light" value="{{ now()->format('m/Y') }}" readonly style="cursor: pointer !important;">
-
-                <div class="month-picker-popup" id="monthPickerPopup">
-                    <div class="month-picker-header">
-                        <button type="button" class="month-picker-nav" id="prevYearBtn">&laquo;</button>
-                        <span id="pickerYearDisplay">{{ now()->year }}</span>
-                        <button type="button" class="month-picker-nav" id="nextYearBtn">&raquo;</button>
-                    </div>
-                    <div class="month-picker-grid" id="monthPickerGrid">
-                        <?php
-                            $mNames = ['01' => 'Jan', '02' => 'Feb', '03' => 'Mar', '04' => 'Apr', '05' => 'May', '06' => 'Jun', '07' => 'Jul', '08' => 'Aug', '09' => 'Sep', '10' => 'Oct', '11' => 'Nov', '12' => 'Dec'];
-                            $curM = now()->format('m');
-                            foreach ($mNames as $mNum => $mLabel) {
-                                $cls = ($curM === $mNum) ? 'month-cell selected' : 'month-cell';
-                                echo '<div class="'.$cls.'" data-month="'.$mNum.'">'.$mLabel.'</div>';
-                            }
-                        ?>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-md-2">
-                <label class="field-label-upper">EXPIRE DATE <span class="text-danger">*</span></label>
-                <select id="expireDaySelect" class="form-select form-pill-select" required>
-                    <option value="">Select</option>
-                    <?php for ($d = 1; $d <= 31; $d++) {
-                        $dayPad = str_pad((string) $d, 2, '0', STR_PAD_LEFT);
-                        $sel = ($d === 10) ? ' selected' : '';
-                        echo '<option value="'.$dayPad.'"'.$sel.'>'.$d.'</option>';
-                    } ?>
-                </select>
-                <input type="hidden" name="subscription_start_date" id="expireDateHidden" value="{{ now()->format('Y-m') }}-10">
-            </div>
-
-            <div class="col-md-2">
-                <label class="field-label-upper">REFERENCE BY</label>
-                <input type="text" name="notes" class="form-control form-pill-input" placeholder="Reference" value="{{ old('notes') }}">
-            </div>
-            <div class="col-md-2">
-                <label class="field-label-upper text-warning"><i class="bi bi-award-fill"></i> IS VIP CLIENT?</label>
-                <div class="form-check mt-1">
-                    <input class="form-check-input" type="checkbox" name="is_waiver" value="1" id="isWaiverCheck" @checked(old('is_waiver'))>
-                    <label class="form-check-label fw-semibold" for="isWaiverCheck">Click to Set</label>
-                </div>
-            </div>
-            <div class="col-md-2">
-                <label class="field-label-upper">CONNECTED BY: <i class="bi bi-eye-fill"></i></label>
-                <select class="form-select form-pill-select">
-                    <option value="">Select Employee</option>
-                    <?php foreach ($employeeList as $emp) {
-                        echo '<option value="'.$emp->id.'">'.e($emp->name).'</option>';
-                    } ?>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="field-label-upper">ASSIGN TO <span class="text-danger">*</span> <i class="bi bi-eye-fill"></i></label>
-                <select name="assigned_technician_id" id="assignToEmployeeSelect" class="form-select form-pill-select" required>
-                    <option value="">Select Employee</option>
-                    <?php foreach ($employeeList as $emp) {
-                        $desig = (isset($emp->designation) && $emp->designation) ? ' ('.e($emp->designation).')' : '';
-                        $sel = (old('assigned_technician_id') == $emp->id) ? ' selected' : '';
-                        echo '<option value="'.$emp->id.'"'.$sel.'>'.e($emp->name).$desig.'</option>';
-                    } ?>
-                </select>
-            </div>
-
-            <input type="hidden" name="create_portal_account" value="1">
-        </div>
-
-        <div class="px-4 pb-4 d-flex justify-content-end gap-2">
-            <a href="{{ route('clients.index') }}" class="btn btn-danger rounded-pill px-4">Cancel</a>
-            <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold" style="background-color: #16324f; border: none;">
-                <i class="bi bi-check-circle me-1"></i> Save &amp; Sync Client
-            </button>
-        </div>
-    </div>
-</form>
-@endsection
-
-@push('scripts')
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const packageSelect = document.getElementById('packageSelect');
-    const monthlyFeeInput = document.getElementById('monthlyFeeInput');
-    const profileSelect = document.getElementById('profileSelect');
-    const toggleEditBillBtn = document.getElementById('toggleEditBillBtn');
-
-    function syncPackageProfileAndPrice() {
-        if (!packageSelect) return;
-        const opt = packageSelect.options[packageSelect.selectedIndex];
-        const price = opt?.dataset?.price;
-        const profile = opt?.dataset?.profile;
-
-        if (price !== undefined && price !== '' && monthlyFeeInput) {
-            monthlyFeeInput.value = price;
+    protected function isAdminUser(?User $user): bool
+    {
+        if (! $user) {
+            return false;
         }
-        if (profile && profileSelect) {
-            const exists = Array.from(profileSelect.options).some(o => o.value === profile);
-            if (!exists) {
-                const newOpt = new Option(profile, profile, true, true);
-                profileSelect.add(newOpt);
+
+        if (method_exists($user, 'hasRole')) {
+            if ($user->hasRole('super_admin') || $user->hasRole('admin')) {
+                return true;
             }
-            profileSelect.value = profile;
         }
-        if (monthlyFeeInput) {
-            monthlyFeeInput.readOnly = true;
+
+        $roleName = strtolower((string) ($user->role?->name ?? ''));
+
+        return in_array($roleName, ['super_admin', 'admin', 'administrator'], true);
+    }
+
+    protected function resolveLoggedInEmployeeId(?User $user): ?int
+    {
+        if (! $user || ! Schema::hasTable('employees')) {
+            return null;
+        }
+
+        if (Schema::hasColumn('employees', 'user_id')) {
+            $empId = Employee::where('user_id', $user->id)->value('id');
+            if ($empId) {
+                return (int) $empId;
+            }
+        }
+
+        if (Employee::whereKey($user->id)->exists()) {
+            return (int) $user->id;
+        }
+
+        return null;
+    }
+
+    protected function applyClientVisibilityScope(Builder $query, ?User $user): Builder
+    {
+        if ($this->isAdminUser($user)) {
+            return $query;
+        }
+
+        $employeeId = $this->resolveLoggedInEmployeeId($user);
+
+        if (! $employeeId) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where('assigned_technician_id', $employeeId);
+    }
+
+    protected function ensureEmployeeAccess(?User $user, Client $client): void
+    {
+        if ($this->isAdminUser($user)) {
+            return;
+        }
+
+        $employeeId = $this->resolveLoggedInEmployeeId($user);
+
+        if (! $employeeId || (int) $client->assigned_technician_id !== $employeeId) {
+            abort(403, 'You are not authorized to view or modify this client.');
         }
     }
 
-    packageSelect?.addEventListener('change', syncPackageProfileAndPrice);
-    syncPackageProfileAndPrice();
+    protected function getEmployeeOptions()
+    {
+        $employees = Employee::where('status', 'active')->orderBy('name')->get();
 
-    toggleEditBillBtn?.addEventListener('click', function () {
-        if (!monthlyFeeInput) return;
-        monthlyFeeInput.readOnly = !monthlyFeeInput.readOnly;
-        if (!monthlyFeeInput.readOnly) {
-            monthlyFeeInput.style.cursor = 'text';
-            monthlyFeeInput.focus();
-            monthlyFeeInput.select();
-            this.classList.replace('text-dark', 'text-primary');
-        } else {
-            monthlyFeeInput.style.cursor = 'not-allowed';
-            this.classList.replace('text-primary', 'text-dark');
+        if ($employees->isEmpty()) {
+            $employees = Employee::orderBy('name')->get();
         }
-    });
 
-    const billingStatusSelect = document.getElementById('billingStatusSelect');
-    const realClientStatusInput = document.getElementById('realClientStatusInput');
-    const isWaiverCheck = document.getElementById('isWaiverCheck');
+        if ($employees->isEmpty()) {
+            $employees = User::whereHas('role', function ($q) {
+                $q->where('name', '!=', 'customer');
+            })
+                ->orderBy('name')
+                ->get()
+                ->map(function ($u) {
+                    $emp = new Employee();
+                    $emp->id = $u->id;
+                    $emp->name = $u->name;
+                    $emp->designation = 'Staff';
 
-    billingStatusSelect?.addEventListener('change', function () {
-        const val = this.value;
-        if (val === 'personal' || val === 'free') {
-            realClientStatusInput.value = 'active';
-            if (isWaiverCheck) isWaiverCheck.checked = true;
-            if (val === 'free' && monthlyFeeInput) monthlyFeeInput.value = 0;
-        } else {
-            realClientStatusInput.value = val || 'active';
-            if (isWaiverCheck) isWaiverCheck.checked = false;
+                    return $emp;
+                });
         }
-    });
 
-    const zoneSelect = document.getElementById('zoneSelect');
-    const subZoneSelect = document.getElementById('subZoneSelect');
-    zoneSelect?.addEventListener('change', function () {
-        const chosenZone = this.value;
-        if (!subZoneSelect) return;
-        Array.from(subZoneSelect.options).forEach(opt => {
-            if (opt.dataset.zoneName === chosenZone) {
-                subZoneSelect.value = opt.value;
+        return $employees;
+    }
+
+    protected function resolveValidTechnicianId($rawId): ?int
+    {
+        if (empty($rawId) || ! is_numeric($rawId)) {
+            return null;
+        }
+
+        $id = (int) $rawId;
+
+        if (! Schema::hasTable('employees')) {
+            return null;
+        }
+
+        if (Employee::whereKey($id)->exists()) {
+            return $id;
+        }
+
+        if (Schema::hasColumn('employees', 'user_id')) {
+            $existingByUser = Employee::where('user_id', $id)->value('id');
+            if ($existingByUser) {
+                return (int) $existingByUser;
             }
-        });
-    });
-
-    const monthInput = document.getElementById('billingStartMonthInput');
-    const popup = document.getElementById('monthPickerPopup');
-    const yearDisplay = document.getElementById('pickerYearDisplay');
-    let selectedYear = parseInt(yearDisplay?.textContent || new Date().getFullYear());
-    let selectedMonth = monthInput?.value.split('/')[0] || '12';
-
-    monthInput?.addEventListener('click', function (e) {
-        e.stopPropagation();
-        popup.style.display = (popup.style.display === 'block') ? 'none' : 'block';
-    });
-
-    document.getElementById('prevYearBtn')?.addEventListener('click', function (e) {
-        e.stopPropagation();
-        selectedYear--;
-        yearDisplay.textContent = selectedYear;
-    });
-
-    document.getElementById('nextYearBtn')?.addEventListener('click', function (e) {
-        e.stopPropagation();
-        selectedYear++;
-        yearDisplay.textContent = selectedYear;
-    });
-
-    document.querySelectorAll('.month-cell').forEach(cell => {
-        cell.addEventListener('click', function (e) {
-            e.stopPropagation();
-            document.querySelectorAll('.month-cell').forEach(c => c.classList.remove('selected'));
-            this.classList.add('selected');
-            selectedMonth = this.dataset.month;
-            monthInput.value = `${selectedMonth}/${selectedYear}`;
-            popup.style.display = 'none';
-        });
-    });
-
-    const expireDaySelect = document.getElementById('expireDaySelect');
-    const expireDateHidden = document.getElementById('expireDateHidden');
-    expireDaySelect?.addEventListener('change', function () {
-        if (this.value && expireDateHidden) {
-            const currentYm = '{{ now()->format('Y-m') }}';
-            expireDateHidden.value = `${currentYm}-${this.value}`;
         }
-    });
 
-    document.addEventListener('click', function (e) {
-        if (popup && !popup.contains(e.target) && e.target !== monthInput) {
-            popup.style.display = 'none';
+        $staffUser = Schema::hasTable('users') ? User::find($id) : null;
+        if (! $staffUser) {
+            return null;
         }
-    });
 
-    const districtSelect = document.getElementById('districtSelect');
-    const upazilaSelect = document.getElementById('upazilaSelect');
-    districtSelect?.addEventListener('change', function () {
-        const chosenDist = this.value.toUpperCase();
-        Array.from(upazilaSelect.options).forEach(opt => {
-            if (!opt.value) return;
-            const optDist = (opt.dataset.district || '').toUpperCase();
-            opt.hidden = (chosenDist !== '' && optDist !== '' && optDist !== chosenDist);
-        });
-    });
-});
-</script>
-@endpush
+        $payload = [
+            'name' => $staffUser->name,
+            'designation' => 'Staff',
+            'status' => 'active',
+        ];
+
+        if (Schema::hasColumn('employees', 'user_id')) {
+            $payload['user_id'] = $staffUser->id;
+        }
+        if (Schema::hasColumn('employees', 'employee_code')) {
+            $payload['employee_code'] = 'EMP-'.$staffUser->id;
+        }
+        if (Schema::hasColumn('employees', 'email')) {
+            $payload['email'] = $staffUser->email;
+        }
+        if (Schema::hasColumn('employees', 'phone')) {
+            $rawPhone = $staffUser->phone ?? '';
+            $payload['phone'] = trim((string) $rawPhone) !== '' ? (string) $rawPhone : '01700000000';
+        }
+
+        $emp = Employee::create($payload);
+
+        return (int) $emp->id;
+    }
+
+    protected function getZoneOptions(): array
+    {
+        $popNames = Pop::orderBy('name')->pluck('name')->filter()->all();
+        $clientZones = Client::whereNotNull('zone')
+            ->where('zone', '!=', '')
+            ->distinct()
+            ->pluck('zone')
+            ->all();
+
+        return array_values(array_unique(array_merge($popNames, $clientZones)));
+    }
+
+    protected function generateNextCustomerCode(): string
+    {
+        $existingCodes = Client::whereNotNull('customer_id')
+            ->pluck('customer_id')
+            ->map(function ($val) {
+                $clean = preg_replace('/\D+/', '', (string) $val);
+
+                return $clean !== '' ? (int) $clean : 0;
+            })
+            ->filter(fn ($num) => $num > 0)
+            ->all();
+
+        $nextNumber = ! empty($existingCodes) ? (max($existingCodes) + 1) : 1;
+
+        while (Client::where('customer_id', (string) $nextNumber)->exists()) {
+            $nextNumber++;
+        }
+
+        return (string) $nextNumber;
+    }
+
+    protected function syncPppoeWithServer(Client $client, Package $package, ?string $mikrotikProfile, ?string $remoteAddress, ?User $actor): bool
+    {
+        if (! $client->server_id) {
+            return false;
+        }
+
+        $profile = $mikrotikProfile ?: ($package->mikrotik_profile ?: $package->name);
+        $isActive = $client->status === 'active';
+
+        if (method_exists($this->mikroTikService, 'syncPppoeSecret')) {
+            $this->mikroTikService->syncPppoeSecret($client, [
+                'name' => $client->pppoe_username,
+                'password' => $client->pppoe_password,
+                'profile' => $profile,
+                'remote_address' => $remoteAddress,
+                'disabled' => ! $isActive,
+                'comment' => "{$client->customer_id} - {$client->name}",
+            ], $actor);
+
+            return true;
+        }
+
+        if (method_exists($this->mikroTikService, 'upsertPppoeClient')) {
+            $this->mikroTikService->upsertPppoeClient($client, $profile, $remoteAddress, $actor);
+
+            return true;
+        }
+
+        $this->mikroTikService->toggleClientSecret($client, $isActive, $actor);
+
+        return true;
+    }
+
+    public function index(Request $request): View|StreamedResponse
+    {
+        $currentUser = $request->user();
+        $baseQuery = $this->applyClientVisibilityScope(Client::query(), $currentUser);
+
+        $query = (clone $baseQuery)
+            ->with(['user', 'package', 'pop', 'server'])
+            ->where('status', '!=', 'left');
+
+        if ($search = $request->string('search')->trim()->toString()) {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('customer_id', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhere('pppoe_username', 'like', "%{$search}%")
+                    ->orWhere('zone', 'like', "%{$search}%");
+            });
+        }
+
+        if ($status = $request->string('status')->toString()) {
+            $query->where('status', $status);
+        }
+
+        if ($zone = $request->string('zone')->toString()) {
+            $query->where('zone', $zone);
+        }
+
+        if ($packageId = $request->string('package_id')->toString()) {
+            $query->where('package_id', $packageId);
+        }
+
+        if ($request->get('export') === 'csv' || $request->get('export') === 'excel') {
+            $rows = (clone $query)->latest('id')->get();
+            $filename = 'clients-list-'.now()->format('Y-m-d').'.csv';
+
+            return response()->streamDownload(function () use ($rows) {
+                $handle = fopen('php://output', 'w');
+                fputcsv($handle, [
+                    'C.Code',
+                    'UserName',
+                    'Client Name',
+                    'Mobile',
+                    'Zone',
+                    'Area',
+                    'Package',
+                    'Monthly Bill',
+                    'Status',
+                    'Joining Date',
+                ]);
+                foreach ($rows as $c) {
+                    $username = $c->pppoe_username ?: ($c->user?->username ?? $c->customer_id);
+                    fputcsv($handle, [
+                        $c->customer_id,
+                        $username,
+                        $c->name,
+                        $c->phone,
+                        $c->zone,
+                        $c->area,
+                        $c->package?->name ?? '-',
+                        $c->monthly_fee,
+                        $c->status,
+                        $c->installation_date,
+                    ]);
+                }
+                fclose($handle);
+            }, $filename);
+        }
+
+        $stats = [
+            'running_clients' => (clone $baseQuery)->where('status', '!=', 'left')->count(),
+            'new_clients' => (clone $baseQuery)->where('status', '!=', 'left')
+                ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])
+                ->count(),
+            'renewed_clients' => (clone $baseQuery)->where('status', 'active')
+                ->whereBetween('updated_at', [now()->startOfMonth(), now()->endOfMonth()])
+                ->count(),
+            'waiver_clients' => (clone $baseQuery)->where('is_waiver', true)->count(),
+            'active_clients' => (clone $baseQuery)->where('status', 'active')->count(),
+            'inactive_clients' => (clone $baseQuery)->whereIn('status', ['inactive', 'suspended'])->count(),
+            'left_clients' => (clone $baseQuery)->where('status', 'left')->count(),
+            'total_clients' => (clone $baseQuery)->count(),
+        ];
+
+        $clients = $query->latest('id')->paginate(25)->withQueryString();
+        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $zones = $this->getZoneOptions();
+
+        return view('clients.index', compact('clients', 'packages', 'zones', 'stats'));
+    }
+
+    public function leftClients(Request $request): View
+    {
+        $clients = $this->applyClientVisibilityScope(Client::query(), $request->user())
+            ->with(['user', 'package', 'pop'])
+            ->where('status', 'left')
+            ->latest('id')
+            ->paginate(25)
+            ->withQueryString();
+
+        return view('clients.left', compact('clients'));
+    }
+
+    public function create(Request $request): View
+    {
+        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $pops = Pop::orderBy('name')->get();
+        $zones = $this->getZoneOptions();
+        $servers = Server::orderBy('name')->get();
+        $employees = $this->getEmployeeOptions();
+        $nextCustomerId = $this->generateNextCustomerCode();
+        $mikrotikProfiles = Package::whereNotNull('mikrotik_profile')
+            ->where('mikrotik_profile', '!=', '')
+            ->distinct()
+            ->pluck('mikrotik_profile')
+            ->values()
+            ->all();
+
+        $prefill = [
+            'request_id' => $request->get('request_id'),
+            'name' => $request->get('name'),
+            'phone' => $request->get('phone'),
+            'email' => $request->get('email'),
+            'address' => $request->get('address'),
+            'zone' => $request->get('zone'),
+            'package_id' => $request->get('package_id'),
+        ];
+
+        return view('clients.create', compact(
+            'packages',
+            'pops',
+            'zones',
+            'servers',
+            'employees',
+            'mikrotikProfiles',
+            'nextCustomerId',
+            'prefill'
+        ));
+    }
+
+    public function edit(Request $request, Client $client): View
+    {
+        $this->ensureEmployeeAccess($request->user(), $client);
+
+        $client->load(['user', 'package', 'pop', 'server']);
+        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $pops = Pop::orderBy('name')->get();
+        $zones = $this->getZoneOptions();
+        $servers = Server::orderBy('name')->get();
+        $employees = $this->getEmployeeOptions();
+        $mikrotikProfiles = Package::whereNotNull('mikrotik_profile')
+            ->where('mikrotik_profile', '!=', '')
+            ->distinct()
+            ->pluck('mikrotik_profile')
+            ->values()
+            ->all();
+
+        return view('clients.edit', compact(
+            'client',
+            'packages',
+            'pops',
+            'zones',
+            'servers',
+            'employees',
+            'mikrotikProfiles'
+        ));
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'customer_id' => ['nullable', 'string', 'max:50'],
+            'name' => ['required', 'string', 'max:150'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'nid_number' => ['nullable', 'string', 'max:50'],
+            'area' => ['nullable', 'string', 'max:120'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'server_id' => ['nullable'],
+            'connection_type' => ['required', 'string', 'max:50'],
+            'remote_address' => ['nullable', 'string', 'max:60'],
+            'pop_id' => ['nullable'],
+            'sub_zone' => ['nullable', 'string', 'max:120'],
+            'zone' => ['nullable', 'string', 'max:120'],
+            'package_id' => ['required', 'exists:packages,id'],
+            'mikrotik_profile' => ['nullable', 'string', 'max:120'],
+            'status' => ['required', 'string', 'max:30'],
+            'pppoe_username' => ['required', 'string', 'max:120'],
+            'pppoe_password' => ['required', 'string', 'max:120'],
+            'installation_date' => ['nullable', 'date'],
+            'monthly_fee' => ['required', 'numeric', 'min:0'],
+            'subscription_start_date' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'is_waiver' => ['nullable', 'boolean'],
+            'assigned_technician_id' => ['nullable'],
+        ]);
+
+        $syncedToServer = false;
+        $syncNote = '';
+        $client = null;
+
+        try {
+            DB::beginTransaction();
+
+            $package = Package::findOrFail($data['package_id']);
+            $customerCode = $this->generateNextCustomerCode();
+
+            $user = null;
+            if (! empty($data['email'])) {
+                $user = User::where('email', $data['email'])->first();
+            }
+
+            if (! $user) {
+                $baseUsername = Str::slug($data['pppoe_username'] ?: ('client-'.$customerCode), '-');
+                $username = $baseUsername !== '' ? $baseUsername : Str::lower(Str::random(8));
+                if (User::where('username', $username)->exists()) {
+                    $username .= '-'.Str::lower(Str::random(3));
+                }
+
+                $customerRoleId = Role::where('name', 'customer')->value('id')
+                    ?? Role::value('id');
+
+                $user = User::create([
+                    'role_id' => $customerRoleId,
+                    'name' => $data['name'],
+                    'username' => $username,
+                    'email' => $data['email'] ?: ($username.'@client.local'),
+                    'password' => Hash::make($data['pppoe_password']),
+                    'status' => $data['status'] === 'active' ? 'active' : 'inactive',
+                ]);
+            }
+
+            $serverId = (! empty($data['server_id']) && is_numeric($data['server_id']) && Server::whereKey((int) $data['server_id'])->exists())
+                ? (int) $data['server_id']
+                : null;
+
+            $pop = (! empty($data['pop_id']) && is_numeric($data['pop_id'])) ? Pop::find((int) $data['pop_id']) : null;
+            if (! $pop && ! empty($data['zone'])) {
+                $pop = Pop::where('name', $data['zone'])->first();
+            }
+            $subZoneLabel = $data['sub_zone'] ?? ((! empty($data['pop_id']) && ! is_numeric($data['pop_id'])) ? $data['pop_id'] : null);
+            $zoneName = $data['zone'] ?: ($pop?->name ?? 'General');
+            $areaName = $data['area'] ?? $subZoneLabel;
+
+            $rawTechId = $data['assigned_technician_id'] ?? null;
+            if (empty($rawTechId) && ! $this->isAdminUser($request->user())) {
+                $rawTechId = $request->user()?->id;
+            }
+            $technicianId = $this->resolveValidTechnicianId($rawTechId);
+
+            $client = Client::create([
+                'user_id' => $user->id,
+                'customer_id' => $customerCode,
+                'name' => $data['name'],
+                'phone' => $data['phone'] ?? null,
+                'email' => $data['email'] ?? $user->email,
+                'nid_number' => $data['nid_number'] ?? null,
+                'area' => $areaName,
+                'address' => $data['address'] ?? null,
+                'server_id' => $serverId,
+                'connection_type' => $data['connection_type'],
+                'pop_id' => $pop?->id,
+                'zone' => $zoneName,
+                'package_id' => $package->id,
+                'status' => $data['status'] === 'active' ? 'active' : 'suspended',
+                'pppoe_username' => $data['pppoe_username'],
+                'pppoe_password' => $data['pppoe_password'],
+                'installation_date' => $data['installation_date'] ?? now()->toDateString(),
+                'monthly_fee' => $data['monthly_fee'],
+                'is_waiver' => (bool) ($data['is_waiver'] ?? false),
+                'assigned_technician_id' => $technicianId,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            try {
+                $this->billingService->generateMonthlyInvoices(now()->format('Y-m'), $client->id, $request->user());
+            } catch (Throwable) {
+                // Ignore duplicate invoice if already created
+            }
+
+            ActivityLogger::log('client.created', "Created client {$client->name} (Code #{$client->customer_id})", $client);
+
+            DB::commit();
+        } catch (Throwable $e) {
+            DB::rollBack();
+
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        if ($client && $client->server_id && strcasecmp($client->connection_type, 'PPPoE') === 0) {
+            try {
+                $syncedToServer = $this->syncPppoeWithServer(
+                    $client,
+                    $package,
+                    $data['mikrotik_profile'] ?? null,
+                    $data['remote_address'] ?? null,
+                    $request->user()
+                );
+            } catch (Throwable $syncError) {
+                $syncNote = ' (Server PPPoE sync pending: '.$syncError->getMessage().')';
+            }
+        }
+
+        $serverMsg = $syncedToServer ? ' PPPoE synced to server.' : $syncNote;
+
+        return redirect()->route('clients.index')
+            ->with('success', "Client {$client->name} (Code #{$client->customer_id}) added successfully.{$serverMsg}");
+    }
+
+    public function update(Request $request, Client $client): RedirectResponse
+    {
+        $this->ensureEmployeeAccess($request->user(), $client);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'nid_number' => ['nullable', 'string', 'max:50'],
+            'area' => ['nullable', 'string', 'max:120'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'server_id' => ['nullable'],
+            'connection_type' => ['nullable', 'string', 'max:50'],
+            'remote_address' => ['nullable', 'string', 'max:60'],
+            'pop_id' => ['nullable'],
+            'sub_zone' => ['nullable', 'string', 'max:120'],
+            'zone' => ['nullable', 'string', 'max:120'],
+            'package_id' => ['nullable', 'exists:packages,id'],
+            'mikrotik_profile' => ['nullable', 'string', 'max:120'],
+            'status' => ['nullable', 'string', 'max:30'],
+            'pppoe_username' => ['nullable', 'string', 'max:120'],
+            'pppoe_password' => ['nullable', 'string', 'max:120'],
+            'monthly_fee' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'assigned_technician_id' => ['nullable'],
+        ]);
+
+        $serverId = (! empty($data['server_id']) && is_numeric($data['server_id']) && Server::whereKey((int) $data['server_id'])->exists())
+            ? (int) $data['server_id']
+            : $client->server_id;
+
+        $popId = (! empty($data['pop_id']) && is_numeric($data['pop_id']) && Pop::whereKey((int) $data['pop_id'])->exists())
+            ? (int) $data['pop_id']
+            : $client->pop_id;
+
+        $technicianId = array_key_exists('assigned_technician_id', $data)
+            ? $this->resolveValidTechnicianId($data['assigned_technician_id'])
+            : $client->assigned_technician_id;
+
+        $client->update([
+            'name' => $data['name'],
+            'phone' => $data['phone'] ?? $client->phone,
+            'email' => $data['email'] ?? $client->email,
+            'nid_number' => $data['nid_number'] ?? $client->nid_number,
+            'area' => $data['area'] ?? ($data['sub_zone'] ?? $client->area),
+            'address' => $data['address'] ?? $client->address,
+            'server_id' => $serverId,
+            'connection_type' => $data['connection_type'] ?? $client->connection_type,
+            'pop_id' => $popId,
+            'zone' => $data['zone'] ?? $client->zone,
+            'package_id' => $data['package_id'] ?? $client->package_id,
+            'status' => $data['status'] ?? $client->status,
+            'pppoe_username' => $data['pppoe_username'] ?? $client->pppoe_username,
+            'pppoe_password' => $data['pppoe_password'] ?? $client->pppoe_password,
+            'monthly_fee' => $data['monthly_fee'] ?? $client->monthly_fee,
+            'assigned_technician_id' => $technicianId,
+            'notes' => $data['notes'] ?? $client->notes,
+        ]);
+
+        if ($client->server_id && strcasecmp((string) $client->connection_type, 'PPPoE') === 0 && $client->package) {
+            try {
+                $this->syncPppoeWithServer(
+                    $client,
+                    $client->package,
+                    $data['mikrotik_profile'] ?? ($client->package->mikrotik_profile ?: $client->package->name),
+                    $data['remote_address'] ?? null,
+                    $request->user()
+                );
+            } catch (Throwable) {
+                // Ignore MikroTik sync error during update
+            }
+        }
+
+        ActivityLogger::log('client.updated', "Updated client {$client->name} (Code #{$client->customer_id})", $client);
+
+        return redirect()->route('clients.index')
+            ->with('success', "Client {$client->name} updated successfully.");
+    }
+
+    public function destroy(Request $request, Client $client): RedirectResponse
+    {
+        $this->ensureEmployeeAccess($request->user(), $client);
+
+        $name = $client->name;
+        ActivityLogger::log('client.deleted', "Deleted client {$name} (Code #{$client->customer_id})", $client);
+        $client->delete();
+
+        return redirect()->route('clients.index')
+            ->with('success', "Client {$name} removed successfully.");
+    }
+}
