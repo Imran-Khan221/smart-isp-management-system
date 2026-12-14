@@ -1,8 +1,8 @@
 public function payments(Request $request): View|StreamedResponse
     {
         // Ensure approved_by & approved_at columns exist on payments table
-        if (! \Illuminate\Support\Facades\Schema::hasColumn('payments', 'approved_by')) {
-            \Illuminate\Support\Facades\Schema::table('payments', function (\Illuminate\Database\Schema\Blueprint $table) {
+        if (! Schema::hasColumn('payments', 'approved_by')) {
+            Schema::table('payments', function (Blueprint $table) {
                 $table->foreignId('approved_by')->nullable()->after('received_by');
                 $table->timestamp('approved_at')->nullable()->after('approved_by');
             });
