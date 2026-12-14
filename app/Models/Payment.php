@@ -16,6 +16,8 @@ class Payment extends Model
         'amount',
         'payment_date',
         'received_by',
+        'approved_by',
+        'approved_at',
         'notes',
     ];
 
@@ -24,6 +26,7 @@ class Payment extends Model
         return [
             'amount' => 'decimal:2',
             'payment_date' => 'datetime',
+            'approved_at' => 'datetime',
         ];
     }
 
@@ -40,5 +43,10 @@ class Payment extends Model
     public function receiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
     }
 }
