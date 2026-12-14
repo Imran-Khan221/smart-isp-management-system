@@ -16,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -53,6 +54,34 @@ class ClientController extends Controller
         }
 
         return $employees;
+    }
+
+    protected function resolveValidTechnicianId($rawId): ?int
+    {
+        if (empty($rawId) || ! is_numeric($rawId)) {
+            return null;
+        }
+
+        $id = (int) $rawId;
+
+        if (Schema::hasTable('employees') && Employee::whereKey($id)->exists()) {
+            return $id;
+        }
+
+        if (Schema::hasTable('users') && User::whereKey($id)->exists()) {
+            $emp = Employee::firstOrCreate(
+                ['id' => $id],
+                [
+                    'name' => User::find($id)?->name ?? 'Staff',
+                    'designation' => 'Staff',
+                    'status' => 'active',
+                ]
+            );
+
+            return $emp->id;
+        }
+
+        return null;
     }
 
     protected function getZoneOptions(): array
@@ -235,7 +264,7 @@ class ClientController extends Controller
             'nid_number' => ['nullable', 'string', 'max:50'],
             'area' => ['nullable', 'string', 'max:120'],
             'address' => ['nullable', 'string', 'max:500'],
-            'server_id' => ['nullable', 'exists:servers,id'],
+            'server_id' => ['nullable'],
             'connection_type' => ['required', 'string', 'max:50'],
             'pop_id' => ['nullable'],
             'sub_zone' => ['nullable', 'string', 'max:120'],
@@ -250,7 +279,7 @@ class ClientController extends Controller
             'subscription_start_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
             'is_waiver' => ['nullable', 'boolean'],
-            'assigned_technician_id' => ['nullable', 'integer'],
+            'assigned_technician_id' => ['nullable'],
         ]);
 
         try {
@@ -281,6 +310,10 @@ class ClientController extends Controller
                 ]);
             }
 
+            $serverId = (! empty($data['server_id']) && is_numeric($data['server_id']) && Server::whereKey((int) $data['server_id'])->exists())
+                ? (int) $data['server_id']
+                : null;
+
             $pop = (! empty($data['pop_id']) && is_numeric($data['pop_id'])) ? Pop::find((int) $data['pop_id']) : null;
             if (! $pop && ! empty($data['zone'])) {
                 $pop = Pop::where('name', $data['zone'])->first();
@@ -288,6 +321,7 @@ class ClientController extends Controller
             $subZoneLabel = $data['sub_zone'] ?? ((! empty($data['pop_id']) && ! is_numeric($data['pop_id'])) ? $data['pop_id'] : null);
             $zoneName = $data['zone'] ?: ($pop?->name ?? 'General');
             $areaName = $data['area'] ?? $subZoneLabel;
+            $technicianId = $this->resolveValidTechnicianId($data['assigned_technician_id'] ?? null);
 
             $client = Client::create([
                 'user_id' => $user->id,
@@ -298,7 +332,7 @@ class ClientController extends Controller
                 'nid_number' => $data['nid_number'] ?? null,
                 'area' => $areaName,
                 'address' => $data['address'] ?? null,
-                'server_id' => $data['server_id'] ?? null,
+                'server_id' => $serverId,
                 'connection_type' => $data['connection_type'],
                 'pop_id' => $pop?->id,
                 'zone' => $zoneName,
@@ -309,7 +343,7 @@ class ClientController extends Controller
                 'installation_date' => $data['installation_date'] ?? now()->toDateString(),
                 'monthly_fee' => $data['monthly_fee'],
                 'is_waiver' => (bool) ($data['is_waiver'] ?? false),
-                'assigned_technician_id' => $data['assigned_technician_id'] ?? null,
+                'assigned_technician_id' => $technicianId,
                 'notes' => $data['notes'] ?? null,
             ]);
 
@@ -353,7 +387,7 @@ class ClientController extends Controller
             'nid_number' => ['nullable', 'string', 'max:50'],
             'area' => ['nullable', 'string', 'max:120'],
             'address' => ['nullable', 'string', 'max:500'],
-            'server_id' => ['nullable', 'exists:servers,id'],
+            'server_id' => ['nullable'],
             'connection_type' => ['nullable', 'string', 'max:50'],
             'pop_id' => ['nullable'],
             'sub_zone' => ['nullable', 'string', 'max:120'],
@@ -365,10 +399,20 @@ class ClientController extends Controller
             'pppoe_password' => ['nullable', 'string', 'max:120'],
             'monthly_fee' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:500'],
-            'assigned_technician_id' => ['nullable', 'integer'],
+            'assigned_technician_id' => ['nullable'],
         ]);
 
-        $popId = (! empty($data['pop_id']) && is_numeric($data['pop_id'])) ? (int) $data['pop_id'] : $client->pop_id;
+        $serverId = (! empty($data['server_id']) && is_numeric($data['server_id']) && Server::whereKey((int) $data['server_id'])->exists())
+            ? (int) $data['server_id']
+            : $client->server_id;
+
+        $popId = (! empty($data['pop_id']) && is_numeric($data['pop_id']) && Pop::whereKey((int) $data['pop_id'])->exists())
+            ? (int) $data['pop_id']
+            : $client->pop_id;
+
+        $technicianId = array_key_exists('assigned_technician_id', $data)
+            ? $this->resolveValidTechnicianId($data['assigned_technician_id'])
+            : $client->assigned_technician_id;
 
         $client->update([
             'name' => $data['name'],
@@ -377,7 +421,7 @@ class ClientController extends Controller
             'nid_number' => $data['nid_number'] ?? $client->nid_number,
             'area' => $data['area'] ?? ($data['sub_zone'] ?? $client->area),
             'address' => $data['address'] ?? $client->address,
-            'server_id' => $data['server_id'] ?? $client->server_id,
+            'server_id' => $serverId,
             'connection_type' => $data['connection_type'] ?? $client->connection_type,
             'pop_id' => $popId,
             'zone' => $data['zone'] ?? $client->zone,
@@ -386,7 +430,7 @@ class ClientController extends Controller
             'pppoe_username' => $data['pppoe_username'] ?? $client->pppoe_username,
             'pppoe_password' => $data['pppoe_password'] ?? $client->pppoe_password,
             'monthly_fee' => $data['monthly_fee'] ?? $client->monthly_fee,
-            'assigned_technician_id' => $data['assigned_technician_id'] ?? $client->assigned_technician_id,
+            'assigned_technician_id' => $technicianId,
             'notes' => $data['notes'] ?? $client->notes,
         ]);
 
