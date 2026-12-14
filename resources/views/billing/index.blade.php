@@ -8,13 +8,13 @@
         background-color: #16324f;
         color: #ffffff;
         border-radius: 20px;
-        padding: 5px 13px;
-        font-size: 11.5px;
+        padding: 5px 12px;
+        font-size: 11px;
         font-weight: 600;
         border: none;
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
         transition: all 0.2s;
         text-decoration: none;
         cursor: pointer;
@@ -24,13 +24,13 @@
         background-color: #4f6478;
         color: #ffffff;
         border-radius: 20px;
-        padding: 5px 13px;
-        font-size: 11.5px;
+        padding: 5px 12px;
+        font-size: 11px;
         font-weight: 600;
         border: none;
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
         transition: all 0.2s;
         cursor: pointer;
     }
@@ -39,7 +39,8 @@
     .card-grad-teal { background: linear-gradient(135deg, #1aa3a3 0%, #26b899 100%); color: #fff; border-radius: 6px; overflow: hidden; }
     .card-grad-purple { background: linear-gradient(135deg, #7e57c2 0%, #64b5f6 100%); color: #fff; border-radius: 6px; overflow: hidden; }
     .card-grad-dark { background: linear-gradient(135deg, #454a52 0%, #5c636e 100%); color: #fff; border-radius: 6px; overflow: hidden; }
-    .stat-card-footer { background: rgba(0, 0, 0, 0.14); font-size: 11px; padding: 4px 10px; text-align: center; }
+    .stat-card-footer { background: rgba(0, 0, 0, 0.14); font-size: 10.5px; padding: 3px 8px; text-align: center; }
+    .filter-label { font-size: 10.5px; font-weight: 700; color: #334155; text-transform: uppercase; margin-bottom: 3px; display: block; }
     .table-billing-list thead th {
         background-color: #16324f !important;
         color: #ffffff !important;
@@ -59,8 +60,8 @@
         text-align: center;
     }
     .status-dot-green { display: inline-block; width: 10px; height: 10px; background-color: #22c55e; border-radius: 50%; }
-    .status-dot-red { display: inline-block; width: 10px; height: 10px; background-color: #ef4444; border-radius: 50%; }
-    .mk-switch { width: 2.4em !important; height: 1.25em !important; cursor: pointer; }
+    .status-dot-grey { display: inline-block; width: 10px; height: 10px; background-color: #94a3b8; border-radius: 50%; }
+    .mk-switch { width: 2.3em !important; height: 1.2em !important; cursor: pointer; }
     @media print { .no-print { display: none !important; } }
 </style>
 @endpush
@@ -76,7 +77,7 @@
 </div>
 
 <div class="saas-card p-3 mb-3">
-    {{-- Top Action Pill Buttons --}}
+    {{-- All 16 Pill Action Buttons (Exact Match to Screenshot 1) --}}
     <div class="d-flex flex-wrap gap-2 mb-3 no-print">
         <a href="{{ request()->fullUrlWithQuery(['export' => 'excel']) }}" class="btn-pill-navy">
             <i class="bi bi-file-earmark-excel"></i> Generate Excel
@@ -85,12 +86,6 @@
             <i class="bi bi-file-earmark-pdf"></i> Generate PDF
         </button>
         @if(auth()->user()->hasPermission('invoices.manage'))
-            <button type="button" class="btn-pill-navy" data-bs-toggle="modal" data-bs-target="#generateMonthlyModal">
-                <i class="bi bi-arrow-repeat"></i> Generate Monthly Bills
-            </button>
-            <button type="button" class="btn-pill-navy" data-bs-toggle="modal" data-bs-target="#createSingleInvoiceModal">
-                <i class="bi bi-plus-circle"></i> Create Single Bill
-            </button>
             <button type="button" class="btn-pill-navy" onclick="submitDirectBulk('sync_mikrotik')">
                 <i class="bi bi-arrow-repeat"></i> Sync Clients &amp; Servers
             </button>
@@ -103,11 +98,26 @@
             <button type="button" class="btn-pill-navy" onclick="openBulkModal('zone_change', 'Bulk Zone Change')">
                 <i class="bi bi-geo-alt"></i> Bulk Zone Change
             </button>
+            <button type="button" class="btn-pill-navy" onclick="openBulkModal('district_change', 'Bulk District Change')">
+                <i class="bi bi-map"></i> Bulk District Change
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="openBulkModal('thana_change', 'Bulk Thana Change')">
+                <i class="bi bi-pin-map"></i> Bulk Thana Change
+            </button>
             <button type="button" class="btn-pill-slate" onclick="submitDirectBulk('enable_clients')">
                 <i class="bi bi-check-circle"></i> Enable Selected Clients
             </button>
             <button type="button" class="btn-pill-navy" onclick="downloadSelectedInvoices()">
                 <i class="bi bi-download"></i> Download Invoice
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="submitDirectBulk('sms_clients')">
+                <i class="bi bi-send"></i> SMS Selected Clients
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="submitDirectBulk('email_clients')">
+                <i class="bi bi-envelope"></i> Email Selected Clients
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="submitDirectBulk('sync_mikrotik')">
+                <i class="bi bi-router"></i> Info To Mikrotik
             </button>
             <button type="button" class="btn-pill-navy" onclick="openBulkModal('assign_employee', 'Assign To Employee')">
                 <i class="bi bi-person-check"></i> Assign To Employee
@@ -115,8 +125,20 @@
             <button type="button" class="btn-pill-navy" onclick="openBulkModal('extend_date', 'Bulk Billing Date Extend')">
                 <i class="bi bi-calendar-plus"></i> Bulk Billing Date Extend
             </button>
-            <button type="button" class="btn-pill-navy" onclick="openBulkModal('profile_change', 'Bulk Profile / Package Change')">
+            <button type="button" class="btn-pill-navy" onclick="openBulkModal('migrate_server', 'Migrate One Server To Another')">
+                <i class="bi bi-hdd-network"></i> Migrate one server to another
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="submitDirectBulk('vip_add')">
+                <i class="bi bi-award"></i> Bulk update to VIP client
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="submitDirectBulk('vip_remove')">
+                <i class="bi bi-person-dash"></i> Bulk remove from VIP client
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="openBulkModal('profile_change', 'Bulk Profile Change')">
                 <i class="bi bi-sliders"></i> Bulk Profile Change
+            </button>
+            <button type="button" class="btn-pill-slate" data-bs-toggle="modal" data-bs-target="#generateMonthlyModal">
+                <i class="bi bi-magic"></i> Generate Monthly Bills
             </button>
         @endif
     </div>
@@ -126,9 +148,9 @@
         <div class="col-md-3 col-sm-6">
             <div class="card-grad-blue shadow-sm">
                 <div class="p-3 d-flex align-items-center gap-3">
-                    <i class="bi bi-people-fill fs-1 opacity-75"></i>
+                    <i class="bi bi-people-fill fs-1 opacity-85"></i>
                     <div>
-                        <div class="small opacity-90">Paid Client</div>
+                        <div class="small opacity-95">Paid Client</div>
                         <div class="fs-5 fw-bold">{{ $summary['paid_clients'] }}</div>
                     </div>
                 </div>
@@ -138,9 +160,9 @@
         <div class="col-md-3 col-sm-6">
             <div class="card-grad-teal shadow-sm">
                 <div class="p-3 d-flex align-items-center gap-3">
-                    <i class="bi bi-people fs-1 opacity-75"></i>
+                    <i class="bi bi-people fs-1 opacity-85"></i>
                     <div>
-                        <div class="small opacity-90">Unpaid Client</div>
+                        <div class="small opacity-95">Unpaid Client</div>
                         <div class="fs-5 fw-bold">{{ $summary['unpaid_clients'] }}</div>
                     </div>
                 </div>
@@ -150,26 +172,26 @@
         <div class="col-md-3 col-sm-6">
             <div class="card-grad-purple shadow-sm">
                 <div class="p-3 d-flex align-items-center gap-3">
-                    <div class="bg-white text-primary rounded p-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 34px;">
+                    <div class="bg-white text-primary rounded p-2 d-flex align-items-center justify-content-center" style="width: 46px; height: 32px;">
                         <i class="bi bi-cash fs-4"></i>
                     </div>
                     <div>
-                        <div class="small opacity-90">Received Bill</div>
-                        <div class="fs-5 fw-bold">৳{{ number_format($summary['received_bill'], 0) }}</div>
+                        <div class="small opacity-95">Recived Bill</div>
+                        <div class="fs-5 fw-bold">{{ number_format($summary['received_bill'], 0) }}</div>
                     </div>
                 </div>
-                <div class="stat-card-footer">Monthly received bill</div>
+                <div class="stat-card-footer">Monthly recived bill</div>
             </div>
         </div>
         <div class="col-md-3 col-sm-6">
             <div class="card-grad-dark shadow-sm">
                 <div class="p-3 d-flex align-items-center gap-3">
-                    <div class="bg-white text-dark rounded p-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 34px;">
+                    <div class="bg-white text-dark rounded p-2 d-flex align-items-center justify-content-center" style="width: 46px; height: 32px;">
                         <i class="bi bi-cash-coin fs-4"></i>
                     </div>
                     <div>
-                        <div class="small opacity-90">Due Amount</div>
-                        <div class="fs-5 fw-bold">৳{{ number_format($summary['due_amount'], 0) }}</div>
+                        <div class="small opacity-95">Due Amount</div>
+                        <div class="fs-5 fw-bold">{{ number_format($summary['due_amount'], 0) }}</div>
                     </div>
                 </div>
                 <div class="stat-card-footer">All over due amount</div>
@@ -179,12 +201,12 @@
         <div class="col-md-3 col-sm-6">
             <div class="card-grad-blue shadow-sm">
                 <div class="p-3 d-flex align-items-center gap-3">
-                    <div class="bg-white text-info rounded p-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 34px;">
+                    <div class="bg-white text-info rounded p-2 d-flex align-items-center justify-content-center" style="width: 46px; height: 32px;">
                         <i class="bi bi-receipt fs-4"></i>
                     </div>
                     <div>
-                        <div class="small opacity-90">Generated Bill</div>
-                        <div class="fs-5 fw-bold">৳{{ number_format($summary['generated_bill'], 0) }}</div>
+                        <div class="small opacity-95">Generated Bill</div>
+                        <div class="fs-5 fw-bold">{{ number_format($summary['generated_bill'], 0) }}</div>
                     </div>
                 </div>
                 <div class="stat-card-footer">Monthly generated bill</div>
@@ -193,12 +215,12 @@
         <div class="col-md-3 col-sm-6">
             <div class="card-grad-teal shadow-sm">
                 <div class="p-3 d-flex align-items-center gap-3">
-                    <div class="bg-white text-success rounded p-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 34px;">
+                    <div class="bg-white text-success rounded p-2 d-flex align-items-center justify-content-center" style="width: 46px; height: 32px;">
                         <i class="bi bi-wallet2 fs-4"></i>
                     </div>
                     <div>
-                        <div class="small opacity-90">Advance Amount</div>
-                        <div class="fs-5 fw-bold">৳{{ number_format($summary['advance_amount'], 0) }}</div>
+                        <div class="small opacity-95">Advance Amount</div>
+                        <div class="fs-5 fw-bold">{{ number_format($summary['advance_amount'], 0) }}</div>
                     </div>
                 </div>
                 <div class="stat-card-footer">Monthly advance amount</div>
@@ -207,12 +229,12 @@
         <div class="col-md-3 col-sm-6">
             <div class="card-grad-purple shadow-sm">
                 <div class="p-3 d-flex align-items-center gap-3">
-                    <div class="bg-white text-primary rounded p-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 34px;">
+                    <div class="bg-white text-primary rounded p-2 d-flex align-items-center justify-content-center" style="width: 46px; height: 32px;">
                         <i class="bi bi-calendar2-check fs-4"></i>
                     </div>
                     <div>
-                        <div class="small opacity-90">Monthly Bill</div>
-                        <div class="fs-5 fw-bold">৳{{ number_format($summary['monthly_bill'], 0) }}</div>
+                        <div class="small opacity-95">Monthly Bill</div>
+                        <div class="fs-5 fw-bold">{{ number_format($summary['monthly_bill'], 0) }}</div>
                     </div>
                 </div>
                 <div class="stat-card-footer">Current month total customer monthly bill</div>
@@ -220,12 +242,12 @@
         </div>
     </div>
 
-    {{-- Multi-Select Advanced Filters (Matching Reference) --}}
-    <div class="collapse {{ request()->anyFilled(['billing_month', 'status', 'pop_id', 'server_id', 'package_id', 'mikrotik_status', 'connection_type', 'from_date', 'to_date']) ? 'show' : '' }} mb-3 no-print" id="advancedBillingFilters">
-        <form method="GET" action="{{ route('billing.index') }}" class="row g-2 p-3 bg-light rounded border small">
+    {{-- 22 Filter Grid (Exact Match to Screenshot 1) --}}
+    <div class="collapse show mb-3 no-print" id="advancedBillingFilters">
+        <form method="GET" action="{{ route('billing.index') }}" id="billingFilterForm" class="row g-2 p-2">
             <div class="col-md-2 col-sm-6">
-                <label class="form-label fw-bold mb-1">SERVER</label>
-                <select name="server_id" class="form-select form-select-sm">
+                <label class="filter-label">SERVER</label>
+                <select name="server_id" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">Select</option>
                     @foreach($servers as $srv)
                         <option value="{{ $srv->id }}" @selected(request('server_id') == $srv->id)>{{ $srv->name }}</option>
@@ -233,8 +255,8 @@
                 </select>
             </div>
             <div class="col-md-2 col-sm-6">
-                <label class="form-label fw-bold mb-1">PROTOCOL TYPE</label>
-                <select name="connection_type" class="form-select form-select-sm">
+                <label class="filter-label">PROTOCOL TYPE</label>
+                <select name="connection_type" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">Select</option>
                     <option value="PPPoE" @selected(request('connection_type') === 'PPPoE')>PPPoE</option>
                     <option value="Static IP" @selected(request('connection_type') === 'Static IP')>Static IP</option>
@@ -242,17 +264,17 @@
                 </select>
             </div>
             <div class="col-md-2 col-sm-6">
-                <label class="form-label fw-bold mb-1">PACKAGE / PROFILE</label>
-                <select name="package_id" class="form-select form-select-sm">
+                <label class="filter-label">PROFILES <i class="bi bi-info-circle-fill"></i></label>
+                <select name="profile_filter" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">Select</option>
                     @foreach($packages as $pkg)
-                        <option value="{{ $pkg->id }}" @selected(request('package_id') == $pkg->id)>{{ $pkg->name }}</option>
+                        <option value="{{ $pkg->mikrotik_profile ?: $pkg->name }}" @selected(request('profile_filter') === ($pkg->mikrotik_profile ?: $pkg->name))>{{ $pkg->mikrotik_profile ?: $pkg->name }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="col-md-2 col-sm-6">
-                <label class="form-label fw-bold mb-1">ZONE / POP</label>
-                <select name="pop_id" class="form-select form-select-sm">
+                <label class="filter-label">ZONE</label>
+                <select name="pop_id" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">Select</option>
                     @foreach($pops as $pop)
                         <option value="{{ $pop->id }}" @selected(request('pop_id') == $pop->id)>{{ $pop->name }}</option>
@@ -260,46 +282,150 @@
                 </select>
             </div>
             <div class="col-md-2 col-sm-6">
-                <label class="form-label fw-bold mb-1">BILLING STATUS</label>
-                <select name="status" class="form-select form-select-sm">
+                <label class="filter-label">SUB ZONE</label>
+                <select name="sub_zone" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Select</option>
+                    @foreach($areas as $area)
+                        <option value="{{ $area }}" @selected(request('sub_zone') === $area)>{{ $area }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">BOX</label>
+                <select name="box" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                </select>
+            </div>
+
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">PACKAGE</label>
+                <select name="package_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Select</option>
+                    @foreach($packages as $pkg)
+                        <option value="{{ $pkg->id }}" @selected(request('package_id') == $pkg->id)>{{ $pkg->name }} ({{ number_format((float)$pkg->monthly_price, 0) }})</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">BILLING STATUS</label>
+                <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">Select</option>
                     <option value="paid" @selected(request('status') === 'paid')>Paid</option>
-                    <option value="unpaid" @selected(request('status') === 'unpaid')>Due / Unpaid</option>
+                    <option value="due" @selected(request('status') === 'due')>Due</option>
                     <option value="partial" @selected(request('status') === 'partial')>Partial</option>
                     <option value="overdue" @selected(request('status') === 'overdue')>Overdue</option>
                 </select>
             </div>
             <div class="col-md-2 col-sm-6">
-                <label class="form-label fw-bold mb-1">MIKROTIK STATUS</label>
-                <select name="mikrotik_status" class="form-select form-select-sm">
+                <label class="filter-label">PAYMENT STATUS</label>
+                <select name="payment_status" class="form-select form-select-sm" onchange="document.querySelector('[name=status]').value=this.value; this.form.submit();">
                     <option value="">Select</option>
-                    <option value="active" @selected(request('mikrotik_status') === 'active')>Enabled (Active)</option>
-                    <option value="suspended" @selected(request('mikrotik_status') === 'suspended')>Disabled (Suspended)</option>
+                    <option value="paid" @selected(request('status') === 'paid')>Paid</option>
+                    <option value="due" @selected(request('status') === 'due')>Unpaid / Due</option>
                 </select>
             </div>
-            <div class="col-md-3 col-sm-6">
-                <label class="form-label fw-bold mb-1">BILLING MONTH</label>
-                <input type="month" name="billing_month" class="form-control form-control-sm" value="{{ request('billing_month') }}">
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">MIKROTIK STATUS</label>
+                <select name="mikrotik_status" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Select</option>
+                    <option value="active" @selected(request('mikrotik_status') === 'active')>Enabled</option>
+                    <option value="suspended" @selected(request('mikrotik_status') === 'suspended')>Disabled</option>
+                </select>
             </div>
-            <div class="col-md-3 col-sm-6">
-                <label class="form-label fw-bold mb-1">FROM EX.DATE</label>
-                <input type="date" name="from_date" class="form-control form-control-sm" value="{{ request('from_date') }}">
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">CONNECTION TYPE</label>
+                <select name="conn_media" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                    <option value="Optical Fiber">Optical Fiber</option>
+                    <option value="CAT-5">CAT-5</option>
+                </select>
             </div>
-            <div class="col-md-3 col-sm-6">
-                <label class="form-label fw-bold mb-1">TO EX.DATE</label>
-                <input type="date" name="to_date" class="form-control form-control-sm" value="{{ request('to_date') }}">
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">CLIENT TYPE</label>
+                <select name="client_type" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                    <option value="Home">Home</option>
+                    <option value="Corporate">Corporate</option>
+                </select>
             </div>
-            <div class="col-md-3 col-sm-6 d-flex align-items-end gap-2">
-                <button type="submit" class="btn btn-primary btn-sm w-100">Apply Filter</button>
-                <a href="{{ route('billing.index') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">FROM EX.DATE</label>
+                <select name="from_ex_date" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Select</option>
+                    @for($d = 1; $d <= 31; $d++)
+                        <option value="{{ $d }}" @selected((int)request('from_ex_date') === $d)>{{ str_pad((string)$d, 2, '0', STR_PAD_LEFT) }}</option>
+                    @endfor
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">TO EX.DATE</label>
+                <select name="to_ex_date" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Select</option>
+                    @for($d = 1; $d <= 31; $d++)
+                        <option value="{{ $d }}" @selected((int)request('to_ex_date') === $d)>{{ str_pad((string)$d, 2, '0', STR_PAD_LEFT) }}</option>
+                    @endfor
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">FROM EFFECTIVETO</label>
+                <input type="text" onfocus="(this.type='date')" name="from_effective" class="form-control form-control-sm" placeholder="DD-MM-YYYY">
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">TO EFFECTIVETO</label>
+                <input type="text" onfocus="(this.type='date')" name="to_effective" class="form-control form-control-sm" placeholder="DD-MM-YYYY">
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">FROM NON EFFECTIVE TO</label>
+                <select name="from_non_eff" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">TO NON EFFECTIVE TO</label>
+                <select name="to_non_eff" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                </select>
+            </div>
+
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">ASGN.CUS.FOR <i class="bi bi-info-circle-fill"></i></label>
+                <select name="employee_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Select</option>
+                    @foreach($employees as $emp)
+                        <option value="{{ $emp->id }}" @selected(request('employee_id') == $emp->id)>{{ $emp->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">CUSTOM STATUS</label>
+                <select name="custom_status" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                    <option value="vip">VIP Client</option>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">FROM DATE</label>
+                <input type="text" onfocus="(this.type='date')" name="from_date" class="form-control form-control-sm" placeholder="select custom status" value="{{ request('from_date') }}" onchange="this.form.submit()">
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">TO DATE</label>
+                <input type="text" onfocus="(this.type='date')" name="to_date" class="form-control form-control-sm" placeholder="select from date" value="{{ request('to_date') }}" onchange="this.form.submit()">
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="filter-label">BILLING MONTH</label>
+                <input type="month" name="billing_month" class="form-control form-control-sm" value="{{ request('billing_month', now()->format('Y-m')) }}" onchange="this.form.submit()">
+            </div>
+            <div class="col-md-2 col-sm-6 d-flex align-items-end">
+                <a href="{{ route('billing.index') }}" class="btn btn-outline-secondary btn-sm w-100">Reset Filters</a>
             </div>
         </form>
     </div>
 
-    {{-- Centered Show/Hide Toggle Button --}}
+    {{-- Centered Hide ^ / Show v Pill Button --}}
     <div class="text-center mb-3 no-print">
         <button class="btn-pill-navy px-4" type="button" id="filterToggleBtn" data-bs-toggle="collapse" data-bs-target="#advancedBillingFilters">
-            <span>Show</span> <i class="bi bi-chevron-down"></i>
+            <span>Hide</span> <i class="bi bi-chevron-up"></i>
         </button>
     </div>
 
@@ -321,7 +447,7 @@
         </div>
     </form>
 
-    {{-- Full Columns Billing List Table (Exact Match to Reference) --}}
+    {{-- Full 22-Column Billing List Table (Exact Match to Screenshot 2) --}}
     <div class="table-responsive">
         <table class="table table-bordered table-hover table-billing-list mb-0" id="billingListTable">
             <thead>
@@ -382,7 +508,7 @@
                                 @else
                                     <i class="bi bi-arrow-repeat text-primary"></i>
                                 @endif
-                                <span id="dot-client-{{ $c?->id }}" class="{{ $isActive ? 'status-dot-green' : 'status-dot-red' }}" title="{{ $isActive ? 'Online / Enabled' : 'Disabled' }}"></span>
+                                <span id="dot-client-{{ $c?->id }}" class="{{ $isActive ? 'status-dot-green' : 'status-dot-grey' }}" title="{{ $isActive ? 'Online / Enabled' : 'Disabled' }}"></span>
                             </div>
                         </td>
                         <td>
@@ -492,7 +618,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="22" class="text-center py-4 text-muted">No billing records found. Click "Generate Monthly Bills" or "Create Single Bill" to get started.</td>
+                        <td colspan="22" class="text-center py-4 text-muted">No active clients found to generate bills. Import clients from MikroTik or add a new client first.</td>
                     </tr>
                 @endforelse
             </tbody>
@@ -624,6 +750,18 @@
                         @endforeach
                     </select>
                 </div>
+                <div id="bulkFieldArea" class="bulk-field d-none">
+                    <label class="form-label fw-semibold">Enter District / Thana Name</label>
+                    <input type="text" name="area_value" class="form-control form-control-sm" placeholder="e.g., Mirpur, Dhaka">
+                </div>
+                <div id="bulkFieldServer" class="bulk-field d-none">
+                    <label class="form-label fw-semibold">Select Target MikroTik Server</label>
+                    <select name="server_id" class="form-select form-select-sm">
+                        @foreach($servers as $srv)
+                            <option value="{{ $srv->id }}">{{ $srv->name }} ({{ $srv->host }})</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div id="bulkFieldProfile" class="bulk-field d-none">
                     <label class="form-label fw-semibold">Select New Package / Profile</label>
                     <select name="package_id" class="form-select form-select-sm">
@@ -669,7 +807,7 @@
                     <input type="month" name="billing_month" class="form-control form-control-sm" value="{{ now()->format('Y-m') }}" required>
                 </div>
                 <div class="col-12">
-                    <label class="form-label fw-semibold">Client (Leave blank to generate for ALL active clients based on their package)</label>
+                    <label class="form-label fw-semibold">Client (Leave blank for ALL active clients)</label>
                     <select name="client_id" class="form-select form-select-sm">
                         <option value="">All Active Clients (Package Auto-Bill)</option>
                         @foreach($clients as $c)
@@ -685,54 +823,6 @@
         </form>
     </div>
 </div>
-
-{{-- Create Single Invoice Modal --}}
-<div class="modal fade" id="createSingleInvoiceModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <form action="{{ route('billing.store') }}" method="POST" class="modal-content">
-            @csrf
-            <div class="modal-header text-white" style="background-color: #16324f;">
-                <h6 class="modal-title fw-bold">Create Single Client Bill</h6>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body row g-2 small">
-                <div class="col-12">
-                    <label class="form-label fw-semibold">Select Client *</label>
-                    <select name="client_id" id="singleBillClientSelect" class="form-select form-select-sm" required>
-                        <option value="">Choose client...</option>
-                        @foreach($clients as $c)
-                            <option value="{{ $c->id }}" data-price="{{ $c->package?->monthly_price ?? $c->monthly_fee }}">{{ $c->customer_id }} - {{ $c->name }} ({{ $c->phone }})</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Billing Month *</label>
-                    <input type="month" name="billing_month" class="form-control form-control-sm" value="{{ now()->format('Y-m') }}" required>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Due Date *</label>
-                    <input type="date" name="due_date" class="form-control form-control-sm" value="{{ now()->addDays(10)->format('Y-m-d') }}" required>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Amount (৳) *</label>
-                    <input type="number" step="0.01" min="1" name="subtotal" id="singleBillAmountInput" class="form-control form-control-sm" required>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Discount (৳)</label>
-                    <input type="number" step="0.01" min="0" name="discount" class="form-control form-control-sm" value="0">
-                </div>
-                <div class="col-12">
-                    <label class="form-label fw-semibold">Description *</label>
-                    <input type="text" name="description" class="form-control form-control-sm" value="Monthly Internet Subscription" required>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-light btn-sm border" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-success btn-sm">Create Bill</button>
-            </div>
-        </form>
-    </div>
-</div>
 @endif
 @endsection
 
@@ -740,14 +830,6 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}';
-
-    // Auto-fill package price when selecting client in Create Single Bill
-    document.getElementById('singleBillClientSelect')?.addEventListener('change', function () {
-        const opt = this.options[this.selectedIndex];
-        if (opt && opt.dataset.price) {
-            document.getElementById('singleBillAmountInput').value = opt.dataset.price;
-        }
-    });
 
     // Populate Quick Pay Modal
     document.querySelectorAll('.open-quick-pay-btn').forEach(btn => {
@@ -788,7 +870,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const data = await res.json();
                 const dot = document.getElementById(`dot-client-${clientId}`);
                 if (dot) {
-                    dot.className = enable ? 'status-dot-green' : 'status-dot-red';
+                    dot.className = enable ? 'status-dot-green' : 'status-dot-grey';
                 }
                 if (data.message) {
                     alert(data.message);
@@ -802,7 +884,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Toggle Show / Hide Filter Button Text
+    // Toggle Hide ^ / Show v Filter Button Text
     const filterEl = document.getElementById('advancedBillingFilters');
     const toggleBtn = document.getElementById('filterToggleBtn');
     filterEl?.addEventListener('shown.bs.collapse', () => {
@@ -865,6 +947,8 @@ function openBulkModal(actionKey, title) {
     document.querySelectorAll('.bulk-field').forEach(el => el.classList.add('d-none'));
     if (actionKey === 'status_change') document.getElementById('bulkFieldStatus').classList.remove('d-none');
     if (actionKey === 'zone_change') document.getElementById('bulkFieldZone').classList.remove('d-none');
+    if (actionKey === 'district_change' || actionKey === 'thana_change') document.getElementById('bulkFieldArea').classList.remove('d-none');
+    if (actionKey === 'migrate_server') document.getElementById('bulkFieldServer').classList.remove('d-none');
     if (actionKey === 'profile_change') document.getElementById('bulkFieldProfile').classList.remove('d-none');
     if (actionKey === 'assign_employee') document.getElementById('bulkFieldEmployee').classList.remove('d-none');
     if (actionKey === 'extend_date') document.getElementById('bulkFieldExtend').classList.remove('d-none');
