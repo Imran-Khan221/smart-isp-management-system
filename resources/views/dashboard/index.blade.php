@@ -1,108 +1,331 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Smart ISP Management System')</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <style>
-        body { background-color: #f1f5f9; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; margin: 0; overflow-x: hidden; }
-        .isp-shell { display: flex; min-height: 100vh; width: 100%; }
-        .isp-sidebar { width: 245px; min-width: 245px; max-width: 245px; background: #ffffff; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; left: 0; z-index: 1040; overflow-y: auto; transition: transform .25s ease; }
-        .isp-sidebar-header { background: #16324f; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; min-height: 58px; }
-        .isp-sidebar-search { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
-        .isp-sidebar-nav { padding: 8px 0; flex: 1; }
-        .isp-nav-link { display: flex; align-items: center; gap: 10px; padding: 9px 16px; font-size: 13.5px; font-weight: 600; color: #16324f; text-decoration: none; border-left: 3px solid transparent; }
-        .isp-nav-link:hover { background: #f1f5f9; color: #0f172a; }
-        .isp-nav-link.active { background: #16324f; color: #ffffff !important; border-left-color: #38bdf8; }
-        .isp-main-wrap { margin-left: 245px; width: calc(100% - 245px); min-height: 100vh; display: flex; flex-direction: column; }
-        .isp-topbar { height: 58px; background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 1030; }
-        .isp-content { padding: 18px 20px; flex: 1; width: 100%; }
-        .saas-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
-        .saas-card-header { padding: 12px 16px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; }
-        .btn-navy { background: #16324f; color: #fff; border: none; }
-        .btn-navy:hover { background: #0d2136; color: #fff; }
-        @media (max-width: 991.98px) {
-            .isp-sidebar { transform: translateX(-100%); }
-            .isp-sidebar.open { transform: translateX(0); }
-            .isp-main-wrap { margin-left: 0; width: 100%; }
-        }
-    </style>
-    @stack('styles')
-</head>
-<body>
-<div class="isp-shell">
-    @include('components.sidebar')
+@extends('layouts.app')
 
-    <div class="isp-main-wrap">
-        <header class="isp-topbar">
-            <div class="d-flex align-items-center gap-3">
-                <button type="button" class="btn btn-light btn-sm border d-lg-none" onclick="document.querySelector('.isp-sidebar').classList.toggle('open')">
-                    <i class="bi bi-list fs-5"></i>
-                </button>
-                <form action="{{ route('clients.index') }}" method="GET" class="d-none d-sm-block" style="width: 270px;">
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
-                        <input type="text" name="search" class="form-control bg-light border-start-0" placeholder="Quick search client ID, phone...">
+@section('title', 'Admin Dashboard - Smart ISP')
+
+@push('styles')
+<style>
+    .kpi-tile {
+        border-radius: 5px;
+        color: #ffffff !important;
+        overflow: hidden;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+        transition: transform 0.15s;
+        text-decoration: none !important;
+        display: block;
+    }
+    .kpi-tile:hover {
+        transform: translateY(-2px);
+        color: #ffffff !important;
+    }
+    .kpi-tile-body {
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .kpi-tile-icon {
+        font-size: 28px;
+        opacity: 0.92;
+        line-height: 1;
+        min-width: 34px;
+        text-align: center;
+    }
+    .kpi-tile-title {
+        font-size: 11.5px;
+        font-weight: 500;
+        opacity: 0.95;
+        line-height: 1.2;
+    }
+    .kpi-tile-value {
+        font-size: 19px;
+        font-weight: 700;
+        line-height: 1.25;
+        margin-top: 2px;
+    }
+    .kpi-tile-footer {
+        background: rgba(0, 0, 0, 0.14);
+        font-size: 10px;
+        padding: 3px 8px;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .tile-blue { background: linear-gradient(135deg, #0088cc 0%, #26c6da 100%); }
+    .tile-teal { background: linear-gradient(135deg, #169c9c 0%, #28b899 100%); }
+    .tile-purple { background: linear-gradient(135deg, #7952b3 0%, #6495ed 100%); }
+    .tile-dark { background: linear-gradient(135deg, #434850 0%, #5c636e 100%); }
+    .tile-red { background: linear-gradient(135deg, #c0392b 0%, #a93226 100%); }
+    .tile-amber { background: linear-gradient(135deg, #d68910 0%, #b9770e 100%); }
+    .dash-panel {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 5px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+        padding: 14px;
+        height: 100%;
+    }
+    .dash-panel-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: #1e293b;
+        text-align: center;
+        margin-bottom: 10px;
+    }
+    .unpaid-box-header {
+        background: #0275b8;
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 600;
+        padding: 10px 16px;
+        border-radius: 5px 5px 0 0;
+    }
+    .table-unpaid thead th {
+        background: #16324f !important;
+        color: #ffffff !important;
+        font-size: 12px;
+        text-align: center;
+        padding: 8px;
+    }
+    .table-unpaid tbody td {
+        font-size: 12px;
+        text-align: center;
+        padding: 8px;
+    }
+</style>
+@endpush
+
+@section('content')
+@php
+    $part1 = [
+        ['Total Client', $stats['total_clients'] ?? 0, 'bi-people-fill', 'tile-blue', route('clients.index'), 'All over the number of clients at present'],
+        ['Running Clients', $stats['running_clients'] ?? 0, 'bi-person-check-fill', 'tile-teal', route('clients.index', ['status' => 'active']), 'Number of clients without LeftOut status'],
+        ['Inactive Clients', $stats['inactive_clients'] ?? 0, 'bi-person-x-fill', 'tile-purple', route('clients.index', ['status' => 'inactive']), 'Number of clients whose status are inactive'],
+        ['Waiver Clients', $stats['waiver_clients'] ?? 0, 'bi-person-dash-fill', 'tile-dark', route('clients.index', ['status' => 'waiver']), 'Number of clients those are free/personal'],
+        ['New Client', $stats['new_clients'] ?? 0, 'bi-person-plus-fill', 'tile-blue', route('clients.index', ['sort' => 'latest']), 'Monthly number of clients those are new'],
+        ['Renewed Clients', $stats['renewed_clients'] ?? 0, 'bi-arrow-repeat', 'tile-teal', route('clients.index', ['status' => 'active']), 'Monthly number of newly renewed clients'],
+        ['Deactivated Clients', $stats['deactivated_clients'] ?? 0, 'bi-person-slash', 'tile-purple', route('clients.index', ['status' => 'inactive']), 'Monthly number of newly deactivated clients'],
+        ['Left Clients', $stats['left_clients'] ?? 0, 'bi-person-fill-dash', 'tile-dark', route('clients.left'), 'Number of clients those are not exist'],
+        ['Billing Clients', $stats['billing_clients'] ?? 0, 'bi-person-lines-fill', 'tile-blue', route('billing.index'), 'Number of clients whom bill generated'],
+        ['Paid Clients', $stats['paid_clients'] ?? 0, 'bi-file-earmark-check-fill', 'tile-teal', route('billing.index', ['status' => 'paid']), 'Number of clients those are fully paid'],
+        ['Partially Paid', $stats['partially_paid'] ?? 0, 'bi-cash-stack', 'tile-purple', route('billing.index', ['status' => 'partial']), 'Number of clients those are partially paid'],
+        ['Unpaid Clients', $stats['unpaid_clients'] ?? 0, 'bi-search', 'tile-dark', route('billing.index', ['status' => 'unpaid']), 'Number of clients those are fully unpaid'],
+        ['Online Clients', $stats['online_clients'] ?? 0, 'bi-bar-chart-fill', 'tile-blue', route('mikrotik.connections'), 'Number of clients those are connected'],
+        ['Blocked Clients', $stats['blocked_clients'] ?? 0, 'bi-slash-circle-fill', 'tile-teal', route('clients.index', ['status' => 'suspended']), 'Number of clients those are active & disabled'],
+        ['Bill Date Expire', $stats['bill_date_expire'] ?? 0, 'bi-calendar-x-fill', 'tile-purple', route('billing.index', ['status' => 'overdue']), 'Number of clients whom billing date expired'],
+        ['Unpaid Extension', $stats['unpaid_extension'] ?? 0, 'bi-clock-history', 'tile-dark', route('billing.index', ['status' => 'partial']), 'Clients those are expired but extended'],
+        ['Total POPs', $stats['total_pops'] ?? 0, 'bi-diagram-3-fill', 'tile-blue', route('pops.index', ['tab' => 'pop-list']), 'Total number of POPs you have'],
+        ['Total POP Clients', $stats['total_pop_clients'] ?? 0, 'bi-people', 'tile-teal', route('pops.index', ['tab' => 'pop-list']), 'Number of exported & unexported POP clients'],
+        ['Enabled POP Clients', $stats['enabled_pop_clients'] ?? 0, 'bi-person-check', 'tile-purple', route('pops.index', ['tab' => 'pop-list']), 'Number of exported POP clients those are enabled'],
+        ['Disabled POP Clients', $stats['disabled_pop_clients'] ?? 0, 'bi-person-x', 'tile-dark', route('pops.index', ['tab' => 'pop-list']), 'Number of exported POP clients those are disabled'],
+    ];
+
+    $part3 = [
+        ['Monthly Bill', number_format((float)($stats['monthly_bill'] ?? 0), 0), 'bi-calendar3', 'tile-blue', route('billing.index'), 'Current month total customer monthly bill'],
+        ['Collected Bill', number_format((float)($stats['collected_bill'] ?? 0), 0), 'bi-calendar2-check', 'tile-teal', route('billing.payments'), 'Current month total received amount'],
+        ['Discount', number_format((float)($stats['discount'] ?? 0), 0), 'bi-tag-fill', 'tile-purple', route('billing.index'), 'Current month total discount amount'],
+        ['Total Due', number_format((float)($stats['total_due'] ?? 0), 0), 'bi-file-earmark-medical', 'tile-dark', route('billing.index', ['status' => 'unpaid']), 'Total due bill of client'],
+        ['Service Sales Invoice', '0', 'bi-cash-coin', 'tile-blue', route('billing.index'), 'Monthly installation fee & others service sales'],
+        ['Product Sales Invoice', '0', 'bi-graph-up-arrow', 'tile-teal', route('billing.index'), 'Current month total product sales'],
+        ['Income', number_format((float)($stats['collected_bill'] ?? 0), 0), 'bi-graph-up', 'tile-purple', route('reports.index'), 'Current month total income amount'],
+        ['Expense', '0', 'bi-graph-down', 'tile-dark', route('reports.index'), 'Current month total expense amount'],
+        ['Credited Amount', '0', 'bi-credit-card', 'tile-blue', route('pops.index', ['tab' => 'pop-funding']), 'Monthly credited amount of POPs'],
+        ['POP Fund', '0', 'bi-wallet2', 'tile-teal', route('pops.index', ['tab' => 'pop-funding']), 'Monthly given fund amount to POPs'],
+        ['POP Bill', '0', 'bi-receipt', 'tile-purple', route('pops.index', ['tab' => 'pgw-payments']), 'Monthly received amount from POPs'],
+        ['Receivable Amount', number_format((float)($stats['total_due'] ?? 0), 0), 'bi-funnel-fill', 'tile-dark', route('pops.index', ['tab' => 'pgw-settlement']), 'Monthly receivable amount from POPs'],
+        ['B.Width Provider Bill', '0', 'bi-hdd-network', 'tile-blue', route('reports.index'), 'Monthly paid amount to B.Width providers'],
+        ['B.Width Provider Due', '0', 'bi-exclamation-diamond', 'tile-teal', route('reports.index'), 'All over B.Width providers payable due'],
+        ['B.Width POP Bill', '0', 'bi-router', 'tile-purple', route('pops.index', ['tab' => 'pop-list']), 'Monthly received amount from B.Width POPs'],
+        ['Paid Salary', number_format((float)($stats['paid_salary'] ?? 0), 0), 'bi-person-badge', 'tile-dark', route('employees.index', ['tab' => 'payroll']), 'Current month total paid salary amount'],
+        ['SMS Balance', '0', 'bi-envelope-fill', 'tile-blue', route('system.logs'), 'This is your total sms balance amount'],
+        ['Purchase Payable Due', '0', 'bi-cart-x', 'tile-teal', route('reports.index'), 'All over inventory purchase payable due'],
+        ['Purchase Paid Amount', '0', 'bi-cart-check', 'tile-purple', route('reports.index'), 'Current month total inventory purchase paid amount'],
+        ['Cash On Hand', number_format((float)($stats['cash_on_hand'] ?? 0), 0), 'bi-safe-fill', 'tile-dark', route('billing.payments'), 'Current month total CashOnHand amount'],
+    ];
+@endphp
+
+{{-- Part 1: 20 Summary Tiles --}}
+<div class="row g-2 mb-3">
+    @foreach ($part1 as $c)
+        <div class="col-6 col-md-3">
+            <a href="{{ $c[4] }}" target="_blank" rel="noopener noreferrer" class="kpi-tile {{ $c[3] }}">
+                <div class="kpi-tile-body">
+                    <div class="kpi-tile-icon"><i class="bi {{ $c[2] }}"></i></div>
+                    <div class="overflow-hidden">
+                        <div class="kpi-tile-title">{{ $c[0] }}</div>
+                        <div class="kpi-tile-value">{{ $c[1] }}</div>
                     </div>
-                </form>
-            </div>
+                </div>
+                <div class="kpi-tile-footer">{{ $c[5] }}</div>
+            </a>
+        </div>
+    @endforeach
+</div>
 
-            <div class="d-flex align-items-center gap-3 small">
-                <span class="badge bg-info-subtle text-primary border border-info-subtle px-2 py-1">
-                    <i class="bi bi-router me-1"></i> MikroTik: DEMO MODE
-                </span>
-                <div class="dropdown">
-                    <button class="btn btn-light btn-sm border d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown">
-                        <span class="badge rounded-circle bg-primary">{{ strtoupper(substr(auth()->user()->name ?? 'A', 0, 1)) }}</span>
-                        <span class="fw-semibold">{{ auth()->user()->name ?? 'Admin' }}</span>
-                        <i class="bi bi-chevron-down small"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end small shadow-sm">
-                        <li><span class="dropdown-item-text text-muted">{{ auth()->user()->email ?? '' }}</span></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                            <form action="{{ route('logout') }}" method="POST">
-                                @csrf
-                                <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Logout</button>
-                            </form>
-                        </li>
-                    </ul>
+{{-- Part 2: Donut Charts & Tickets/Tasks --}}
+<div class="row g-3 mb-4">
+    <div class="col-lg-3 col-md-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Zone Wise Problem Occurrence</div>
+            <div style="height: 210px;"><canvas id="zoneDonutChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Sub-Zone Wise Problem Occurrence</div>
+            <div style="height: 210px;"><canvas id="subZoneDonutChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6 d-flex flex-column justify-content-between gap-2">
+        <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-red">
+            <div class="kpi-tile-body py-2">
+                <div class="kpi-tile-icon fs-4"><i class="bi bi-ticket-detailed-fill"></i></div>
+                <div>
+                    <div class="kpi-tile-title">Pending Tickets</div>
+                    <div class="kpi-tile-value fs-5">{{ $stats['pending_tickets'] ?? 0 }}</div>
                 </div>
             </div>
-        </header>
-
-        <main class="isp-content">
-            @if(session('success'))
-                <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
-                    <i class="bi bi-check-circle-fill me-1"></i> {{ session('success') }}
-                    <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
+            <div class="kpi-tile-footer">Number of support tickets that's are pending</div>
+        </a>
+        <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-amber">
+            <div class="kpi-tile-body py-2">
+                <div class="kpi-tile-icon fs-4"><i class="bi bi-arrow-repeat"></i></div>
+                <div>
+                    <div class="kpi-tile-title">Processing Tickets</div>
+                    <div class="kpi-tile-value fs-5">{{ $stats['processing_tickets'] ?? 0 }}</div>
                 </div>
-            @endif
-            @if(session('error'))
-                <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
-                    <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ session('error') }}
-                    <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
+            </div>
+            <div class="kpi-tile-footer">Number of support tickets that's are processing</div>
+        </a>
+        <a href="{{ route('employees.tasks') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-red">
+            <div class="kpi-tile-body py-2">
+                <div class="kpi-tile-icon fs-4"><i class="bi bi-list-task"></i></div>
+                <div>
+                    <div class="kpi-tile-title">Pending Task</div>
+                    <div class="kpi-tile-value fs-5">{{ $stats['pending_tasks'] ?? 0 }}</div>
                 </div>
-            @endif
-
-            @yield('content')
-        </main>
+            </div>
+            <div class="kpi-tile-footer">Number of created task that's are pending</div>
+        </a>
+        <a href="{{ route('employees.tasks') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-amber">
+            <div class="kpi-tile-body py-2">
+                <div class="kpi-tile-icon fs-4"><i class="bi bi-gear-wide-connected"></i></div>
+                <div>
+                    <div class="kpi-tile-title">Processing Task</div>
+                    <div class="kpi-tile-value fs-5">{{ $stats['processing_tasks'] ?? 0 }}</div>
+                </div>
+            </div>
+            <div class="kpi-tile-footer">Number of task that's are processing</div>
+        </a>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Monthly Problem Occurrence</div>
+            <div style="height: 210px;"><canvas id="monthlyProblemDonutChart"></canvas></div>
+        </div>
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+{{-- Analytics Bar Charts & Top 20 Unpaid Client --}}
+<div class="row g-3 mb-3">
+    <div class="col-lg-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Most Problem Solver (Quantity)</div>
+            <div style="height: 230px;"><canvas id="problemSolverChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Monthly New Client</div>
+            <div style="height: 230px;"><canvas id="monthlyNewClientChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="dash-panel">
+            <div class="dash-panel-title">Company Performance (Active Client)</div>
+            <div style="height: 260px;"><canvas id="companyPerformanceChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="bg-white rounded shadow-sm border overflow-hidden h-100">
+            <div class="unpaid-box-header">TOP 20 UNPAID CLIENT</div>
+            <div class="table-responsive" style="max-height: 270px; overflow-y: auto;">
+                <table class="table table-bordered table-hover table-unpaid mb-0">
+                    <thead>
+                        <tr>
+                            <th>User Name</th>
+                            <th>Mobile</th>
+                            <th>Bill Amount</th>
+                            <th>Due Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($topUnpaidClients as $uClient)
+                            <tr>
+                                <td class="fw-medium">
+                                    <a href="{{ route('clients.show', $uClient) }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-dark">
+                                        {{ $uClient->pppoe_username ?: $uClient->name }}
+                                    </a>
+                                </td>
+                                <td>{{ $uClient->phone ?: '-' }}</td>
+                                <td>{{ number_format((float) $uClient->monthly_fee, 2) }}</td>
+                                <td class="fw-bold text-danger">{{ number_format((float) $uClient->total_due_sum, 2) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="4" class="py-4 text-muted">No unpaid clients found.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Part 3: 20 Financial Tiles --}}
+<div class="row g-2 mb-3">
+    @foreach ($part3 as $f)
+        <div class="col-6 col-md-3">
+            <a href="{{ $f[4] }}" target="_blank" rel="noopener noreferrer" class="kpi-tile {{ $f[3] }}">
+                <div class="kpi-tile-body">
+                    <div class="kpi-tile-icon"><i class="bi {{ $f[2] }}"></i></div>
+                    <div class="overflow-hidden">
+                        <div class="kpi-tile-title">{{ $f[0] }}</div>
+                        <div class="kpi-tile-value">{{ $f[1] }}</div>
+                    </div>
+                </div>
+                <div class="kpi-tile-footer">{{ $f[5] }}</div>
+            </a>
+        </div>
+    @endforeach
+</div>
+@endsection
+
+@push('scripts')
 <script>
-document.getElementById('sidebarMenuSearch')?.addEventListener('keyup', function () {
-    const q = this.value.toLowerCase().trim();
-    document.querySelectorAll('.isp-sidebar-nav .isp-nav-link, .isp-sidebar-nav .isp-submenu-link').forEach(el => {
-        el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none';
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.isp-content a.kpi-tile, .table-unpaid a').forEach(function (link) {
+        link.addEventListener('click', function (e) {
+            e.preventDefault();
+            window.open(this.href, '_blank', 'noopener,noreferrer');
+        });
     });
+
+    if (typeof Chart === 'undefined') return;
+    const c12 = ['#0095ff','#17c3b2','#ffca3a','#ff8c24','#ff3b6b','#a5a5af','#7b2cbf','#2ec46b','#38b2ac','#3dd5b0','#9d65c9','#c8550a'];
+    const donutOpt = { responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } };
+    const makeChart = (id, cfg) => { const el = document.getElementById(id); if (el) new Chart(el, cfg); };
+
+    makeChart('zoneDonutChart', { type: 'doughnut', data: { labels: @json($zoneLabels), datasets: [{ data: @json($zoneData), backgroundColor: ['#0095ff','#26c6da','#f59e0b','#8b5cf6'] }] }, options: donutOpt });
+    makeChart('subZoneDonutChart', { type: 'doughnut', data: { labels: @json($subZoneLabels), datasets: [{ data: @json($subZoneData), backgroundColor: ['#0095ff','#26c6da','#ffca3a'] }] }, options: donutOpt });
+    makeChart('monthlyProblemDonutChart', { type: 'doughnut', data: { labels: @json($problemLabels), datasets: [{ data: @json($problemData), backgroundColor: ['#0095ff','#26c6da','#ef4444'] }] }, options: donutOpt });
+    makeChart('problemSolverChart', { type: 'bar', data: { labels: @json($solverLabels), datasets: [{ label: 'Solved Tasks', data: @json($solverData), backgroundColor: '#0095ff' }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { beginAtZero: true } } } });
+    makeChart('monthlyNewClientChart', { type: 'bar', data: { labels: @json($months12), datasets: [{ label: 'New Clients', data: @json($monthlyNewClients12), backgroundColor: c12 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } } });
+    makeChart('companyPerformanceChart', { type: 'bar', data: { labels: @json($months12), datasets: [{ label: 'Active Clients', data: @json($companyPerf12), backgroundColor: ['#2ec46b','#2ec46b','#ffca3a','#9d65c9','#26c6da','#9d65c9','#26c6da','#2ec46b','#ff3b6b','#7b2cbf','#26c6da','#2ec46b'] }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } } });
 });
 </script>
-@stack('scripts')
-</body>
-</html>
+@endpush
