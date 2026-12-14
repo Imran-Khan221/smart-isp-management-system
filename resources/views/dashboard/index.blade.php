@@ -4,12 +4,13 @@
 
 @push('styles')
 <style>
+    .dash-wrapper { width: 100%; overflow-x: hidden; padding: 4px 2px; }
     .kpi-tile { border-radius: 5px; color: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.08); transition: transform .15s; text-decoration: none; display: block; cursor: pointer; }
     .kpi-tile:hover { transform: translateY(-2px); color: #fff; }
-    .kpi-tile-body { padding: 12px 14px; display: flex; align-items: center; gap: 14px; }
-    .kpi-tile-icon { font-size: 30px; opacity: .92; line-height: 1; min-width: 36px; text-align: center; }
+    .kpi-tile-body { padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
+    .kpi-tile-icon { font-size: 28px; opacity: .92; line-height: 1; min-width: 34px; text-align: center; }
     .kpi-tile-title { font-size: 11.5px; font-weight: 500; opacity: .95; line-height: 1.2; }
-    .kpi-tile-value { font-size: 20px; font-weight: 700; line-height: 1.25; margin-top: 2px; }
+    .kpi-tile-value { font-size: 19px; font-weight: 700; line-height: 1.25; margin-top: 2px; }
     .kpi-tile-footer { background: rgba(0,0,0,.14); font-size: 10px; padding: 3px 8px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tile-blue { background: linear-gradient(135deg, #0088cc 0%, #26c6da 100%); }
     .tile-teal { background: linear-gradient(135deg, #169c9c 0%, #28b899 100%); }
@@ -74,18 +75,17 @@
     ];
 ?>
 
-<div class="row g-2 mb-3">
-<?php
-    foreach ($part1 as$c) {
-        echo '<div class="col-6 col-md-3"><a href="'.e($c[4]).'" target="_blank" rel="noopener noreferrer" onclick="window.open(this.href, \'_blank\'); return false;" class="kpi-tile '.e($c[3]).'"><div class="kpi-tile-body"><div class="kpi-tile-icon"><i class="bi '.e($c[2]).'"></i></div><div class="overflow-hidden"><div class="kpi-tile-title">'.e($c[0]).'</div><div class="kpi-tile-value">'.e($c[1]).'</div></div></div><div class="kpi-tile-footer">'.e($c[5]).'</div></a></div>';
-    }
-?>
-</div>
+<div class="dash-wrapper">
+    <div class="row g-2 mb-3">
+    <?php
+        foreach ($part1 as$c) {
+            echo '<div class="col-6 col-md-3"><a href="'.e($c[4]).'" target="_blank" rel="noopener noreferrer" onclick="window.open(this.href, \'_blank\'); return false;" class="kpi-tile '.e($c[3]).'"><div class="kpi-tile-body"><div class="kpi-tile-icon"><i class="bi '.e($c[2]).'"></i></div><div class="overflow-hidden"><div class="kpi-tile-title">'.e($c[0]).'</div><div class="kpi-tile-value">'.e($c[1]).'</div></div></div><div class="kpi-tile-footer">'.e($c[5]).'</div></a></div>';
+        }
+    ?>
+    </div>
 
-<div class="row g-3 mb-4">
-    <div class="col-lg-3 col-md-6"><div class="dash-panel"><div class="dash-panel-title">Zone Wise Problem Occurrence</div><div style="height:210px"><canvas id="zoneDonutChart"></canvas></div></div></div>
-    <div class="col-lg-3 col-md-6"><div class="dash-panel"><div class="dash-panel-title">Sub-Zone Wise Problem Occurrence</div><div style="height:210px"><canvas id="subZoneDonutChart"></canvas></div></div></div>
-    <div class="col-lg-3 col-md-6 d-flex flex-column justify-content-between gap-2">
-        <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" onclick="window.open(this.href, '_blank'); return false;" class="kpi-tile tile-red"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-ticket-detailed-fill"></i></div><div><div class="kpi-tile-title">Pending Tickets</div><div class="kpi-tile-value fs-5">{{ $stats['pending_tickets'] ?? 0 }}</div></div></div><div class="kpi-tile-footer">Number of support tickets that's are pending</div></a>
-        <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" onclick="window.open(this.href, '_blank'); return false;" class="kpi-tile tile-amber"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-arrow-repeat"></i></div><div><div class="kpi-tile-title">Processing Tickets</div><div class="kpi-tile-value fs-5">{{ $stats['processing_tickets'] ?? 0 }}</div></div></div><div class="kpi-tile-footer">Number of support tickets that's are processing</div></a>
-        <a href="{{ route('employees.tasks') }}" target="_blank" rel="noopener noreferrer" onclick="window.open(this.href, '_blank'); return false;" class="kpi-tile tile-red"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-list-task"></i></div><div><div class="kpi-tile-title">Pending Task</div><div class="kpi-tile-
+    <div class="row g-3 mb-4">
+        <div class="col-lg-3 col-md-6"><div class="dash-panel"><div class="dash-panel-title">Zone Wise Problem Occurrence</div><div style="height:210px"><canvas id="zoneDonutChart"></canvas></div></div></div>
+        <div class="col-lg-3 col-md-6"><div class="dash-panel"><div class="dash-panel-title">Sub-Zone Wise Problem Occurrence</div><div style="height:210px"><canvas id="subZoneDonutChart"></canvas></div></div></div>
+        <div class="col-lg-3 col-md-6 d-flex flex-column justify-content-between gap-2">
+            <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" onclick="window.open(this.href, '_blank');
