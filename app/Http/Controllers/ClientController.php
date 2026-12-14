@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class ClientController extends Controller
@@ -57,6 +58,79 @@ class ClientController extends Controller
         $clientZones = Client::whereNotNull('zone')->where('zone', '!=', '')->distinct()->pluck('zone')->all();
 
         return array_values(array_unique(array_merge($popNames, $clientZones)));
+    }
+
+    public function index(Request $request): View|StreamedResponse
+    {
+        $query = Client::with(['user', 'package', 'pop', 'server'])
+            ->where('status', '!=', 'left');
+
+        if ($search = $request->string('search')->trim()->toString()) {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('customer_id', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhere('pppoe_username', 'like', "%{$search}%")
+                    ->orWhere('zone', 'like', "%{$search}%");
+            });
+        }
+
+        if ($status = $request->string('status')->toString()) {
+            $query->where('status', $status);
+        }
+
+        if ($zone = $request->string('zone')->toString()) {
+            $query->where('zone', $zone);
+        }
+
+        if ($packageId = $request->string('package_id')->toString()) {
+            $query->where('package_id', $packageId);
+        }
+
+        if ($request->get('export') === 'csv' || $request->get('export') === 'excel') {
+            $rows = (clone $query)->latest('id')->get();
+            $filename = 'clients-list-'.now()->format('Y-m-d').'.csv';
+
+            return response()->streamDownload(function () use ($rows) {
+                $handle = fopen('php://output', 'w');
+                fputcsv($handle, [
+                    'C.Code', 'UserName', 'Client Name', 'Mobile', 'Zone', 'Area',
+                    'Package', 'Monthly Bill', 'Status', 'Joining Date',
+                ]);
+                foreach ($rows as $c) {
+                    fputcsv($handle, [
+                        $c->customer_id,
+                        $c->pppoe_username ?: ($c->user?->username ?? $c->customer_id),
+                        $c->name,
+                        $c->phone,
+                        $c->zone,
+                        $c->area,
+                        $c->package?->name ?? '-',
+                        $c->monthly_fee,
+                        $c->status,
+                        $c->installation_date,
+                    ]);
+                }
+                fclose($handle);
+            }, $filename);
+        }
+
+        $clients = $query->latest('id')->paginate(25)->withQueryString();
+        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $zones = $this->getZoneOptions();
+
+        return view('clients.index', compact('clients', 'packages', 'zones'));
+    }
+
+    public function leftClients(Request $request): View
+    {
+        $clients = Client::with(['user', 'package', 'pop'])
+            ->where('status', 'left')
+            ->latest('id')
+            ->paginate(25)
+            ->withQueryString();
+
+        return view('clients.left', compact('clients'));
     }
 
     public function create(Request $request): View
@@ -132,7 +206,7 @@ class ClientController extends Controller
             'address' => ['nullable', 'string', 'max:500'],
             'server_id' => ['nullable', 'exists:servers,id'],
             'connection_type' => ['required', 'string', 'max:50'],
-            'pop_id' => ['nullable', 'exists:pops,id'],
+            'pop_id' => ['nullable'],
             'zone' => ['nullable', 'string', 'max:120'],
             'package_id' => ['required', 'exists:packages,id'],
             'mikrotik_profile' => ['nullable', 'string', 'max:120'],
@@ -170,8 +244,10 @@ class ClientController extends Controller
                 ]);
             }
 
-            $pop = ! empty($data['pop_id']) ? Pop::find($data['pop_id']) : null;
+            $pop = (! empty($data['pop_id']) && is_numeric($data['pop_id'])) ? Pop::find((int) $data['pop_id']) : null;
+            $subZoneLabel = (! empty($data['pop_id']) && ! is_numeric($data['pop_id'])) ? $data['pop_id'] : null;
             $zoneName = $data['zone'] ?: ($pop?->name ?? 'General');
+            $areaName = $data['area'] ?? $subZoneLabel;
 
             $client = Client::create([
                 'user_id' => $user->id,
@@ -180,7 +256,7 @@ class ClientController extends Controller
                 'phone' => $data['phone'] ?? null,
                 'email' => $data['email'] ?? $user->email,
                 'nid_number' => $data['nid_number'] ?? null,
-                'area' => $data['area'] ?? null,
+                'area' => $areaName,
                 'address' => $data['address'] ?? null,
                 'server_id' => $data['server_id'] ?? null,
                 'connection_type' => $data['connection_type'],
@@ -239,7 +315,7 @@ class ClientController extends Controller
             'address' => ['nullable', 'string', 'max:500'],
             'server_id' => ['nullable', 'exists:servers,id'],
             'connection_type' => ['nullable', 'string', 'max:50'],
-            'pop_id' => ['nullable', 'exists:pops,id'],
+            'pop_id' => ['nullable'],
             'zone' => ['nullable', 'string', 'max:120'],
             'package_id' => ['nullable', 'exists:packages,id'],
             'mikrotik_profile' => ['nullable', 'string', 'max:120'],
@@ -251,6 +327,8 @@ class ClientController extends Controller
             'assigned_technician_id' => ['nullable', 'integer'],
         ]);
 
+        $popId = (! empty($data['pop_id']) && is_numeric($data['pop_id'])) ? (int) $data['pop_id'] : $client->pop_id;
+
         $client->update([
             'name' => $data['name'],
             'phone' => $data['phone'] ?? $client->phone,
@@ -260,7 +338,7 @@ class ClientController extends Controller
             'address' => $data['address'] ?? $client->address,
             'server_id' => $data['server_id'] ?? $client->server_id,
             'connection_type' => $data['connection_type'] ?? $client->connection_type,
-            'pop_id' => $data['pop_id'] ?? $client->pop_id,
+            'pop_id' => $popId,
             'zone' => $data['zone'] ?? $client->zone,
             'package_id' => $data['package_id'] ?? $client->package_id,
             'status' => $data['status'] ?? $client->status,
