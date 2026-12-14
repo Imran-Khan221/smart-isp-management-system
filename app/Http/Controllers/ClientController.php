@@ -354,9 +354,10 @@ class ClientController extends Controller
         $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
         $servers = Server::orderBy('name')->get();
         $pops = Pop::orderBy('name')->get();
+        $employees = $this->getEmployeeOptions();
         $zones = $this->getZoneOptions();
 
-        return view('clients.index', compact('clients', 'packages', 'servers', 'pops', 'zones', 'stats'));
+        return view('clients.index', compact('clients', 'packages', 'servers', 'pops', 'employees', 'zones', 'stats'));
     }
 
     public function leftClients(Request $request): View
