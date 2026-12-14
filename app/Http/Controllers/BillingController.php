@@ -35,11 +35,11 @@ class BillingController extends Controller
 
     public function index(Request $request): View|StreamedResponse
     {
-        $currentMonth =$request->string('billing_month')->toString() ?: now()->format('Y-m');
+        $currentMonth = $request->string('billing_month')->toString() ?: now()->format('Y-m');
 
         if (Client::where('status', 'active')->where('is_waiver', false)->exists()) {
             try {
-                $this->billingService->generateMonthlyInvoices($currentMonth, null,$request->user());
+                $this->billingService->generateMonthlyInvoices($currentMonth, null, $request->user());
             } catch (Throwable) {
                 // Ignore if already generated
             }
@@ -51,13 +51,14 @@ class BillingController extends Controller
             'client.pop',
             'client.server',
             'subscription.package',
-            'payments' => fn ($q) =>$q->latest('payment_date'),
+            'payments' => fn ($q) => $q->latest('payment_date'),
         ]);
 
-        if ($search = $request->string('search')->trim()->toString()) {$query->where(function ($q) use ($search) {
-                $q->where('invoice_number', 'like', "\%{$search}%")
+        if ($search = $request->string('search')->trim()->toString()) {
+            $query->where(function ($q) use ($search) {
+                $q->where('invoice_number', 'like', "%{$search}%")
                     ->orWhereHas('client', function ($cq) use ($search) {
-                        $cq->where('name', 'like', "\%{$search}%")
+                        $cq->where('name', 'like', "%{$search}%")
                             ->orWhere('customer_id', 'like', "%{$search}%")
                             ->orWhere('phone', 'like', "%{$search}%")
                             ->orWhere('pppoe_username', 'like', "%{$search}%")
@@ -66,77 +67,83 @@ class BillingController extends Controller
             });
         }
 
-        if ($status =$request->string('status')->toString()) {
-            if ($status === 'due') {$query->whereIn('status', ['unpaid', 'partial', 'overdue']);
+        if ($status = $request->string('status')->toString()) {
+            if ($status === 'due') {
+                $query->whereIn('status', ['unpaid', 'partial', 'overdue']);
             } else {
-                $query->where('status',$status);
+                $query->where('status', $status);
             }
         }
 
-        if ($month =$request->string('billing_month')->toString()) {
-            $query->where('billing_month',$month);
+        if ($month = $request->string('billing_month')->toString()) {
+            $query->where('billing_month', $month);
         }
 
-        if ($popId =$request->string('pop_id')->toString()) {
-            $query->whereHas('client', fn ($cq) => $cq->where('pop_id',$popId));
+        if ($popId = $request->string('pop_id')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId));
         }
 
-        if ($subZone =$request->string('sub_zone')->toString()) {
-            $query->whereHas('client', fn ($cq) => $cq->where('area', 'like', "\%{$subZone}%"));
+        if ($subZone = $request->string('sub_zone')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('area', 'like', "%{$subZone}%"));
         }
 
-        if ($serverId =$request->string('server_id')->toString()) {
-            $query->whereHas('client', fn ($cq) => $cq->where('server_id',$serverId));
+        if ($serverId = $request->string('server_id')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('server_id', $serverId));
         }
 
-        if ($packageId =$request->string('package_id')->toString()) {
-            $query->whereHas('client', fn ($cq) => $cq->where('package_id',$packageId));
+        if ($packageId = $request->string('package_id')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('package_id', $packageId));
         }
 
-        if ($profileFilter = $request->string('profile_filter')->toString()) {$query->whereHas('client.package', fn ($pq) =>$pq->where('mikrotik_profile', $profileFilter)->orWhere('name',$profileFilter));
+        if ($profileFilter = $request->string('profile_filter')->toString()) {
+            $query->whereHas('client.package', fn ($pq) => $pq->where('mikrotik_profile', $profileFilter)->orWhere('name', $profileFilter));
         }
 
-        if ($mikrotikStatus =$request->string('mikrotik_status')->toString()) {
-            $query->whereHas('client', fn ($cq) => $cq->where('status',$mikrotikStatus));
+        if ($mikrotikStatus = $request->string('mikrotik_status')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('status', $mikrotikStatus));
         }
 
-        if ($connType =$request->string('connection_type')->toString()) {
-            $query->whereHas('client', fn ($cq) => $cq->where('connection_type',$connType));
+        if ($connType = $request->string('connection_type')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('connection_type', $connType));
         }
 
-        if ($empId =$request->string('employee_id')->toString()) {
-            $query->whereHas('client', fn ($cq) => $cq->where('assigned_technician_id',$empId));
+        if ($empId = $request->string('employee_id')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('assigned_technician_id', $empId));
         }
 
-        if ($fromEx =$request->string('from_ex_date')->toString()) {
-            $query->whereDay('due_date', '>=', (int)$fromEx);
+        if ($fromEx = $request->string('from_ex_date')->toString()) {
+            $query->whereDay('due_date', '>=', (int) $fromEx);
         }
 
-        if ($toEx =$request->string('to_ex_date')->toString()) {
-            $query->whereDay('due_date', '<=', (int)$toEx);
+        if ($toEx = $request->string('to_ex_date')->toString()) {
+            $query->whereDay('due_date', '<=', (int) $toEx);
         }
 
-        if ($fromDate =$request->string('from_date')->toString()) {
-            $query->whereDate('due_date', '>=',$fromDate);
+        if ($fromDate = $request->string('from_date')->toString()) {
+            $query->whereDate('due_date', '>=', $fromDate);
         }
 
-        if ($toDate =$request->string('to_date')->toString()) {
-            $query->whereDate('due_date', '<=',$toDate);
+        if ($toDate = $request->string('to_date')->toString()) {
+            $query->whereDate('due_date', '<=', $toDate);
         }
 
-        if ($request->get('export') === 'excel') {$rows = (clone $query)->latest('invoice_date')->latest('id')->get();$filename = 'billing-list-'.now()->format('Y-m-d').'.csv';
+        if ($request->get('export') === 'excel') {
+            $rows = (clone $query)->latest('invoice_date')->latest('id')->get();
+            $filename = 'billing-list-'.now()->format('Y-m-d').'.csv';
 
-            return response()->streamDownload(function () use ($rows) {$handle = fopen('php://output', 'w');
+            return response()->streamDownload(function () use ($rows) {
+                $handle = fopen('php://output', 'w');
                 fputcsv($handle, [
                     'C.Code', 'ID/IP', 'Cus. Name', 'MobileNumber', 'Zone', 'Cus. Type',
                     'Conn. Type', 'R.Address', 'Package', 'Speed', 'Ex.Date',
                     'M.Bill', 'Received', 'VAT', 'BalanceDue', 'Advance', 'PaymentDate', 'Server', 'M.Status', 'B.Status',
                 ]);
-                foreach ($rows as$inv) {
-                    $c =$inv->client;
+                foreach ($rows as $inv) {
+                    $c = $inv->client;
                     $pkg = $inv->subscription?->package ?? $c?->package;
-                    $lastPay =$inv->payments->first();
-                    fputcsv($handle, [$c?->customer_id,
+                    $lastPay = $inv->payments->first();
+                    fputcsv($handle, [
+                        $c?->customer_id,
                         $c?->pppoe_username ?? $c?->user?->username ?? $c?->customer_id,
                         $c?->name,
                         $c?->phone,
@@ -144,10 +151,15 @@ class BillingController extends Controller
                         'Home',
                         $c?->connection_type ?? 'Optical Fiber',
                         $c?->ip_address ?? '-',
-                        $pkg ? "{$pkg->name} (".number_format((float) $pkg->monthly_price, 0).')' : '-',$pkg?->mikrotik_profile ?: ($pkg ? $pkg->download_speed_mbps.'Mbps' : '-'),
-                        $inv->due_date?->format('d') ?? '10',$inv->total_amount,
-                        $inv->paid_amount,$inv->tax_amount ?? 0,
-                        $inv->due_amount, 0,$lastPay?->payment_date?->format('M-d-Y') ?? '-',
+                        $pkg ? "{$pkg->name} (".number_format((float) $pkg->monthly_price, 0).')' : '-',
+                        $pkg?->mikrotik_profile ?: ($pkg ? $pkg->download_speed_mbps.'Mbps' : '-'),
+                        $inv->due_date?->format('d') ?? '10',
+                        $inv->total_amount,
+                        $inv->paid_amount,
+                        $inv->tax_amount ?? 0,
+                        $inv->due_amount,
+                        0,
+                        $lastPay?->payment_date?->format('M-d-Y') ?? '-',
                         $c?->server?->name ?? 'Main',
                         ucfirst($c?->status ?? 'active'),
                         strtoupper($inv->status),
@@ -157,11 +169,11 @@ class BillingController extends Controller
             }, $filename);
         }
 
-        $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100]) ? (int)$request->get('per_page') : 100;
+        $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100]) ? (int) $request->get('per_page') : 100;
         $invoices = $query->latest('invoice_date')->latest('id')->paginate($perPage)->withQueryString();
 
-        $clientIds =$invoices->pluck('client_id')->filter()->unique()->all();
-        $clientTotalDues = Invoice::whereIn('client_id',$clientIds)
+        $clientIds = $invoices->pluck('client_id')->filter()->unique()->all();
+        $clientTotalDues = Invoice::whereIn('client_id', $clientIds)
             ->whereIn('status', ['unpaid', 'partial', 'overdue'])
             ->selectRaw('client_id, SUM(due_amount) as total_due')
             ->groupBy('client_id')
@@ -177,9 +189,12 @@ class BillingController extends Controller
             'monthly_bill' => (float) Invoice::where('billing_month', $currentMonth)->sum('subtotal'),
         ];
 
-        $clients = Client::with('package')->where('status', '!=', 'left')->orderBy('name')->get();$pops = Pop::orderBy('name')->get();
-        $servers = Server::orderBy('name')->get();$packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
-        $employees = Employee::where('status', 'active')->orderBy('name')->get();$areas = Client::whereNotNull('area')->where('area', '!=', '')->distinct()->pluck('area');
+        $clients = Client::with('package')->where('status', '!=', 'left')->orderBy('name')->get();
+        $pops = Pop::orderBy('name')->get();
+        $servers = Server::orderBy('name')->get();
+        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $employees = Employee::where('status', 'active')->orderBy('name')->get();
+        $areas = Client::whereNotNull('area')->where('area', '!=', '')->distinct()->pluck('area');
 
         return view('billing.index', compact(
             'invoices',
@@ -196,13 +211,14 @@ class BillingController extends Controller
 
     public function generateMonthly(Request $request): RedirectResponse
     {
-        $data =$request->validate([
+        $data = $request->validate([
             'billing_month' => ['required', 'date_format:Y-m'],
             'client_id' => ['nullable', 'exists:clients,id'],
         ]);
 
-        $result =$this->billingService->generateMonthlyInvoices(
-            $data['billing_month'],$data['client_id'] ?? null,
+        $result = $this->billingService->generateMonthlyInvoices(
+            $data['billing_month'],
+            $data['client_id'] ?? null,
             $request->user()
         );
 
@@ -210,13 +226,13 @@ class BillingController extends Controller
             ->with('success', "Generated {$result['created']} package-based invoice(s) for {$data['billing_month']} ({$result['skipped']} already existed).");
     }
 
-    public function toggleMikrotikStatus(Request $request, Client$client): JsonResponse|RedirectResponse
+    public function toggleMikrotikStatus(Request $request, Client $client): JsonResponse|RedirectResponse
     {
-        $enable = $request->boolean('enable',$client->status !== 'active');
-        $client->update(['status' =>$enable ? 'active' : 'suspended']);
+        $enable = $request->boolean('enable', $client->status !== 'active');
+        $client->update(['status' => $enable ? 'active' : 'suspended']);
 
-        $mkResult = $this->mikroTikService->toggleClientSecret($client, $enable,$request->user());
-        $msg =$mkResult['success']
+        $mkResult = $this->mikroTikService->toggleClientSecret($client, $enable, $request->user());
+        $msg = $mkResult['success']
             ? $mkResult['message']
             : 'Client status updated to '.($enable ? 'Active' : 'Disabled')." in software. ({$mkResult['message']})";
 
@@ -232,15 +248,15 @@ class BillingController extends Controller
         return back()->with('success', $msg);
     }
 
-    public function extendDueDate(Request $request, Invoice$invoice): RedirectResponse
+    public function extendDueDate(Request $request, Invoice $invoice): RedirectResponse
     {
-        $data =$request->validate([
+        $data = $request->validate([
             'due_date' => ['required', 'date'],
         ]);
 
         $invoice->update([
             'due_date' => $data['due_date'],
-            'status' => ((float) $invoice->due_amount > 0 && $invoice->status === 'overdue') ? 'unpaid' :$invoice->status,
+            'status' => ((float) $invoice->due_amount > 0 && $invoice->status === 'overdue') ? 'unpaid' : $invoice->status,
         ]);
 
         ActivityLogger::log('invoice.date_extended', "Extended billing due date for {$invoice->invoice_number} to {$data['due_date']}", $invoice);
@@ -250,7 +266,7 @@ class BillingController extends Controller
 
     public function bulkAction(Request $request): RedirectResponse
     {
-        $data =$request->validate([
+        $data = $request->validate([
             'action' => ['required', 'string'],
             'invoice_ids' => ['required', 'array', 'min:1'],
             'invoice_ids.*' => ['integer', 'exists:invoices,id'],
@@ -263,10 +279,11 @@ class BillingController extends Controller
             'area_value' => ['nullable', 'string', 'max:120'],
         ]);
 
-        $invoices = Invoice::with('client.server')->whereIn('id', $data['invoice_ids'])->get();$count = 0;
+        $invoices = Invoice::with('client.server')->whereIn('id', $data['invoice_ids'])->get();
+        $count = 0;
 
-        foreach ($invoices as$inv) {
-            $client =$inv->client;
+        foreach ($invoices as $inv) {
+            $client = $inv->client;
             if (! $client) {
                 continue;
             }
@@ -274,16 +291,22 @@ class BillingController extends Controller
             switch ($data['action']) {
                 case 'disable_clients':
                     $client->update(['status' => 'suspended']);
-                    $this->mikroTikService->toggleClientSecret($client, false, $request->user());$count++;
+                    $this->mikroTikService->toggleClientSecret($client, false, $request->user());
+                    $count++;
                     break;
 
                 case 'enable_clients':
                     $client->update(['status' => 'active']);
-                    $this->mikroTikService->toggleClientSecret($client, true, $request->user());$count++;
+                    $this->mikroTikService->toggleClientSecret($client, true, $request->user());
+                    $count++;
                     break;
 
                 case 'status_change':
-                    if (! empty($data['status_value'])) {$enable = $data['status_value'] === 'active';$client->update(['status' => $data['status_value']]);$this->mikroTikService->toggleClientSecret($client,$enable, $request->user());$count++;
+                    if (! empty($data['status_value'])) {
+                        $enable = $data['status_value'] === 'active';
+                        $client->update(['status' => $data['status_value']]);
+                        $this->mikroTikService->toggleClientSecret($client, $enable, $request->user());
+                        $count++;
                     }
                     break;
 
@@ -291,19 +314,24 @@ class BillingController extends Controller
                     if (! empty($data['pop_id'])) {
                         $pop = Pop::find($data['pop_id']);
                         if ($pop) {
-                            $client->update(['pop_id' =>$pop->id, 'zone' => $pop->name]);$count++;
+                            $client->update(['pop_id' => $pop->id, 'zone' => $pop->name]);
+                            $count++;
                         }
                     }
                     break;
 
                 case 'district_change':
                 case 'thana_change':
-                    if (! empty($data['area_value'])) {$client->update(['area' => $data['area_value']]);$count++;
+                    if (! empty($data['area_value'])) {
+                        $client->update(['area' => $data['area_value']]);
+                        $count++;
                     }
                     break;
 
                 case 'migrate_server':
-                    if (! empty($data['server_id'])) {$client->update(['server_id' => $data['server_id']]);$count++;
+                    if (! empty($data['server_id'])) {
+                        $client->update(['server_id' => $data['server_id']]);
+                        $count++;
                     }
                     break;
 
@@ -314,7 +342,8 @@ class BillingController extends Controller
                     break;
 
                 case 'vip_remove':
-                    $notes = trim(str_replace('[VIP]', '', (string) $client->notes));$client->update(['notes' => $notes]);
+                    $notes = trim(str_replace('[VIP]', '', (string) $client->notes));
+                    $client->update(['notes' => $notes]);
                     $count++;
                     break;
 
@@ -322,11 +351,351 @@ class BillingController extends Controller
                     if (! empty($data['package_id'])) {
                         $pkg = Package::find($data['package_id']);
                         if ($pkg) {
-                            $client->update(['package_id' =>$pkg->id, 'monthly_fee' => $pkg->monthly_price]);$count++;
+                            $client->update(['package_id' => $pkg->id, 'monthly_fee' => $pkg->monthly_price]);
+                            $count++;
                         }
                     }
                     break;
 
                 case 'assign_employee':
                     if (! empty($data['employee_id'])) {
-                        $client->update(['assigned_technician_id' =>$data['employee_
+                        $client->update(['assigned_technician_id' => $data['employee_id']]);
+                        $count++;
+                    }
+                    break;
+
+                case 'extend_date':
+                    $days = (int) ($data['extend_days'] ?? 5);
+                    $baseDate = $inv->due_date ? Carbon::parse($inv->due_date) : now();
+                    $inv->update(['due_date' => $baseDate->addDays($days)->toDateString()]);
+                    $count++;
+                    break;
+
+                case 'sync_mikrotik':
+                    if ($client->server) {
+                        $this->mikroTikService->syncServer($client->server, $request->user());
+                        $count++;
+                    }
+                    break;
+
+                case 'sms_clients':
+                case 'email_clients':
+                    ActivityLogger::log('billing.'.$data['action'], "Queued notification for {$client->name} ({$client->phone})", $inv);
+                    $count++;
+                    break;
+            }
+        }
+
+        return back()->with('success', "Bulk action completed successfully for {$count} client(s).");
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'client_id' => ['required', 'exists:clients,id'],
+            'billing_month' => ['required', 'date_format:Y-m'],
+            'subtotal' => ['required', 'numeric', 'min:1'],
+            'discount' => ['nullable', 'numeric', 'min:0'],
+            'due_date' => ['required', 'date'],
+            'description' => ['required', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $client = Client::findOrFail($data['client_id']);
+            $invoice = $this->billingService->createSingleInvoice($client, $data, $request->user());
+
+            return redirect()->route('billing.index')
+                ->with('success', "Invoice {$invoice->invoice_number} created successfully.");
+        } catch (Throwable $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+    }
+
+    public function show(Invoice $invoice): View
+    {
+        $invoice->load(['client.package', 'client.pop', 'items', 'payments.receiver', 'generator']);
+
+        return view('billing.show', compact('invoice'));
+    }
+
+    public function print(Invoice $invoice): View
+    {
+        $invoice->load(['client.package', 'client.pop', 'items', 'payments.receiver']);
+        $company = $this->companySettings();
+
+        return view('billing.print', compact('invoice', 'company'));
+    }
+
+    public function downloadPdf(Invoice $invoice): Response
+    {
+        $invoice->load(['client.package', 'client.pop', 'items', 'payments.receiver']);
+        $company = $this->companySettings();
+        $pdf = Pdf::loadView('billing.pdf', compact('invoice', 'company'));
+
+        return $pdf->download($invoice->invoice_number.'.pdf');
+    }
+
+    public function void(Invoice $invoice): RedirectResponse
+    {
+        if ((float) $invoice->paid_amount > 0) {
+            return back()->with('error', 'Cannot void an invoice that already has recorded payments.');
+        }
+        $invoice->update(['status' => 'void', 'due_amount' => 0]);
+        ActivityLogger::log('invoice.voided', "Voided invoice {$invoice->invoice_number}", $invoice);
+
+        return back()->with('success', "Invoice {$invoice->invoice_number} marked as void.");
+    }
+
+    public function payments(Request $request): View|StreamedResponse
+    {
+        if (! Schema::hasColumn('payments', 'approved_by')) {
+            Schema::table('payments', function (Blueprint $table) {
+                $table->foreignId('approved_by')->nullable()->after('received_by');
+                $table->timestamp('approved_at')->nullable()->after('approved_by');
+            });
+        }
+
+        if (Client::where('status', 'active')->where('is_waiver', false)->exists()) {
+            try {
+                $this->billingService->generateMonthlyInvoices(now()->format('Y-m'), null, $request->user());
+            } catch (Throwable) {
+                // Ignore if already generated
+            }
+        }
+
+        $query = Payment::with(['client.user', 'client.package', 'invoice', 'receiver', 'approver']);
+
+        if ($clientId = $request->string('client_id')->toString()) {
+            $query->where('client_id', $clientId);
+        }
+
+        if ($fromDate = $request->string('from_date')->toString()) {
+            $query->whereDate('payment_date', '>=', $fromDate);
+        }
+
+        if ($toDate = $request->string('to_date')->toString()) {
+            $query->whereDate('payment_date', '<=', $toDate);
+        }
+
+        if ($receivedBy = $request->string('received_by')->toString()) {
+            $query->where('received_by', $receivedBy);
+        }
+
+        if ($approvedBy = $request->string('approved_by')->toString()) {
+            $query->where('approved_by', $approvedBy);
+        }
+
+        if ($createdBy = $request->string('created_by')->toString()) {
+            $query->where('received_by', $createdBy);
+        }
+
+        if ($method = $request->string('payment_method')->toString()) {
+            $query->where('payment_method', $method);
+        }
+
+        if ($transStatus = $request->string('trans_status')->toString()) {
+            if ($transStatus === 'approved') {
+                $query->whereNotNull('approved_by');
+            } elseif ($transStatus === 'pending') {
+                $query->whereNull('approved_by');
+            } else {
+                $query->whereHas('invoice', fn ($iq) => $iq->where('status', $transStatus));
+            }
+        }
+
+        if ($search = $request->string('search')->trim()->toString()) {
+            $query->where(function ($q) use ($search) {
+                $q->where('receipt_number', 'like', "%{$search}%")
+                    ->orWhere('transaction_id', 'like', "%{$search}%")
+                    ->orWhere('notes', 'like', "%{$search}%")
+                    ->orWhereHas('client', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%")
+                            ->orWhere('customer_id', 'like', "%{$search}%")
+                            ->orWhere('phone', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($request->get('export') === 'csv') {
+            $rows = (clone $query)->latest('payment_date')->get();
+            $filename = 'daily-bill-collection-'.now()->format('Y-m-d').'.csv';
+
+            return response()->streamDownload(function () use ($rows) {
+                $handle = fopen('php://output', 'w');
+                fputcsv($handle, ['Date', 'C.Code', 'UserName', 'Cus.Name', 'MobileNo', 'Note/Remarks', 'M.Bill', 'Received', 'VAT', 'Discount', 'BalanceDue', 'PaymentMethod', 'ReceivedBy', 'ApprovedBy', 'CreatedBy']);
+                foreach ($rows as $pay) {
+                    $username = $pay->client?->user?->username ?? $pay->client?->customer_id ?? '-';
+                    fputcsv($handle, [
+                        $pay->payment_date?->format('d M Y h:i A'),
+                        $pay->client?->customer_id,
+                        $username,
+                        $pay->client?->name,
+                        $pay->client?->phone,
+                        $pay->notes,
+                        $pay->invoice?->total_amount ?? $pay->amount,
+                        $pay->amount,
+                        $pay->invoice?->tax_amount ?? 0,
+                        $pay->invoice?->discount ?? 0,
+                        $pay->invoice?->due_amount ?? 0,
+                        strtoupper($pay->payment_method),
+                        $pay->receiver?->name ?? '-',
+                        $pay->approver?->name ?? '',
+                        $pay->receiver?->username ?? $pay->receiver?->name ?? '-',
+                    ]);
+                }
+                fclose($handle);
+            }, $filename);
+        }
+
+        $filteredPayments = (clone $query)->get();
+        $totalReceived = (float) $filteredPayments->sum('amount');
+        $totalDiscount = (float) $filteredPayments->sum(fn ($p) => (float) ($p->invoice?->discount ?? 0));
+        $totalDue = (float) Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount');
+
+        $perPage = in_array((int) $request->get('per_page'), [10, 25, 50, 100]) ? (int) $request->get('per_page') : 25;
+        $payments = $query->latest('payment_date')->paginate($perPage)->withQueryString();
+
+        $allClients = Client::with(['user', 'package', 'invoices' => function ($q) {
+            $q->whereIn('status', ['unpaid', 'partial', 'overdue'])->latest();
+        }])->orderBy('name')->get();
+
+        $staffUsers = User::whereHas('role', fn ($q) => $q->where('name', '!=', 'customer'))->orderBy('name')->get();
+        $openInvoices = Invoice::with('client')->whereIn('status', ['unpaid', 'partial', 'overdue'])->latest()->get();
+
+        return view('billing.payments', compact(
+            'payments',
+            'totalReceived',
+            'totalDiscount',
+            'totalDue',
+            'allClients',
+            'staffUsers',
+            'openInvoices'
+        ));
+    }
+
+    public function bulkPaymentAction(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'action' => ['required', 'in:approve,delete'],
+            'payment_ids' => ['required', 'array', 'min:1'],
+            'payment_ids.*' => ['integer', 'exists:payments,id'],
+        ]);
+
+        $payments = Payment::with('invoice')->whereIn('id', $data['payment_ids'])->get();
+        $count = 0;
+
+        if ($data['action'] === 'approve') {
+            foreach ($payments as $pay) {
+                $pay->update([
+                    'approved_by' => $request->user()->id,
+                    'approved_at' => now(),
+                ]);
+                ActivityLogger::log('payment.approved', "Approved receipt #{$pay->receipt_number}", $pay);
+                $count++;
+            }
+
+            return back()->with('success', "{$count} transaction(s) approved by {$request->user()->name}.");
+        }
+
+        foreach ($payments as $pay) {
+            if ($pay->invoice) {
+                $newPaid = max(0, (float) $pay->invoice->paid_amount - (float) $pay->amount);
+                $newDue = max(0, (float) $pay->invoice->total_amount - $newPaid);
+                $pay->invoice->update([
+                    'paid_amount' => $newPaid,
+                    'due_amount' => $newDue,
+                    'status' => $newPaid > 0 ? 'partial' : 'unpaid',
+                ]);
+            }
+            ActivityLogger::log('payment.deleted', "Deleted receipt #{$pay->receipt_number}", $pay);
+            $pay->delete();
+            $count++;
+        }
+
+        return back()->with('success', "{$count} transaction(s) deleted and invoice balance restored.");
+    }
+
+    public function storePayment(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'client_id' => ['nullable', 'exists:clients,id'],
+            'invoice_id' => ['nullable', 'exists:invoices,id'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'discount' => ['nullable', 'numeric', 'min:0'],
+            'payment_method' => ['required', 'string', 'max:50'],
+            'transaction_id' => ['nullable', 'string', 'max:100'],
+            'payment_date' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $invoice = null;
+
+            if (! empty($data['invoice_id'])) {
+                $invoice = Invoice::findOrFail($data['invoice_id']);
+            } elseif (! empty($data['client_id'])) {
+                $client = Client::with('package')->findOrFail($data['client_id']);
+                $invoice = Invoice::where('client_id', $client->id)
+                    ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                    ->latest()
+                    ->first();
+
+                if (! $invoice) {
+                    $billAmount = (float) $data['amount'] + (float) ($data['discount'] ?? 0);
+                    $invoice = $this->billingService->createSingleInvoice($client, [
+                        'billing_month' => now()->format('Y-m'),
+                        'subtotal' => $billAmount,
+                        'discount' => (float) ($data['discount'] ?? 0),
+                        'due_date' => now()->toDateString(),
+                        'description' => 'Monthly Internet Bill ('.now()->format('M Y').')',
+                        'notes' => $data['notes'] ?? null,
+                    ], $request->user());
+                }
+            } else {
+                return back()->withInput()->with('error', 'Please select a client or invoice.');
+            }
+
+            if (! empty($data['discount']) && (float) $data['discount'] > 0 && (float) $invoice->discount == 0) {
+                $discount = (float) $data['discount'];
+                $invoice->update([
+                    'discount' => $discount,
+                    'total_amount' => max(0, (float) $invoice->total_amount - $discount),
+                    'due_amount' => max(0, (float) $invoice->due_amount - $discount),
+                ]);
+            }
+
+            $payment = $this->billingService->recordPayment($invoice, $data, $request->user());
+
+            $invoice->refresh();
+            if ((float) $invoice->due_amount <= 0 && $invoice->client && $invoice->client->status !== 'active') {
+                $invoice->client->update(['status' => 'active']);
+                $this->mikroTikService->toggleClientSecret($invoice->client, true, $request->user());
+            }
+
+            return back()
+                ->with('success', "Bill Received! Receipt #{$payment->receipt_number} of ৳".number_format((float) $payment->amount, 2).' recorded successfully.');
+        } catch (Throwable $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+    }
+
+    public function receipt(Payment $payment): View
+    {
+        $payment->load(['client.package', 'invoice', 'receiver']);
+        $company = $this->companySettings();
+
+        return view('billing.receipt', compact('payment', 'company'));
+    }
+
+    protected function companySettings(): array
+    {
+        return [
+            'name' => Setting::getValue('company_name', 'Smart ISP Bangladesh Ltd.'),
+            'tagline' => Setting::getValue('company_tagline', 'Reliable Fiber Broadband'),
+            'phone' => Setting::getValue('company_phone', '+880 1700-000100'),
+            'email' => Setting::getValue('company_email', 'support@smartisp.local'),
+            'address' => Setting::getValue('company_address', 'Dhaka, Bangladesh'),
+        ];
+    }
+}
