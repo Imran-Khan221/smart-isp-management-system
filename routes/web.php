@@ -18,7 +18,6 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('login'));
 
-// Authentication
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
@@ -31,7 +30,6 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-    // Profile & Notifications (shared across authenticated users)
     Route::get('/profile', [AuthController::class, 'profile'])->name('profile.edit');
     Route::put('/profile', [AuthController::class, 'updateProfile'])->name('profile.update');
     Route::put('/profile/password', [AuthController::class, 'updatePassword'])->name('profile.password');
@@ -40,13 +38,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/notifications/{notification}/read', [SystemController::class, 'markNotificationRead'])->name('notifications.read');
     Route::post('/notifications/read-all', [SystemController::class, 'markAllNotificationsRead'])->name('notifications.readAll');
 
-    // Staff Administration Routes
     Route::middleware('staff')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])
             ->middleware('permission:dashboard.view')
             ->name('dashboard');
 
-        // Customer Requests
         Route::prefix('requests')->name('requests.')->middleware('permission:requests.manage')->group(function () {
             Route::get('/', [CustomerRequestController::class, 'index'])->name('index');
             Route::get('/create', [CustomerRequestController::class, 'create'])->name('create');
@@ -55,7 +51,6 @@ Route::middleware('auth')->group(function () {
             Route::post('/{customerRequest}/reject', [CustomerRequestController::class, 'reject'])->name('reject');
         });
 
-        // Clients
         Route::prefix('clients')->name('clients.')->group(function () {
             Route::get('/', [ClientController::class, 'index'])->middleware('permission:clients.view')->name('index');
             Route::get('/left', [ClientController::class, 'leftClients'])->middleware('permission:clients.view')->name('left');
@@ -67,7 +62,6 @@ Route::middleware('auth')->group(function () {
             Route::delete('/{client}', [ClientController::class, 'destroy'])->middleware('permission:clients.manage')->name('destroy');
         });
 
-        // Packages
         Route::prefix('packages')->name('packages.')->group(function () {
             Route::get('/', [PackageController::class, 'index'])->middleware('permission:packages.view')->name('index');
             Route::get('/create', [PackageController::class, 'create'])->middleware('permission:packages.manage')->name('create');
@@ -77,7 +71,6 @@ Route::middleware('auth')->group(function () {
             Route::delete('/{package}', [PackageController::class, 'destroy'])->middleware('permission:packages.manage')->name('destroy');
         });
 
-        // Subscriptions
         Route::prefix('subscriptions')->name('subscriptions.')->middleware('permission:subscriptions.manage')->group(function () {
             Route::get('/', [SubscriptionController::class, 'index'])->name('index');
             Route::get('/create', [SubscriptionController::class, 'create'])->name('create');
@@ -86,7 +79,6 @@ Route::middleware('auth')->group(function () {
             Route::post('/{subscription}/cancel', [SubscriptionController::class, 'cancel'])->name('cancel');
         });
 
-        // Billing & Payments
         Route::prefix('billing')->name('billing.')->group(function () {
             Route::get('/', [BillingController::class, 'index'])->middleware('permission:invoices.view')->name('index');
             Route::post('/generate-monthly', [BillingController::class, 'generateMonthly'])->middleware('permission:invoices.manage')->name('generateMonthly');
@@ -105,7 +97,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/payments/{payment}/receipt', [BillingController::class, 'receipt'])->middleware('permission:invoices.view')->name('receipt');
         });
 
-        // MikroTik Servers
         Route::prefix('mikrotik')->name('mikrotik.')->group(function () {
             Route::get('/', [MikroTikController::class, 'index'])->middleware('permission:mikrotik.view')->name('index');
             Route::get('/servers', fn () => redirect()->route('mikrotik.index'))->middleware('permission:mikrotik.view');
@@ -127,7 +118,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/logs', [MikroTikController::class, 'logs'])->middleware('permission:mikrotik.view')->name('logs');
         });
 
-        // Support & Ticketing
         Route::prefix('support')->name('support.')->group(function () {
             Route::get('/categories', [SupportTicketController::class, 'categories'])->middleware('permission:tickets.manage')->name('categories');
             Route::post('/categories', [SupportTicketController::class, 'storeCategory'])->middleware('permission:tickets.manage')->name('categories.store');
@@ -141,7 +131,6 @@ Route::middleware('auth')->group(function () {
             Route::post('/{ticket}/status', [SupportTicketController::class, 'updateStatus'])->middleware('permission:tickets.manage')->name('status');
         });
 
-        // HR & Employees
         Route::prefix('employees')->name('employees.')->group(function () {
             Route::middleware('permission:employees.manage')->group(function () {
                 Route::get('/', [EmployeeController::class, 'index'])->name('index');
@@ -164,7 +153,6 @@ Route::middleware('auth')->group(function () {
                 ->name('tasks.status');
         });
 
-        // POP & Network Topology
         Route::prefix('pops')->name('pops.')->middleware('permission:pops.manage')->group(function () {
             Route::get('/', [PopController::class, 'index'])->name('index');
             Route::post('/', [PopController::class, 'store'])->name('store');
@@ -173,13 +161,11 @@ Route::middleware('auth')->group(function () {
             Route::get('/network-diagram', [PopController::class, 'networkDiagram'])->name('diagram');
         });
 
-        // Reports
         Route::prefix('reports')->name('reports.')->middleware('permission:reports.view')->group(function () {
             Route::get('/', [ReportController::class, 'index'])->name('index');
             Route::get('/export-due-invoices', [ReportController::class, 'exportDueInvoices'])->name('exportDue');
         });
 
-        // System Config, RBAC & Activity Logs
         Route::prefix('system')->name('system.')->group(function () {
             Route::get('/roles', [SystemController::class, 'roles'])->middleware('permission:roles.manage')->name('roles');
             Route::put('/roles/{role}/permissions', [SystemController::class, 'updateRolePermissions'])->middleware('permission:roles.manage')->name('roles.permissions');
@@ -189,7 +175,6 @@ Route::middleware('auth')->group(function () {
         });
     });
 
-    // Separate Customer Portal Routes
     Route::prefix('portal')->name('portal.')->middleware('customer')->group(function () {
         Route::get('/', [CustomerPortalController::class, 'dashboard'])->name('dashboard');
         Route::get('/profile', [CustomerPortalController::class, 'profile'])->name('profile');
