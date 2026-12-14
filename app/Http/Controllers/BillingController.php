@@ -3,24 +3,33 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Models\Employee;
 use App\Models\Invoice;
+use App\Models\Package;
 use App\Models\Payment;
 use App\Models\Pop;
+use App\Models\Server;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\BillingService;
+use App\Services\MikroTikService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class BillingController extends Controller
 {
-    public function __construct(protected BillingService $billingService) {}
+    public function __construct(
+        protected BillingService $billingService,
+        protected MikroTikService $mikroTikService
+    ) {}
 
     public function index(Request $request): View|StreamedResponse
     {
@@ -28,7 +37,7 @@ class BillingController extends Controller
             'client.user',
             'client.package',
             'client.pop',
-            'client.mikrotikServer',
+            'client.server',
             'subscription.package',
             'payments' => fn ($q) => $q->latest('payment_date'),
         ]);
@@ -58,6 +67,30 @@ class BillingController extends Controller
             $query->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId));
         }
 
+        if ($serverId = $request->string('server_id')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('server_id', $serverId));
+        }
+
+        if ($packageId = $request->string('package_id')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('package_id', $packageId));
+        }
+
+        if ($mikrotikStatus = $request->string('mikrotik_status')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('status', $mikrotikStatus));
+        }
+
+        if ($connType = $request->string('connection_type')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('connection_type', $connType));
+        }
+
+        if ($fromDate = $request->string('from_date')->toString()) {
+            $query->whereDate('due_date', '>=', $fromDate);
+        }
+
+        if ($toDate = $request->string('to_date')->toString()) {
+            $query->whereDate('due_date', '<=', $toDate);
+        }
+
         // Excel / CSV Export for Billing List
         if ($request->get('export') === 'excel') {
             $rows = (clone $query)->latest('invoice_date')->latest('id')->get();
@@ -79,19 +112,19 @@ class BillingController extends Controller
                         $c?->pppoe_username ?? $c?->user?->username ?? $c?->customer_id,
                         $c?->name,
                         $c?->phone,
-                        $c?->pop?->name ?? 'Default Zone',
-                        ucfirst($c?->connection_type ?? 'Home'),
-                        'Optical Fiber',
+                        $c?->zone ?: ($c?->pop?->name ?? 'Default Zone'),
+                        'Home',
+                        $c?->connection_type ?? 'Optical Fiber',
                         $c?->ip_address ?? '-',
-                        $pkg?->name ?? '-',
-                        $pkg ? ($pkg->download_speed.'Mbps') : '-',
+                        $pkg ? "{$pkg->name} (".number_format((float) $pkg->monthly_price, 0).')' : '-',
+                        $pkg?->mikrotik_profile ?: ($pkg ? $pkg->download_speed_mbps.'Mbps' : '-'),
                         $inv->due_date?->format('d M Y') ?? '-',
                         $inv->total_amount,
                         $inv->paid_amount,
                         $inv->tax_amount ?? 0,
                         $inv->due_amount,
-                        $lastPay?->payment_date?->format('d M Y') ?? '-',
-                        $c?->mikrotikServer?->name ?? 'Main-Server',
+                        $lastPay?->payment_date?->format('M-d-Y') ?? '-',
+                        $c?->server?->name ?? 'Main',
                         ucfirst($c?->status ?? 'active'),
                         strtoupper($inv->status),
                     ]);
@@ -102,6 +135,14 @@ class BillingController extends Controller
 
         $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100]) ? (int) $request->get('per_page') : 100;
         $invoices = $query->latest('invoice_date')->latest('id')->paginate($perPage)->withQueryString();
+
+        // Map cumulative due per client so BalanceDue shows total outstanding due
+        $clientIds = $invoices->pluck('client_id')->filter()->unique()->all();
+        $clientTotalDues = Invoice::whereIn('client_id', $clientIds)
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->selectRaw('client_id, SUM(due_amount) as total_due')
+            ->groupBy('client_id')
+            ->pluck('total_due', 'client_id');
 
         $currentMonth = $request->string('billing_month')->toString() ?: now()->format('Y-m');
 
@@ -115,10 +156,22 @@ class BillingController extends Controller
             'monthly_bill' => (float) Invoice::where('billing_month', $currentMonth)->sum('subtotal'),
         ];
 
-        $clients = Client::where('status', '!=', 'left')->orderBy('name')->get();
+        $clients = Client::with('package')->where('status', '!=', 'left')->orderBy('name')->get();
         $pops = Pop::orderBy('name')->get();
+        $servers = Server::orderBy('name')->get();
+        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $employees = Employee::where('status', 'active')->orderBy('name')->get();
 
-        return view('billing.index', compact('invoices', 'summary', 'clients', 'pops'));
+        return view('billing.index', compact(
+            'invoices',
+            'summary',
+            'clients',
+            'pops',
+            'servers',
+            'packages',
+            'employees',
+            'clientTotalDues'
+        ));
     }
 
     public function generateMonthly(Request $request): RedirectResponse
@@ -135,7 +188,131 @@ class BillingController extends Controller
         );
 
         return redirect()->route('billing.index', ['billing_month' => $data['billing_month']])
-            ->with('success', "Generated {$result['created']} invoice(s) for {$data['billing_month']} ({$result['skipped']} already existed).");
+            ->with('success', "Generated {$result['created']} package-based invoice(s) for {$data['billing_month']} ({$result['skipped']} already existed).");
+    }
+
+    public function toggleMikrotikStatus(Request $request, Client $client): JsonResponse|RedirectResponse
+    {
+        $enable = $request->boolean('enable', $client->status !== 'active');
+        $client->update(['status' => $enable ? 'active' : 'suspended']);
+
+        $mkResult = $this->mikroTikService->toggleClientSecret($client, $enable, $request->user());
+        $msg = $mkResult['success']
+            ? $mkResult['message']
+            : "Client status updated to ".($enable ? 'Active' : 'Disabled')." in software. ({$mkResult['message']})";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'enabled' => $enable,
+                'mikrotik_synced' => $mkResult['success'],
+                'message' => $msg,
+            ]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    public function extendDueDate(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $data = $request->validate([
+            'due_date' => ['required', 'date'],
+        ]);
+
+        $invoice->update([
+            'due_date' => $data['due_date'],
+            'status' => ((float) $invoice->due_amount > 0 && $invoice->status === 'overdue') ? 'unpaid' : $invoice->status,
+        ]);
+
+        ActivityLogger::log('invoice.date_extended', "Extended billing due date for {$invoice->invoice_number} to {$data['due_date']}", $invoice);
+
+        return back()->with('success', "Billing expiry date updated to ".Carbon::parse($data['due_date'])->format('d M Y').'.');
+    }
+
+    public function bulkAction(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'action' => ['required', 'string'],
+            'invoice_ids' => ['required', 'array', 'min:1'],
+            'invoice_ids.*' => ['integer', 'exists:invoices,id'],
+            'pop_id' => ['nullable', 'exists:pops,id'],
+            'package_id' => ['nullable', 'exists:packages,id'],
+            'employee_id' => ['nullable', 'exists:employees,id'],
+            'extend_days' => ['nullable', 'integer', 'min:1', 'max:60'],
+            'status_value' => ['nullable', 'string'],
+        ]);
+
+        $invoices = Invoice::with('client.server')->whereIn('id', $data['invoice_ids'])->get();
+        $count = 0;
+
+        foreach ($invoices as $inv) {
+            $client = $inv->client;
+            if (! $client) {
+                continue;
+            }
+
+            switch ($data['action']) {
+                case 'disable_clients':
+                    $client->update(['status' => 'suspended']);
+                    $this->mikroTikService->toggleClientSecret($client, false, $request->user());
+                    $count++;
+                    break;
+
+                case 'enable_clients':
+                    $client->update(['status' => 'active']);
+                    $this->mikroTikService->toggleClientSecret($client, true, $request->user());
+                    $count++;
+                    break;
+
+                case 'status_change':
+                    if (! empty($data['status_value'])) {
+                        $enable = $data['status_value'] === 'active';
+                        $client->update(['status' => $data['status_value']]);
+                        $this->mikroTikService->toggleClientSecret($client, $enable, $request->user());
+                        $count++;
+                    }
+                    break;
+
+                case 'zone_change':
+                    if (! empty($data['pop_id'])) {
+                        $pop = Pop::find($data['pop_id']);
+                        $client->update(['pop_id' => $pop->id, 'zone' => $pop->name]);
+                        $count++;
+                    }
+                    break;
+
+                case 'profile_change':
+                    if (! empty($data['package_id'])) {
+                        $pkg = Package::find($data['package_id']);
+                        $client->update(['package_id' => $pkg->id, 'monthly_fee' => $pkg->monthly_price]);
+                        $count++;
+                    }
+                    break;
+
+                case 'assign_employee':
+                    if (! empty($data['employee_id'])) {
+                        $client->update(['assigned_technician_id' => $data['employee_id']]);
+                        $count++;
+                    }
+                    break;
+
+                case 'extend_date':
+                    $days = (int) ($data['extend_days'] ?? 5);
+                    $baseDate = $inv->due_date ? Carbon::parse($inv->due_date) : now();
+                    $inv->update(['due_date' => $baseDate->addDays($days)->toDateString()]);
+                    $count++;
+                    break;
+
+                case 'sync_mikrotik':
+                    if ($client->server) {
+                        $this->mikroTikService->syncServer($client->server, $request->user());
+                        $count++;
+                    }
+                    break;
+            }
+        }
+
+        return back()->with('success', "Bulk action applied successfully to {$count} record(s).");
     }
 
     public function store(Request $request): RedirectResponse
@@ -342,6 +519,13 @@ class BillingController extends Controller
             }
 
             $payment = $this->billingService->recordPayment($invoice, $data, $request->user());
+
+            // Auto-enable client on MikroTik if due is cleared
+            $invoice->refresh();
+            if ((float) $invoice->due_amount <= 0 && $invoice->client && $invoice->client->status !== 'active') {
+                $invoice->client->update(['status' => 'active']);
+                $this->mikroTikService->toggleClientSecret($invoice->client, true, $request->user());
+            }
 
             return back()
                 ->with('success', "Bill Received! Receipt #{$payment->receipt_number} of ৳".number_format((float) $payment->amount, 2).' recorded successfully.');
