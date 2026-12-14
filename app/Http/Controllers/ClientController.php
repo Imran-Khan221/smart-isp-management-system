@@ -166,7 +166,8 @@ class ClientController extends Controller
             $payload['email'] = $staffUser->email;
         }
         if (Schema::hasColumn('employees', 'phone')) {
-            $payload['phone'] = $staffUser->phone ?? null;
+            $rawPhone = $staffUser->phone ?? '';
+            $payload['phone'] = trim((string) $rawPhone) !== '' ? (string) $rawPhone : '01700000000';
         }
 
         $emp = Employee::create($payload);
@@ -346,11 +347,8 @@ class ClientController extends Controller
     {
         $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
         $pops = Pop::orderBy('name')->get();
-        $zones = $this->getZoneOptions();
-        $servers = Server::orderBy('name')->get();
-        $employees = $this->getEmployeeOptions();
-        $nextCustomerId = $this->generateNextCustomerCode();
-        $mikrotikProfiles = Package::whereNotNull('mikrotik_profile')
+        $zones =$this->getZoneOptions();
+        $servers = Server::orderBy('name')->get();$employees = $this->getEmployeeOptions();$nextCustomerId = $this->generateNextCustomerCode();$mikrotikProfiles = Package::whereNotNull('mikrotik_profile')
             ->where('mikrotik_profile', '!=', '')
             ->distinct()
             ->pluck('mikrotik_profile')
@@ -379,17 +377,14 @@ class ClientController extends Controller
         ));
     }
 
-    public function edit(Request $request, Client $client): View
+    public function edit(Request $request, Client$client): View
     {
-        $this->ensureEmployeeAccess($request->user(), $client);
+        $this->ensureEmployeeAccess($request->user(),$client);
 
         $client->load(['user', 'package', 'pop', 'server']);
-        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
-        $pops = Pop::orderBy('name')->get();
-        $zones = $this->getZoneOptions();
-        $servers = Server::orderBy('name')->get();
-        $employees = $this->getEmployeeOptions();
-        $mikrotikProfiles = Package::whereNotNull('mikrotik_profile')
+        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();$pops = Pop::orderBy('name')->get();
+        $zones =$this->getZoneOptions();
+        $servers = Server::orderBy('name')->get();$employees = $this->getEmployeeOptions();$mikrotikProfiles = Package::whereNotNull('mikrotik_profile')
             ->where('mikrotik_profile', '!=', '')
             ->distinct()
             ->pluck('mikrotik_profile')
@@ -409,7 +404,7 @@ class ClientController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate([
+        $data =$request->validate([
             'customer_id' => ['nullable', 'string', 'max:50'],
             'name' => ['required', 'string', 'max:150'],
             'phone' => ['nullable', 'string', 'max:30'],
@@ -437,25 +432,22 @@ class ClientController extends Controller
         ]);
 
         $syncedToServer = false;
-        $syncNote = '';
-        $client = null;
+        $syncNote = '';$client = null;
 
         try {
             DB::beginTransaction();
 
             $package = Package::findOrFail($data['package_id']);
-            $customerCode = $this->generateNextCustomerCode();
+            $customerCode =$this->generateNextCustomerCode();
 
             $user = null;
             if (! empty($data['email'])) {
-                $user = User::where('email', $data['email'])->first();
+                $user = User::where('email',$data['email'])->first();
             }
 
             if (! $user) {
-                $baseUsername = Str::slug($data['pppoe_username'] ?: ('client-'.$customerCode), '-');
-                $username = $baseUsername !== '' ? $baseUsername : Str::lower(Str::random(8));
-                if (User::where('username', $username)->exists()) {
-                    $username .= '-'.Str::lower(Str::random(3));
+                $baseUsername = Str::slug($data['pppoe_username'] ?: ('client-'.$customerCode), '-');$username = $baseUsername !== '' ?$baseUsername : Str::lower(Str::random(8));
+                if (User::where('username', $username)->exists()) {$username .= '-'.Str::lower(Str::random(3));
                 }
 
                 $customerRoleId = Role::where('name', 'customer')->value('id')
@@ -471,21 +463,20 @@ class ClientController extends Controller
                 ]);
             }
 
-            $serverId = (! empty($data['server_id']) && is_numeric($data['server_id']) && Server::whereKey((int) $data['server_id'])->exists())
+            $serverId = (! empty($data['server_id']) && is_numeric($data['server_id']) && Server::whereKey((int)$data['server_id'])->exists())
                 ? (int) $data['server_id']
                 : null;
 
             $pop = (! empty($data['pop_id']) && is_numeric($data['pop_id'])) ? Pop::find((int) $data['pop_id']) : null;
             if (! $pop && ! empty($data['zone'])) {
-                $pop = Pop::where('name', $data['zone'])->first();
+                $pop = Pop::where('name',$data['zone'])->first();
             }
-            $subZoneLabel = $data['sub_zone'] ?? ((! empty($data['pop_id']) && ! is_numeric($data['pop_id'])) ? $data['pop_id'] : null);
-            $zoneName = $data['zone'] ?: ($pop?->name ?? 'General');
+            $subZoneLabel =$data['sub_zone'] ?? ((! empty($data['pop_id']) && ! is_numeric($data['pop_id'])) ? $data['pop_id'] : null);$zoneName = $data['zone'] ?: ($pop?->name ?? 'General');
             $areaName = $data['area'] ?? $subZoneLabel;
 
-            $rawTechId = $data['assigned_technician_id'] ?? null;
+            $rawTechId =$data['assigned_technician_id'] ?? null;
             if (empty($rawTechId) && ! $this->isAdminUser($request->user())) {
-                $rawTechId = $request->user()?->id;
+                $rawTechId =$request->user()?->id;
             }
             $technicianId = $this->resolveValidTechnicianId($rawTechId);
 
@@ -513,12 +504,8 @@ class ClientController extends Controller
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            if (! empty($data['mikrotik_profile']) && $package->mikrotik_profile !== $data['mikrotik_profile']) {
-                $package->update(['mikrotik_profile' => $data['mikrotik_profile']]);
-            }
-
             try {
-                $this->billingService->generateMonthlyInvoices(now()->format('Y-m'), $client->id, $request->user());
+                $this->billingService->generateMonthlyInvoices(now()->format('Y-m'), $client->id,$request->user());
             } catch (Throwable) {
                 // Ignore duplicate invoice if already created
             }
@@ -534,10 +521,8 @@ class ClientController extends Controller
 
         if ($client && $client->server_id && strcasecmp($client->connection_type, 'PPPoE') === 0) {
             try {
-                $syncedToServer = $this->syncPppoeWithServer(
-                    $client,
-                    $package,
-                    $data['mikrotik_profile'] ?? null,
+                $syncedToServer = $this->syncPppoeWithServer($client,
+                    $package,$data['mikrotik_profile'] ?? null,
                     $data['remote_address'] ?? null,
                     $request->user()
                 );
@@ -546,17 +531,17 @@ class ClientController extends Controller
             }
         }
 
-        $serverMsg = $syncedToServer ? ' PPPoE synced to server.' : $syncNote;
+        $serverMsg =$syncedToServer ? ' PPPoE synced to server.' : $syncNote;
 
         return redirect()->route('clients.index')
             ->with('success', "Client {$client->name} (Code #{$client->customer_id}) added successfully.{$serverMsg}");
     }
 
-    public function update(Request $request, Client $client): RedirectResponse
+    public function update(Request $request, Client$client): RedirectResponse
     {
-        $this->ensureEmployeeAccess($request->user(), $client);
+        $this->ensureEmployeeAccess($request->user(),$client);
 
-        $data = $request->validate([
+        $data =$request->validate([
             'name' => ['required', 'string', 'max:150'],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:150'],
@@ -579,15 +564,15 @@ class ClientController extends Controller
             'assigned_technician_id' => ['nullable'],
         ]);
 
-        $serverId = (! empty($data['server_id']) && is_numeric($data['server_id']) && Server::whereKey((int) $data['server_id'])->exists())
+        $serverId = (! empty($data['server_id']) && is_numeric($data['server_id']) && Server::whereKey((int)$data['server_id'])->exists())
             ? (int) $data['server_id']
             : $client->server_id;
 
-        $popId = (! empty($data['pop_id']) && is_numeric($data['pop_id']) && Pop::whereKey((int) $data['pop_id'])->exists())
+        $popId = (! empty($data['pop_id']) && is_numeric($data['pop_id']) && Pop::whereKey((int)$data['pop_id'])->exists())
             ? (int) $data['pop_id']
             : $client->pop_id;
 
-        $technicianId = array_key_exists('assigned_technician_id', $data)
+        $technicianId = array_key_exists('assigned_technician_id',$data)
             ? $this->resolveValidTechnicianId($data['assigned_technician_id'])
             : $client->assigned_technician_id;
 
@@ -611,17 +596,11 @@ class ClientController extends Controller
             'notes' => $data['notes'] ?? $client->notes,
         ]);
 
-        if (! empty($data['mikrotik_profile']) && $client->package) {
-            $client->package->update(['mikrotik_profile' => $data['mikrotik_profile']]);
-        }
-
-        if ($client->server_id && strcasecmp((string) $client->connection_type, 'PPPoE') === 0 && $client->package) {
+        if ($client->server_id && strcasecmp((string) $client->connection_type, 'PPPoE') === 0 &&$client->package) {
             try {
                 $this->syncPppoeWithServer(
-                    $client,
-                    $client->package,
-                    $data['mikrotik_profile'] ?? $client->package->mikrotik_profile,
-                    $data['remote_address'] ?? null,
+                    $client,$client->package,
+                    $data['mikrotik_profile'] ?? ($client->package->mikrotik_profile ?: $client->package->name),$data['remote_address'] ?? null,
                     $request->user()
                 );
             } catch (Throwable) {
@@ -635,13 +614,12 @@ class ClientController extends Controller
             ->with('success', "Client {$client->name} updated successfully.");
     }
 
-    public function destroy(Request $request, Client $client): RedirectResponse
+    public function destroy(Request $request, Client$client): RedirectResponse
     {
-        $this->ensureEmployeeAccess($request->user(), $client);
+        $this->ensureEmployeeAccess($request->user(),$client);
 
-        $name = $client->name;
-        ActivityLogger::log('client.deleted', "Deleted client {$name} (Code #{$client->customer_id})", $client);
-        $client->delete();
+        $name =$client->name;
+        ActivityLogger::log('client.deleted', "Deleted client {$name} (Code #{$client->customer_id})", $client);$client->delete();
 
         return redirect()->route('clients.index')
             ->with('success', "Client {$name} removed successfully.");
