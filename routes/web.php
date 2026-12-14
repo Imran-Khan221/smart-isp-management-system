@@ -104,6 +104,7 @@ Route::middleware('auth')->group(function () {
         // MikroTik Servers
         Route::prefix('mikrotik')->name('mikrotik.')->group(function () {
             Route::get('/', [MikroTikController::class, 'index'])->middleware('permission:mikrotik.view')->name('index');
+            Route::get('/servers', fn () => redirect()->route('mikrotik.index'))->middleware('permission:mikrotik.view');
             Route::post('/servers', [MikroTikController::class, 'store'])->middleware('permission:mikrotik.manage')->name('store');
             Route::get('/servers/{server}/edit', [MikroTikController::class, 'edit'])->middleware('permission:mikrotik.manage')->name('edit');
             Route::put('/servers/{server}', [MikroTikController::class, 'update'])->middleware('permission:mikrotik.manage')->name('update');
