@@ -141,7 +141,7 @@
     $zoneList = array_values(array_unique(array_merge($zoneBase, $defaultZones)));
     $defaultSubZones = ['Block-A', 'Block-B', 'Block-C', 'Block-D', 'Section-1', 'Section-2', 'Section-6', 'Section-7', 'Road-01', 'Road-05', 'Main Road'];
 
-    $nextCode = isset($nextCustomerId) ? $nextCustomerId : '';
+    $autoCode = (isset($nextCustomerId) && $nextCustomerId !== '') ? $nextCustomerId : '1';
     $prefillZone = isset($prefillData['zone']) ? $prefillData['zone'] : '';
     $prefillPackageId = isset($prefillData['package_id']) ? $prefillData['package_id'] : '';
 @endphp
@@ -150,24 +150,25 @@
     <div class="d-flex align-items-center gap-2">
         <i class="bi bi-person-plus-fill fs-4 text-primary"></i>
         <h4 class="fw-bold mb-0">Add New Client</h4>
-        <span class="text-muted small">Register Subscriber &amp; Network Profile</span>
+        <span class="text-muted small">Auto Code (#{{ $autoCode }}) &amp; Auto-Sync PPPoE to Server</span>
     </div>
     <x-breadcrumbs :items="['Client' => route('clients.index'), 'Add New' => null]" />
 </div>
 
 <form action="{{ route('clients.store') }}" method="POST">
     @csrf
+    <input type="hidden" name="customer_id" value="{{ $autoCode }}">
 
     {{-- SECTION 1: Personal & Contact Information --}}
     <div class="saas-card mb-4">
         <div class="section-banner-navy">
             <div class="title"><i class="bi bi-person-badge-fill"></i> Personal &amp; Contact Information</div>
-            <div class="subtitle">Fill Up Required(<span class="text-danger fw-bold">*</span>) Field Data (Other fields are optional)</div>
+            <div class="subtitle">Auto Client Code starts from 1 (#{{ $autoCode }}) &bull; Fill Up Required(<span class="text-danger fw-bold">*</span>) Field Data</div>
         </div>
         <div class="p-4 row g-3">
             <div class="col-md-2">
-                <label class="field-label-upper">C.CODE / ID (AUTO / MANUAL)</label>
-                <input type="text" name="customer_id" class="form-control form-pill-input fw-bold" value="{{ old('customer_id', $nextCode) }}" placeholder="Auto or Manual">
+                <label class="field-label-upper">C.CODE (AUTO)</label>
+                <input type="text" class="form-control form-pill-input fw-bold" value="{{ $autoCode }}" readonly>
             </div>
             <div class="col-md-4">
                 <label class="field-label-upper">CUSTOMER NAME <span class="text-danger">*</span></label>
@@ -226,13 +227,13 @@
     <div class="saas-card mb-4">
         <div class="section-banner-navy">
             <div class="title"><i class="bi bi-wifi"></i> Network &amp; Product Information</div>
-            <div class="subtitle">Fill Up All Required(<span class="text-danger fw-bold">*</span>) Field Data</div>
+            <div class="subtitle">Select Server &amp; PPPoE to Auto-Sync Connection Line to Selected Server</div>
         </div>
         <div class="p-4 row g-3">
             <div class="col-md-4">
-                <label class="field-label-upper">SERVER <span class="text-danger">*</span></label>
+                <label class="field-label-upper">SERVER (AUTO PPPoE SYNC) <span class="text-danger">*</span></label>
                 <select name="server_id" id="serverSelect" class="form-select form-pill-select">
-                    <option value="">Select</option>
+                    <option value="">Select Server</option>
                     <?php foreach ($serverList as $srv) {
                         $sel = (old('server_id') == $srv->id) ? ' selected' : '';
                         echo '<option value="'.$srv->id.'"'.$sel.'>'.e($srv->name).' ('.e($srv->host).')</option>';
@@ -241,7 +242,8 @@
             </div>
             <div class="col-md-4">
                 <label class="field-label-upper">PROTOCOL TYPE <span class="text-danger">*</span></label>
-                <select name="connection_type" class="form-select form-pill-select" required>
+                <select name="connection_type" id="protocolTypeSelect" class="form-select form-pill-select" required>
+                    <option value="">Select</option>
                     <option value="PPPoE" @selected(old('connection_type', 'PPPoE') === 'PPPoE')>PPPoE</option>
                     <option value="Static IP" @selected(old('connection_type') === 'Static IP')>Static IP</option>
                     <option value="Hotspot" @selected(old('connection_type') === 'Hotspot')>Hotspot</option>
@@ -266,15 +268,15 @@
                     SUB ZONE
                     <a href="{{ route('pops.index', ['tab' => 'sub-zone']) }}" target="_blank" class="badge-mini-plus">+ SUB ZONE</a>
                 </label>
-                <select name="pop_id" id="subZoneSelect" class="form-select form-pill-select">
+                <select name="sub_zone" id="subZoneSelect" class="form-select form-pill-select">
                     <option value="">Select</option>
                     <?php foreach ($popList as $pop) {
-                        $sel = (old('pop_id') == $pop->id) ? ' selected' : '';
+                        $sel = (old('sub_zone') === $pop->name) ? ' selected' : '';
                         $areaText = !empty($pop->area) ? ' ('.e($pop->area).')' : '';
-                        echo '<option value="'.$pop->id.'" data-zone-name="'.e($pop->name).'"'.$sel.'>'.e($pop->name).$areaText.'</option>';
+                        echo '<option value="'.e($pop->name).'" data-zone-name="'.e($pop->name).'"'.$sel.'>'.e($pop->name).$areaText.'</option>';
                     } ?>
                     <?php foreach ($defaultSubZones as $subZone) {
-                        $sel = (old('pop_id') === $subZone) ? ' selected' : '';
+                        $sel = (old('sub_zone') === $subZone) ? ' selected' : '';
                         echo '<option value="'.e($subZone).'"'.$sel.'>'.e($subZone).'</option>';
                     } ?>
                 </select>
@@ -294,6 +296,7 @@
             <div class="col-md-4">
                 <label class="field-label-upper">CONNECTION TYPE <span class="text-danger">*</span></label>
                 <select class="form-select form-pill-select">
+                    <option value="">Select</option>
                     <option value="Optical Fiber" selected>Optical Fiber</option>
                     <option value="UTP Cable">UTP Cable</option>
                     <option value="Wireless">Wireless</option>
@@ -340,7 +343,7 @@
             </div>
             <div class="col-md-3">
                 <label class="field-label-upper">PURCHASE DATE</label>
-                <input type="date" class="form-control form-pill-input">
+                <input type="date" class="form-control form-pill-input" placeholder="DD/MM/YYYY">
             </div>
         </div>
     </div>
@@ -389,7 +392,8 @@
                     <a href="{{ route('system.settings', ['tab' => 'client-type']) }}" target="_blank" class="badge-mini-plus">+ CLIENT TYPE</a>
                 </label>
                 <select class="form-select form-pill-select">
-                    <option value="Home">Home</option>
+                    <option value="">Select</option>
+                    <option value="Home" selected>Home</option>
                     <option value="Corporate">Corporate</option>
                     <option value="VIP">VIP / Free</option>
                 </select>
@@ -409,26 +413,26 @@
             </div>
 
             <div class="col-md-2">
-                <label class="field-label-upper">USERNAME/IP <span class="text-danger">*</span></label>
+                <label class="field-label-upper">PPPoE USERNAME/IP <span class="text-danger">*</span></label>
                 <input type="text" name="pppoe_username" class="form-control form-pill-input" placeholder="PPPoE ID" value="{{ old('pppoe_username') }}" required>
             </div>
             <div class="col-md-3">
                 <label class="field-label-upper">REMOTEADDRESS</label>
-                <input type="text" class="form-control form-pill-input" placeholder="Optional IP">
+                <input type="text" name="remote_address" class="form-control form-pill-input" placeholder="Optional IP" value="{{ old('remote_address') }}">
             </div>
             <div class="col-md-2">
                 <label class="field-label-upper">PASSWORD <span class="text-danger">*</span></label>
                 <input type="text" name="pppoe_password" class="form-control form-pill-input" placeholder="Secret" value="{{ old('pppoe_password', '123456') }}" required>
             </div>
             <div class="col-md-2">
-                <label class="field-label-upper">JOINING DATE <span class="text-danger">*</span></label>
-                <input type="date" name="installation_date" class="form-control form-pill-input" value="{{ old('installation_date', now()->toDateString()) }}">
+                <label class="field-label-upper">JOINING DATE (NO RELATION IN BILLING) <span class="text-danger">*</span></label>
+                <input type="date" name="installation_date" class="form-control form-pill-input" placeholder="DD/MM/YYYY" value="{{ old('installation_date', now()->toDateString()) }}">
             </div>
 
             <div class="col-md-3">
                 <label class="field-label-upper">MONTHLY BILL <span class="text-danger">*</span></label>
                 <div class="d-flex align-items-center gap-2">
-                    <input type="number" step="0.01" min="0" name="monthly_fee" id="monthlyFeeInput" class="form-control form-pill-input fw-bold" placeholder="Auto from package" value="{{ old('monthly_fee') }}" readonly required>
+                    <input type="number" step="0.01" min="0" name="monthly_fee" id="monthlyFeeInput" class="form-control form-pill-input fw-bold" placeholder="Provide client monthly bill amount." value="{{ old('monthly_fee') }}" readonly required>
                     <button type="button" id="toggleEditBillBtn" class="btn btn-link p-0 text-dark" title="Click to edit/adjust Monthly Bill">
                         <i class="bi bi-pencil-square fs-5"></i>
                     </button>
@@ -509,7 +513,7 @@
         <div class="px-4 pb-4 d-flex justify-content-end gap-2">
             <a href="{{ route('clients.index') }}" class="btn btn-danger rounded-pill px-4">Cancel</a>
             <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold" style="background-color: #16324f; border: none;">
-                <i class="bi bi-check-circle me-1"></i> Save Client
+                <i class="bi bi-check-circle me-1"></i> Save &amp; Sync Client
             </button>
         </div>
     </div>
