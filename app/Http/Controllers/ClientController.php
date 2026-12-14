@@ -166,7 +166,6 @@ class ClientController extends Controller
             'updated_at' => now(),
         ];
 
-        // Dynamically fill any remaining NOT NULL columns in employees table
         $columns = Schema::getColumns('employees');
         $validColumnNames = [];
         foreach ($columns as $col) {
@@ -189,7 +188,6 @@ class ClientController extends Controller
             }
         }
 
-        // Keep only columns that actually exist in the employees table
         $insertData = array_intersect_key($payload, array_flip($validColumnNames));
 
         return (int) DB::table('employees')->insertGetId($insertData);
@@ -509,12 +507,15 @@ class ClientController extends Controller
                 $rawTechId = $request->user()?->id;
             }
             $technicianId = $this->resolveValidTechnicianId($rawTechId);
+            $phoneValue = (isset($data['phone']) && trim((string) $data['phone']) !== '')
+                ? trim((string) $data['phone'])
+                : '01700000000';
 
             $client = Client::create([
                 'user_id' => $user->id,
                 'customer_id' => $customerCode,
                 'name' => $data['name'],
-                'phone' => $data['phone'] ?? null,
+                'phone' => $phoneValue,
                 'email' => $data['email'] ?? $user->email,
                 'nid_number' => $data['nid_number'] ?? null,
                 'area' => $areaName,
@@ -608,9 +609,13 @@ class ClientController extends Controller
             ? $this->resolveValidTechnicianId($data['assigned_technician_id'])
             : $client->assigned_technician_id;
 
+        $phoneValue = (isset($data['phone']) && trim((string) $data['phone']) !== '')
+            ? trim((string) $data['phone'])
+            : ($client->phone ?: '01700000000');
+
         $client->update([
             'name' => $data['name'],
-            'phone' => $data['phone'] ?? $client->phone,
+            'phone' => $phoneValue,
             'email' => $data['email'] ?? $client->email,
             'nid_number' => $data['nid_number'] ?? $client->nid_number,
             'area' => $data['area'] ?? ($data['sub_zone'] ?? $client->area),
