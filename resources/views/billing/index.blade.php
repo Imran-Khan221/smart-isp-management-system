@@ -8,7 +8,7 @@
         background-color: #16324f;
         color: #ffffff;
         border-radius: 20px;
-        padding: 5px 14px;
+        padding: 5px 13px;
         font-size: 11.5px;
         font-weight: 600;
         border: none;
@@ -17,16 +17,14 @@
         gap: 6px;
         transition: all 0.2s;
         text-decoration: none;
+        cursor: pointer;
     }
-    .btn-pill-navy:hover {
-        background-color: #0d2136;
-        color: #ffffff;
-    }
+    .btn-pill-navy:hover { background-color: #0d2136; color: #ffffff; }
     .btn-pill-slate {
         background-color: #4f6478;
         color: #ffffff;
         border-radius: 20px;
-        padding: 5px 14px;
+        padding: 5px 13px;
         font-size: 11.5px;
         font-weight: 600;
         border: none;
@@ -34,41 +32,14 @@
         align-items: center;
         gap: 6px;
         transition: all 0.2s;
+        cursor: pointer;
     }
-    .btn-pill-slate:hover {
-        background-color: #3a4b5c;
-        color: #ffffff;
-    }
-    .card-grad-blue {
-        background: linear-gradient(135deg, #0099cc 0%, #26c6da 100%);
-        color: #fff;
-        border-radius: 6px;
-        overflow: hidden;
-    }
-    .card-grad-teal {
-        background: linear-gradient(135deg, #1aa3a3 0%, #26b899 100%);
-        color: #fff;
-        border-radius: 6px;
-        overflow: hidden;
-    }
-    .card-grad-purple {
-        background: linear-gradient(135deg, #7e57c2 0%, #64b5f6 100%);
-        color: #fff;
-        border-radius: 6px;
-        overflow: hidden;
-    }
-    .card-grad-dark {
-        background: linear-gradient(135deg, #454a52 0%, #5c636e 100%);
-        color: #fff;
-        border-radius: 6px;
-        overflow: hidden;
-    }
-    .stat-card-footer {
-        background: rgba(0, 0, 0, 0.14);
-        font-size: 11px;
-        padding: 4px 10px;
-        text-align: center;
-    }
+    .btn-pill-slate:hover { background-color: #3a4b5c; color: #ffffff; }
+    .card-grad-blue { background: linear-gradient(135deg, #0099cc 0%, #26c6da 100%); color: #fff; border-radius: 6px; overflow: hidden; }
+    .card-grad-teal { background: linear-gradient(135deg, #1aa3a3 0%, #26b899 100%); color: #fff; border-radius: 6px; overflow: hidden; }
+    .card-grad-purple { background: linear-gradient(135deg, #7e57c2 0%, #64b5f6 100%); color: #fff; border-radius: 6px; overflow: hidden; }
+    .card-grad-dark { background: linear-gradient(135deg, #454a52 0%, #5c636e 100%); color: #fff; border-radius: 6px; overflow: hidden; }
+    .stat-card-footer { background: rgba(0, 0, 0, 0.14); font-size: 11px; padding: 4px 10px; text-align: center; }
     .table-billing-list thead th {
         background-color: #16324f !important;
         color: #ffffff !important;
@@ -77,31 +48,20 @@
         white-space: nowrap;
         vertical-align: middle;
         border-color: #24466b;
-        padding: 9px 8px;
+        padding: 9px 7px;
+        text-align: center;
     }
     .table-billing-list tbody td {
         font-size: 12px;
         vertical-align: middle;
         white-space: nowrap;
-        padding: 7px 8px;
+        padding: 7px 7px;
+        text-align: center;
     }
-    .status-dot-green {
-        display: inline-block;
-        width: 10px;
-        height: 10px;
-        background-color: #16a34a;
-        border-radius: 50%;
-    }
-    .status-dot-red {
-        display: inline-block;
-        width: 10px;
-        height: 10px;
-        background-color: #dc2626;
-        border-radius: 50%;
-    }
-    @media print {
-        .no-print { display: none !important; }
-    }
+    .status-dot-green { display: inline-block; width: 10px; height: 10px; background-color: #22c55e; border-radius: 50%; }
+    .status-dot-red { display: inline-block; width: 10px; height: 10px; background-color: #ef4444; border-radius: 50%; }
+    .mk-switch { width: 2.4em !important; height: 1.25em !important; cursor: pointer; }
+    @media print { .no-print { display: none !important; } }
 </style>
 @endpush
 
@@ -116,7 +76,7 @@
 </div>
 
 <div class="saas-card p-3 mb-3">
-    {{-- Top Bulk & Quick Action Pill Buttons (3 Rows matching reference) --}}
+    {{-- Top Action Pill Buttons --}}
     <div class="d-flex flex-wrap gap-2 mb-3 no-print">
         <a href="{{ request()->fullUrlWithQuery(['export' => 'excel']) }}" class="btn-pill-navy">
             <i class="bi bi-file-earmark-excel"></i> Generate Excel
@@ -131,40 +91,37 @@
             <button type="button" class="btn-pill-navy" data-bs-toggle="modal" data-bs-target="#createSingleInvoiceModal">
                 <i class="bi bi-plus-circle"></i> Create Single Bill
             </button>
+            <button type="button" class="btn-pill-navy" onclick="submitDirectBulk('sync_mikrotik')">
+                <i class="bi bi-arrow-repeat"></i> Sync Clients &amp; Servers
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="submitDirectBulk('disable_clients')">
+                <i class="bi bi-slash-circle"></i> Disable Selected Clients
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="openBulkModal('status_change', 'Bulk Status Change')">
+                <i class="bi bi-arrow-left-right"></i> Bulk Status Change
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="openBulkModal('zone_change', 'Bulk Zone Change')">
+                <i class="bi bi-geo-alt"></i> Bulk Zone Change
+            </button>
+            <button type="button" class="btn-pill-slate" onclick="submitDirectBulk('enable_clients')">
+                <i class="bi bi-check-circle"></i> Enable Selected Clients
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="downloadSelectedInvoices()">
+                <i class="bi bi-download"></i> Download Invoice
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="openBulkModal('assign_employee', 'Assign To Employee')">
+                <i class="bi bi-person-check"></i> Assign To Employee
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="openBulkModal('extend_date', 'Bulk Billing Date Extend')">
+                <i class="bi bi-calendar-plus"></i> Bulk Billing Date Extend
+            </button>
+            <button type="button" class="btn-pill-navy" onclick="openBulkModal('profile_change', 'Bulk Profile / Package Change')">
+                <i class="bi bi-sliders"></i> Bulk Profile Change
+            </button>
         @endif
-        <button type="button" class="btn-pill-navy" onclick="triggerBulk('Disable Selected Clients')">
-            <i class="bi bi-slash-circle"></i> Disable Selected Clients
-        </button>
-        <button type="button" class="btn-pill-navy" onclick="triggerBulk('Bulk Status Change')">
-            <i class="bi bi-arrow-left-right"></i> Bulk Status Change
-        </button>
-        <button type="button" class="btn-pill-navy" onclick="triggerBulk('Bulk Zone Change')">
-            <i class="bi bi-geo-alt"></i> Bulk Zone Change
-        </button>
-        <button type="button" class="btn-pill-slate" onclick="triggerBulk('Enable Selected Clients')">
-            <i class="bi bi-check-circle"></i> Enable Selected Clients
-        </button>
-        <button type="button" class="btn-pill-navy" onclick="triggerBulk('Download Invoice')">
-            <i class="bi bi-download"></i> Download Invoice
-        </button>
-        <button type="button" class="btn-pill-navy" onclick="triggerBulk('SMS Selected Clients')">
-            <i class="bi bi-chat-dots"></i> SMS Selected Clients
-        </button>
-        <button type="button" class="btn-pill-navy" onclick="triggerBulk('Email Selected Clients')">
-            <i class="bi bi-envelope"></i> Email Selected Clients
-        </button>
-        <button type="button" class="btn-pill-navy" onclick="triggerBulk('Info To Mikrotik')">
-            <i class="bi bi-router"></i> Info To Mikrotik
-        </button>
-        <button type="button" class="btn-pill-navy" onclick="triggerBulk('Assign To Employee')">
-            <i class="bi bi-person-check"></i> Assign To Employee
-        </button>
-        <button type="button" class="btn-pill-navy" onclick="triggerBulk('Bulk Billing Date Extend')">
-            <i class="bi bi-calendar-plus"></i> Bulk Billing Date Extend
-        </button>
     </div>
 
-    {{-- 7 Summary Gradient Cards (4 on top row, 3 on bottom row) --}}
+    {{-- 7 Summary Gradient Cards --}}
     <div class="row g-3 mb-3">
         <div class="col-md-3 col-sm-6">
             <div class="card-grad-blue shadow-sm">
@@ -263,52 +220,91 @@
         </div>
     </div>
 
-    {{-- Centered "Show v" Filter Toggle Button --}}
-    <div class="text-center mb-3 no-print">
-        <button class="btn-pill-navy px-4" type="button" data-bs-toggle="collapse" data-bs-target="#advancedBillingFilters" aria-expanded="{{ request()->anyFilled(['billing_month', 'status', 'pop_id']) ? 'true' : 'false' }}">
-            Show <i class="bi bi-chevron-down"></i>
-        </button>
-    </div>
-
-    {{-- Collapsible Advanced Filters --}}
-    <div class="collapse {{ request()->anyFilled(['billing_month', 'status', 'pop_id']) ? 'show' : '' }} mb-3 no-print" id="advancedBillingFilters">
+    {{-- Multi-Select Advanced Filters (Matching Reference) --}}
+    <div class="collapse {{ request()->anyFilled(['billing_month', 'status', 'pop_id', 'server_id', 'package_id', 'mikrotik_status', 'connection_type', 'from_date', 'to_date']) ? 'show' : '' }} mb-3 no-print" id="advancedBillingFilters">
         <form method="GET" action="{{ route('billing.index') }}" class="row g-2 p-3 bg-light rounded border small">
-            <div class="col-md-3">
-                <label class="form-label fw-bold mb-1">BILLING MONTH</label>
-                <input type="month" name="billing_month" class="form-control form-control-sm" value="{{ request('billing_month') }}">
+            <div class="col-md-2 col-sm-6">
+                <label class="form-label fw-bold mb-1">SERVER</label>
+                <select name="server_id" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                    @foreach($servers as $srv)
+                        <option value="{{ $srv->id }}" @selected(request('server_id') == $srv->id)>{{ $srv->name }}</option>
+                    @endforeach
+                </select>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2 col-sm-6">
+                <label class="form-label fw-bold mb-1">PROTOCOL TYPE</label>
+                <select name="connection_type" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                    <option value="PPPoE" @selected(request('connection_type') === 'PPPoE')>PPPoE</option>
+                    <option value="Static IP" @selected(request('connection_type') === 'Static IP')>Static IP</option>
+                    <option value="Hotspot" @selected(request('connection_type') === 'Hotspot')>Hotspot</option>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="form-label fw-bold mb-1">PACKAGE / PROFILE</label>
+                <select name="package_id" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                    @foreach($packages as $pkg)
+                        <option value="{{ $pkg->id }}" @selected(request('package_id') == $pkg->id)>{{ $pkg->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
+                <label class="form-label fw-bold mb-1">ZONE / POP</label>
+                <select name="pop_id" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                    @foreach($pops as $pop)
+                        <option value="{{ $pop->id }}" @selected(request('pop_id') == $pop->id)>{{ $pop->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6">
                 <label class="form-label fw-bold mb-1">BILLING STATUS</label>
                 <select name="status" class="form-select form-select-sm">
-                    <option value="">All Status</option>
+                    <option value="">Select</option>
                     <option value="paid" @selected(request('status') === 'paid')>Paid</option>
                     <option value="unpaid" @selected(request('status') === 'unpaid')>Due / Unpaid</option>
                     <option value="partial" @selected(request('status') === 'partial')>Partial</option>
                     <option value="overdue" @selected(request('status') === 'overdue')>Overdue</option>
                 </select>
             </div>
-            <div class="col-md-3">
-                <label class="form-label fw-bold mb-1">ZONE / POP</label>
-                <select name="pop_id" class="form-select form-select-sm">
-                    <option value="">All Zones</option>
-                    @foreach($pops as $pop)
-                        <option value="{{ $pop->id }}" @selected(request('pop_id') == $pop->id)>{{ $pop->name }}</option>
-                    @endforeach
+            <div class="col-md-2 col-sm-6">
+                <label class="form-label fw-bold mb-1">MIKROTIK STATUS</label>
+                <select name="mikrotik_status" class="form-select form-select-sm">
+                    <option value="">Select</option>
+                    <option value="active" @selected(request('mikrotik_status') === 'active')>Enabled (Active)</option>
+                    <option value="suspended" @selected(request('mikrotik_status') === 'suspended')>Disabled (Suspended)</option>
                 </select>
             </div>
-            <div class="col-md-3 d-flex align-items-end gap-2">
+            <div class="col-md-3 col-sm-6">
+                <label class="form-label fw-bold mb-1">BILLING MONTH</label>
+                <input type="month" name="billing_month" class="form-control form-control-sm" value="{{ request('billing_month') }}">
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <label class="form-label fw-bold mb-1">FROM EX.DATE</label>
+                <input type="date" name="from_date" class="form-control form-control-sm" value="{{ request('from_date') }}">
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <label class="form-label fw-bold mb-1">TO EX.DATE</label>
+                <input type="date" name="to_date" class="form-control form-control-sm" value="{{ request('to_date') }}">
+            </div>
+            <div class="col-md-3 col-sm-6 d-flex align-items-end gap-2">
                 <button type="submit" class="btn btn-primary btn-sm w-100">Apply Filter</button>
                 <a href="{{ route('billing.index') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
             </div>
         </form>
     </div>
 
+    {{-- Centered Show/Hide Toggle Button --}}
+    <div class="text-center mb-3 no-print">
+        <button class="btn-pill-navy px-4" type="button" id="filterToggleBtn" data-bs-toggle="collapse" data-bs-target="#advancedBillingFilters">
+            <span>Show</span> <i class="bi bi-chevron-down"></i>
+        </button>
+    </div>
+
     {{-- Show Entries & Search Bar --}}
     <form method="GET" action="{{ route('billing.index') }}" id="billingSearchForm" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small no-print">
-        <input type="hidden" name="billing_month" value="{{ request('billing_month') }}">
-        <input type="hidden" name="status" value="{{ request('status') }}">
-        <input type="hidden" name="pop_id" value="{{ request('pop_id') }}">
-
         <div class="d-flex align-items-center gap-2">
             <span class="text-muted fw-semibold">SHOW</span>
             <select name="per_page" class="form-select form-select-sm" style="width: 75px;" onchange="this.form.submit()">
@@ -325,12 +321,12 @@
         </div>
     </form>
 
-    {{-- Full Columns Billing List Table --}}
+    {{-- Full Columns Billing List Table (Exact Match to Reference) --}}
     <div class="table-responsive">
         <table class="table table-bordered table-hover table-billing-list mb-0" id="billingListTable">
             <thead>
                 <tr>
-                    <th class="text-center no-print"><input type="checkbox" id="selectAllBillingRows" class="form-check-input"></th>
+                    <th class="no-print"><input type="checkbox" id="selectAllBillingRows" class="form-check-input"></th>
                     <th>C.Code</th>
                     <th>ID/IP <i class="bi bi-arrow-down-up small opacity-75"></i></th>
                     <th>Cus. Name</th>
@@ -351,7 +347,7 @@
                     <th>Server</th>
                     <th>M.Status</th>
                     <th>B.Status</th>
-                    <th class="text-center no-print">Action</th>
+                    <th class="no-print">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -362,23 +358,39 @@
                         $lastPayment = $inv->payments->first();
                         $isActive = ($c?->status ?? 'active') === 'active';
                         $isPaid = $inv->status === 'paid' || (float) $inv->due_amount <= 0;
-                        $pppoeId = $c?->pppoe_username ?? $c?->user?->username ?? strtolower(str_replace(' ', '-', $c?->name ?? 'client')).'-'.$c?->customer_id;
+                        $pppoeId = $c?->pppoe_username ?: ($c?->user?->username ?: ($c?->customer_id ?? '-'));
+                        $pkgPrice = (float) ($pkg?->monthly_price ?? $inv->subtotal);
+                        $totalClientDue = $c ? (float) ($clientTotalDues[$c->id] ?? $inv->due_amount) : (float) $inv->due_amount;
                     @endphp
                     <tr>
-                        <td class="text-center no-print">
+                        <td class="no-print">
                             <input type="checkbox" class="form-check-input billing-row-cb" value="{{ $inv->id }}">
                         </td>
-                        <td class="fw-bold">{{ $c?->customer_id ?? '-' }}</td>
-                        <td class="text-center">
+                        <td class="fw-bold">
+                            {{ $c?->customer_id ?? '-' }}<sup class="text-success fw-bold">&reg;</sup>
+                        </td>
+                        <td>
                             <div class="fw-semibold text-dark">{{ $pppoeId }}</div>
-                            <div class="d-flex justify-content-center align-items-center gap-1 mt-1">
-                                <i class="bi bi-arrow-repeat text-primary" title="Sync"></i>
-                                <span class="{{ $isActive ? 'status-dot-green' : 'status-dot-red' }}"></span>
+                            <div class="d-flex justify-content-center align-items-center gap-2 mt-1">
+                                @if($c?->server)
+                                    <form action="{{ route('mikrotik.sync', $c->server) }}" method="POST" class="d-inline m-0 p-0">
+                                        @csrf
+                                        <button type="submit" class="btn btn-link p-0 text-primary" title="Sync Router">
+                                            <i class="bi bi-arrow-repeat"></i>
+                                        </button>
+                                    </form>
+                                @else
+                                    <i class="bi bi-arrow-repeat text-primary"></i>
+                                @endif
+                                <span id="dot-client-{{ $c?->id }}" class="{{ $isActive ? 'status-dot-green' : 'status-dot-red' }}" title="{{ $isActive ? 'Online / Enabled' : 'Disabled' }}"></span>
                             </div>
                         </td>
-                        <td class="text-center">
-                            <div class="fw-semibold">{{ $c?->name ?? '-' }}</div>
-                            <div class="d-flex justify-content-center gap-1 mt-1">
+                        <td>
+                            <div class="fw-semibold">
+                                {{ $c?->name ?? '-' }}
+                                <i class="bi bi-file-earmark-text text-success small"></i>
+                            </div>
+                            <div class="d-flex justify-content-center gap-2 mt-1">
                                 @if($c)
                                     <a href="{{ route('clients.show', $c) }}" class="text-dark" title="Client Info"><i class="bi bi-info-circle-fill"></i></a>
                                     <a href="{{ route('clients.edit', $c) }}" class="text-secondary" title="Edit Client"><i class="bi bi-pencil-square"></i></a>
@@ -391,63 +403,80 @@
                                 <a href="{{ route('clients.edit', $c) }}" class="text-muted small"><i class="bi bi-pencil-square"></i></a>
                             @endif
                         </td>
-                        <td>{{ $c?->pop?->name ?? 'MIRPUR-1' }}</td>
-                        <td>{{ ucfirst($c?->connection_type ?? 'Home') }}</td>
+                        <td>{{ $c?->zone ?: ($c?->pop?->name ?? 'MIRPUR-1') }}</td>
+                        <td>Home</td>
                         <td>Optical<br>Fiber</td>
-                        <td>{{ $c?->ip_address ?? '-' }}</td>
+                        <td>{{ $c?->ip_address ?? '' }}</td>
                         <td>
                             {{ $pkg?->name ?? 'Standard' }}<br>
-                            <span class="text-muted">({{ number_format((float) ($pkg?->price ?? $inv->subtotal), 0) }})</span>
+                            <span class="text-muted">({{ number_format($pkgPrice, 0) }})</span>
                         </td>
-                        <td>{{ $pkg ? ($pkg->download_speed.'Mbps') : '-' }}</td>
-                        <td class="text-center">
+                        <td>{{ $pkg?->mikrotik_profile ?: ($pkg ? $pkg->download_speed_mbps.'Mbps' : '-') }}</td>
+                        <td>
                             <div>{{ $inv->due_date?->format('d') ?? '10' }}</div>
-                            <i class="bi bi-calendar3 text-secondary" title="{{ $inv->due_date?->format('d M Y') }}"></i>
+                            <button type="button"
+                                    class="btn btn-link p-0 text-secondary open-extend-date-btn"
+                                    title="Change Expiry Date ({{ $inv->due_date?->format('M-d-Y') }})"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#extendDateModal"
+                                    data-invoice-id="{{ $inv->id }}"
+                                    data-due-date="{{ $inv->due_date?->format('Y-m-d') ?? now()->format('Y-m-d') }}">
+                                <i class="bi bi-calendar-fill"></i>
+                            </button>
                         </td>
                         <td class="fw-semibold">{{ number_format((float) $inv->total_amount, 2) }}</td>
-                        <td class="text-success fw-semibold">{{ (float) $inv->paid_amount > 0 ? number_format((float) $inv->paid_amount, 2) : '' }}</td>
+                        <td class="text-dark fw-semibold">{{ (float) $inv->paid_amount > 0 ? number_format((float) $inv->paid_amount, 2) : '' }}</td>
                         <td>{{ number_format((float) ($inv->tax_amount ?? 0), 2) }}</td>
-                        <td class="fw-bold {{ (float) $inv->due_amount > 0 ? 'text-danger' : 'text-muted' }}">{{ number_format((float) $inv->due_amount, 2) }}</td>
-                        <td>0.00</td>
-                        <td>{{ $lastPayment?->payment_date?->format('d M Y') ?? '' }}</td>
-                        <td>{{ $c?->mikrotikServer?->name ?? 'Main' }}</td>
-                        <td class="text-center">
-                            <div class="form-check form-switch d-inline-block mb-0">
-                                <input class="form-check-input" type="checkbox" {{ $isActive ? 'checked' : '' }} disabled>
-                            </div>
+                        <td class="fw-bold {{ !$isPaid ? 'text-danger' : '' }}">{{ !$isPaid && $totalClientDue > 0 ? number_format($totalClientDue, 2) : '' }}</td>
+                        <td></td>
+                        <td>{{ $isPaid && $lastPayment?->payment_date ? $lastPayment->payment_date->format('M-d-Y') : '' }}</td>
+                        <td>{{ $c?->server?->name ?? 'Main' }}</td>
+                        <td>
+                            @if($c)
+                                <div class="form-check form-switch d-inline-block mb-0">
+                                    <input class="form-check-input mk-switch toggle-mikrotik-switch"
+                                           type="checkbox"
+                                           data-url="{{ route('billing.toggleMikrotik', $c) }}"
+                                           data-client-id="{{ $c->id }}"
+                                           {{ $isActive ? 'checked' : '' }}
+                                           title="Toggle MikroTik Status (On/Off)">
+                                </div>
+                            @endif
                         </td>
                         <td>
-                            <div class="d-flex align-items-center gap-1">
-                                @if(!$isPaid && auth()->user()->hasPermission('payments.record'))
-                                    <button type="button"
-                                            class="btn btn-light btn-sm border py-0 px-2 fw-semibold open-quick-pay-btn"
-                                            style="font-size: 11px;"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#quickPayModal"
-                                            data-invoice-id="{{ $inv->id }}"
-                                            data-invoice-no="{{ $inv->invoice_number }}"
-                                            data-client-name="{{ $c?->name }} ({{ $c?->customer_id }})"
-                                            data-due="{{ $inv->due_amount }}">
-                                        Pay
-                                    </button>
-                                @endif
-
+                            <div class="d-flex justify-content-center align-items-center gap-1">
                                 @if($isPaid)
-                                    <span class="badge bg-success" style="font-size: 11px;">Paid</span>
+                                    <span class="badge bg-success px-2 py-1" style="font-size: 11px;">Paid</span>
                                 @else
-                                    <span class="badge bg-danger" style="font-size: 11px;">Due</span>
+                                    @if(auth()->user()->hasPermission('payments.record'))
+                                        <button type="button"
+                                                class="btn btn-secondary btn-sm py-0 px-2 fw-semibold open-quick-pay-btn"
+                                                style="font-size: 11px; background-color: #6c757d; border: none;"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#quickPayModal"
+                                                data-invoice-id="{{ $inv->id }}"
+                                                data-invoice-no="{{ $inv->invoice_number }}"
+                                                data-client-name="{{ $c?->name }} ({{ $c?->customer_id }})"
+                                                data-due="{{ $inv->due_amount }}">
+                                            Pay
+                                        </button>
+                                    @endif
+                                    <span class="badge bg-danger px-2 py-1" style="font-size: 11px;">Due</span>
                                 @endif
                             </div>
                         </td>
-                        <td class="text-center no-print">
+                        <td class="no-print">
                             <div class="dropdown">
                                 <button class="btn btn-link text-dark p-0" type="button" data-bs-toggle="dropdown">
-                                    <i class="bi bi-three-dots-vertical"></i>
+                                    <i class="bi bi-three-dots-vertical fs-6"></i>
                                 </button>
-                                <ul class="dropdown-menu dropdown-menu-end small">
+                                <ul class="dropdown-menu dropdown-menu-end small shadow-sm">
                                     <li><a class="dropdown-item" href="{{ route('billing.show', $inv) }}"><i class="bi bi-eye me-2"></i>View Invoice</a></li>
                                     <li><a class="dropdown-item" href="{{ route('billing.print', $inv) }}" target="_blank"><i class="bi bi-printer me-2"></i>Print Invoice</a></li>
                                     <li><a class="dropdown-item" href="{{ route('billing.pdf', $inv) }}"><i class="bi bi-file-pdf me-2"></i>Download PDF</a></li>
+                                    @if($c)
+                                        <li><a class="dropdown-item" href="{{ route('clients.show', $c) }}"><i class="bi bi-person me-2"></i>Client Profile</a></li>
+                                    @endif
                                     @if((float) $inv->paid_amount == 0 && $inv->status !== 'void' && auth()->user()->hasPermission('invoices.manage'))
                                         <li><hr class="dropdown-divider"></li>
                                         <li>
@@ -481,7 +510,14 @@
     </div>
 </div>
 
-{{-- Quick Pay Modal (Triggered by clicking "Pay" button on any row) --}}
+{{-- Hidden Form for Direct Bulk Actions --}}
+<form id="directBulkForm" action="{{ route('billing.bulkAction') }}" method="POST" class="d-none">
+    @csrf
+    <input type="hidden" name="action" id="directBulkActionInput">
+    <div id="directBulkIdsContainer"></div>
+</form>
+
+{{-- Quick Pay Modal --}}
 @if(auth()->user()->hasPermission('payments.record'))
 <div class="modal fade" id="quickPayModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
@@ -539,6 +575,84 @@
 </div>
 @endif
 
+{{-- Extend Single Expiry Date Modal --}}
+<div class="modal fade" id="extendDateModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm">
+        <form id="extendDateForm" method="POST" class="modal-content">
+            @csrf
+            <div class="modal-header text-white" style="background-color: #16324f;">
+                <h6 class="modal-title fw-bold">Change Expiry Date</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <label class="form-label fw-semibold">New Expiry / Due Date *</label>
+                <input type="date" name="due_date" id="extendDateInput" class="form-control form-control-sm" required>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm border" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Update Date</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{-- Dynamic Bulk Action Modal --}}
+<div class="modal fade" id="dynamicBulkModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form action="{{ route('billing.bulkAction') }}" method="POST" class="modal-content" id="modalBulkForm">
+            @csrf
+            <input type="hidden" name="action" id="modalBulkActionInput">
+            <div id="modalBulkIdsContainer"></div>
+            <div class="modal-header text-white" style="background-color: #16324f;">
+                <h6 class="modal-title fw-bold" id="modalBulkTitle">Bulk Action</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <div id="bulkFieldStatus" class="bulk-field d-none">
+                    <label class="form-label fw-semibold">Select New Client Status</label>
+                    <select name="status_value" class="form-select form-select-sm">
+                        <option value="active">Active (Enable in MikroTik)</option>
+                        <option value="suspended">Suspended (Disable in MikroTik)</option>
+                        <option value="inactive">Inactive</option>
+                    </select>
+                </div>
+                <div id="bulkFieldZone" class="bulk-field d-none">
+                    <label class="form-label fw-semibold">Select Target Zone / POP</label>
+                    <select name="pop_id" class="form-select form-select-sm">
+                        @foreach($pops as $pop)
+                            <option value="{{ $pop->id }}">{{ $pop->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div id="bulkFieldProfile" class="bulk-field d-none">
+                    <label class="form-label fw-semibold">Select New Package / Profile</label>
+                    <select name="package_id" class="form-select form-select-sm">
+                        @foreach($packages as $pkg)
+                            <option value="{{ $pkg->id }}">{{ $pkg->name }} (৳{{ number_format((float)$pkg->monthly_price, 0) }})</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div id="bulkFieldEmployee" class="bulk-field d-none">
+                    <label class="form-label fw-semibold">Assign To Technician / Employee</label>
+                    <select name="employee_id" class="form-select form-select-sm">
+                        @foreach($employees as $emp)
+                            <option value="{{ $emp->id }}">{{ $emp->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div id="bulkFieldExtend" class="bulk-field d-none">
+                    <label class="form-label fw-semibold">Extend Expiry Date By (Days)</label>
+                    <input type="number" name="extend_days" class="form-control form-control-sm" value="5" min="1" max="60">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm border" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-navy btn-sm px-3">Apply Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 {{-- Generate Monthly Bills Modal --}}
 @if(auth()->user()->hasPermission('invoices.manage'))
 <div class="modal fade" id="generateMonthlyModal" tabindex="-1" aria-hidden="true">
@@ -546,7 +660,7 @@
         <form action="{{ route('billing.generateMonthly') }}" method="POST" class="modal-content">
             @csrf
             <div class="modal-header text-white" style="background-color: #16324f;">
-                <h6 class="modal-title fw-bold">Generate Monthly Bills</h6>
+                <h6 class="modal-title fw-bold">Auto-Generate Monthly Bills (Package Wise)</h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body row g-2 small">
@@ -555,11 +669,11 @@
                     <input type="month" name="billing_month" class="form-control form-control-sm" value="{{ now()->format('Y-m') }}" required>
                 </div>
                 <div class="col-12">
-                    <label class="form-label fw-semibold">Client (Optional - leave blank for all active clients)</label>
+                    <label class="form-label fw-semibold">Client (Leave blank to generate for ALL active clients based on their package)</label>
                     <select name="client_id" class="form-select form-select-sm">
-                        <option value="">All Active Clients</option>
+                        <option value="">All Active Clients (Package Auto-Bill)</option>
                         @foreach($clients as $c)
-                            <option value="{{ $c->id }}">{{ $c->customer_id }} - {{ $c->name }}</option>
+                            <option value="{{ $c->id }}">{{ $c->customer_id }} - {{ $c->name }} ({{ $c->package?->name ?? 'No Pkg' }} - ৳{{ number_format((float)($c->package?->monthly_price ?? $c->monthly_fee), 0) }})</option>
                         @endforeach
                     </select>
                 </div>
@@ -584,10 +698,10 @@
             <div class="modal-body row g-2 small">
                 <div class="col-12">
                     <label class="form-label fw-semibold">Select Client *</label>
-                    <select name="client_id" class="form-select form-select-sm" required>
+                    <select name="client_id" id="singleBillClientSelect" class="form-select form-select-sm" required>
                         <option value="">Choose client...</option>
                         @foreach($clients as $c)
-                            <option value="{{ $c->id }}">{{ $c->customer_id }} - {{ $c->name }} ({{ $c->phone }})</option>
+                            <option value="{{ $c->id }}" data-price="{{ $c->package?->monthly_price ?? $c->monthly_fee }}">{{ $c->customer_id }} - {{ $c->name }} ({{ $c->phone }})</option>
                         @endforeach
                     </select>
                 </div>
@@ -601,7 +715,7 @@
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">Amount (৳) *</label>
-                    <input type="number" step="0.01" min="1" name="subtotal" class="form-control form-control-sm" required>
+                    <input type="number" step="0.01" min="1" name="subtotal" id="singleBillAmountInput" class="form-control form-control-sm" required>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">Discount (৳)</label>
@@ -625,7 +739,17 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // Populate Quick Pay Modal when clicking "Pay" button
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}';
+
+    // Auto-fill package price when selecting client in Create Single Bill
+    document.getElementById('singleBillClientSelect')?.addEventListener('change', function () {
+        const opt = this.options[this.selectedIndex];
+        if (opt && opt.dataset.price) {
+            document.getElementById('singleBillAmountInput').value = opt.dataset.price;
+        }
+    });
+
+    // Populate Quick Pay Modal
     document.querySelectorAll('.open-quick-pay-btn').forEach(btn => {
         btn.addEventListener('click', function () {
             document.getElementById('qpInvoiceId').value = this.dataset.invoiceId;
@@ -635,7 +759,60 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Live instant filter on table rows as you type in SEARCH box
+    // Populate Extend Date Modal
+    document.querySelectorAll('.open-extend-date-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            document.getElementById('extendDateForm').action = `/billing/invoices/${this.dataset.invoiceId}/extend-date`;
+            document.getElementById('extendDateInput').value = this.dataset.dueDate;
+        });
+    });
+
+    // Live AJAX M.Status MikroTik On/Off Switch
+    document.querySelectorAll('.toggle-mikrotik-switch').forEach(sw => {
+        sw.addEventListener('change', async function () {
+            const enable = this.checked;
+            const url = this.dataset.url;
+            const clientId = this.dataset.clientId;
+            this.disabled = true;
+
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({ enable: enable ? 1 : 0 })
+                });
+                const data = await res.json();
+                const dot = document.getElementById(`dot-client-${clientId}`);
+                if (dot) {
+                    dot.className = enable ? 'status-dot-green' : 'status-dot-red';
+                }
+                if (data.message) {
+                    alert(data.message);
+                }
+            } catch (err) {
+                this.checked = !enable;
+                alert('Failed to update MikroTik status.');
+            } finally {
+                this.disabled = false;
+            }
+        });
+    });
+
+    // Toggle Show / Hide Filter Button Text
+    const filterEl = document.getElementById('advancedBillingFilters');
+    const toggleBtn = document.getElementById('filterToggleBtn');
+    filterEl?.addEventListener('shown.bs.collapse', () => {
+        toggleBtn.innerHTML = '<span>Hide</span> <i class="bi bi-chevron-up"></i>';
+    });
+    filterEl?.addEventListener('hidden.bs.collapse', () => {
+        toggleBtn.innerHTML = '<span>Show</span> <i class="bi bi-chevron-down"></i>';
+    });
+
+    // Live instant filter on table rows
     const liveSearch = document.getElementById('liveBillingSearch');
     const rows = document.querySelectorAll('#billingListTable tbody tr');
     liveSearch?.addEventListener('keyup', function (e) {
@@ -657,13 +834,51 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 
-function triggerBulk(actionName) {
-    const selected = Array.from(document.querySelectorAll('.billing-row-cb:checked')).map(cb => cb.value);
-    if (selected.length === 0) {
+function getSelectedInvoiceIds() {
+    return Array.from(document.querySelectorAll('.billing-row-cb:checked')).map(cb => cb.value);
+}
+
+function submitDirectBulk(actionKey) {
+    const ids = getSelectedInvoiceIds();
+    if (ids.length === 0) {
         alert('Please select at least one client row checkbox first.');
         return;
     }
-    alert(`${actionName} will be applied to ${selected.length} selected record(s).`);
+    if (!confirm(`Apply this action to ${ids.length} selected client(s)?`)) return;
+
+    document.getElementById('directBulkActionInput').value = actionKey;
+    const container = document.getElementById('directBulkIdsContainer');
+    container.innerHTML = ids.map(id => `<input type="hidden" name="invoice_ids[]" value="${id}">`).join('');
+    document.getElementById('directBulkForm').submit();
+}
+
+function openBulkModal(actionKey, title) {
+    const ids = getSelectedInvoiceIds();
+    if (ids.length === 0) {
+        alert('Please select at least one client row checkbox first.');
+        return;
+    }
+    document.getElementById('modalBulkTitle').textContent = `${title} (${ids.length} selected)`;
+    document.getElementById('modalBulkActionInput').value = actionKey;
+    document.getElementById('modalBulkIdsContainer').innerHTML = ids.map(id => `<input type="hidden" name="invoice_ids[]" value="${id}">`).join('');
+
+    document.querySelectorAll('.bulk-field').forEach(el => el.classList.add('d-none'));
+    if (actionKey === 'status_change') document.getElementById('bulkFieldStatus').classList.remove('d-none');
+    if (actionKey === 'zone_change') document.getElementById('bulkFieldZone').classList.remove('d-none');
+    if (actionKey === 'profile_change') document.getElementById('bulkFieldProfile').classList.remove('d-none');
+    if (actionKey === 'assign_employee') document.getElementById('bulkFieldEmployee').classList.remove('d-none');
+    if (actionKey === 'extend_date') document.getElementById('bulkFieldExtend').classList.remove('d-none');
+
+    new bootstrap.Modal(document.getElementById('dynamicBulkModal')).show();
+}
+
+function downloadSelectedInvoices() {
+    const ids = getSelectedInvoiceIds();
+    if (ids.length === 0) {
+        alert('Please select at least one invoice checkbox to download.');
+        return;
+    }
+    ids.forEach(id => window.open(`/billing/invoices/${id}/pdf`, '_blank'));
 }
 </script>
 @endpush
