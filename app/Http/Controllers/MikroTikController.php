@@ -8,6 +8,7 @@ use App\Models\Pop;
 use App\Models\RouterOperationLog;
 use App\Models\Server;
 use App\Models\ServerBackup;
+use App\Models\Setting;
 use App\Services\ActivityLogger;
 use App\Services\ClientService;
 use App\Services\MikroTikService;
@@ -58,8 +59,6 @@ class MikroTikController extends Controller
             ? $data['name']
             : 'MikroTik-'.(Server::count() + 1).' ('.$data['host'].')';
 
-        $mode = $data['mode'] ?? config('mikrotik.mode', 'demo');
-
         $server = Server::create([
             'pop_id' => $data['pop_id'] ?? null,
             'name' => $serverName,
@@ -69,15 +68,19 @@ class MikroTikController extends Controller
             'password_encrypted' => $data['password'],
             'routeros_version' => $data['routeros_version'],
             'timeout_seconds' => $data['timeout_seconds'],
-            'mode' => $mode,
+            'mode' => 'live',
             'is_enabled' => (bool) ($data['is_enabled'] ?? true),
-            'connection_status' => $mode === 'demo' ? 'connected' : 'disconnected',
+            'connection_status' => 'disconnected',
             'notes' => $data['notes'] ?? null,
         ]);
 
-        ActivityLogger::log('mikrotik.server_created', "Added MikroTik server {$server->name} ({$server->host}:{$server->api_port}, mode: {$server->mode})", $server);
+        // Auto-sync PPPoE secrets immediately upon adding the server
+        $syncResult = $this->mikroTikService->syncServer($server, $request->user());
 
-        return redirect()->route('mikrotik.index')->with('success', "MikroTik server {$server->name} added successfully.");
+        return redirect()->route('mikrotik.index')->with(
+            $syncResult['success'] ? 'success' : 'error',
+            "Server {$server->name} added. ".$syncResult['message']
+        );
     }
 
     public function edit(Server $server): View
@@ -98,7 +101,7 @@ class MikroTikController extends Controller
             'password' => ['nullable', 'string', 'max:150'],
             'routeros_version' => ['required', 'string', 'max:80'],
             'timeout_seconds' => ['required', 'integer', 'min:1', 'max:60'],
-            'mode' => ['required', Rule::in(['demo', 'live'])],
+            'mode' => ['nullable', Rule::in(['demo', 'live'])],
             'is_enabled' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
@@ -110,8 +113,8 @@ class MikroTikController extends Controller
             'api_port' => $data['api_port'],
             'routeros_version' => $data['routeros_version'],
             'timeout_seconds' => $data['timeout_seconds'],
-            'mode' => $data['mode'],
-            'is_enabled' => (bool) ($data['is_enabled'] ?? false),
+            'mode' => 'live',
+            'is_enabled' => (bool) ($data['is_enabled'] ?? true),
             'notes' => $data['notes'] ?? null,
         ];
 
@@ -121,14 +124,14 @@ class MikroTikController extends Controller
         if (! empty($data['password'])) {
             $payload['password_encrypted'] = $data['password'];
         }
-        if ($data['mode'] === 'demo') {
-            $payload['connection_status'] = 'connected';
-        }
 
         $server->update($payload);
-        ActivityLogger::log('mikrotik.server_updated', "Updated MikroTik server {$server->name}", $server);
+        $syncResult = $this->mikroTikService->syncServer($server, $request->user());
 
-        return redirect()->route('mikrotik.index')->with('success', "Server {$server->name} updated.");
+        return redirect()->route('mikrotik.index')->with(
+            $syncResult['success'] ? 'success' : 'error',
+            "Server {$server->name} updated. ".$syncResult['message']
+        );
     }
 
     public function destroy(Server $server): RedirectResponse
@@ -176,7 +179,7 @@ class MikroTikController extends Controller
 
         $sessionData = $selectedServer
             ? $this->mikroTikService->fetchActiveConnections($selectedServer, $request->user())
-            : ['success' => true, 'mode' => 'demo', 'simulated' => true, 'sessions' => [], 'message' => 'No enabled router found.'];
+            : ['success' => true, 'mode' => 'live', 'simulated' => false, 'sessions' => [], 'message' => 'No enabled router found.'];
 
         $pppoeClients = Client::with(['package', 'server'])
             ->where('status', '!=', 'left')
@@ -211,7 +214,10 @@ class MikroTikController extends Controller
             ? Server::find($request->integer('server_id'))
             : $servers->first();
 
-        $preview = $selectedServer ? $this->mikroTikService->getImportPreview($selectedServer) : ['secrets' => [], 'mode' => 'demo', 'simulated' => true];
+        $preview = $selectedServer
+            ? $this->mikroTikService->getImportPreview($selectedServer)
+            : ['secrets' => [], 'mode' => 'live', 'simulated' => false];
+
         $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
         $pops = Pop::orderBy('name')->get();
 
@@ -222,13 +228,34 @@ class MikroTikController extends Controller
     {
         $data = $request->validate([
             'server_id' => ['required', 'exists:servers,id'],
-            'package_id' => ['required', 'exists:packages,id'],
+            'package_id' => ['nullable', 'exists:packages,id'],
             'pop_id' => ['nullable', 'exists:pops,id'],
             'selected' => ['required', 'array', 'min:1'],
             'selected.*' => ['string', 'max:80'],
         ]);
 
         $server = Server::findOrFail($data['server_id']);
+        $defaultPackage = ! empty($data['package_id'])
+            ? Package::find($data['package_id'])
+            : Package::orderBy('monthly_price')->first();
+
+        if (! $defaultPackage) {
+            $defaultPackage = Package::create([
+                'code' => 'PKG-DEFAULT',
+                'name' => 'Default Broadband',
+                'download_speed_mbps' => 10,
+                'upload_speed_mbps' => 10,
+                'monthly_price' => 500,
+                'validity_days' => 30,
+                'status' => 'active',
+            ]);
+        }
+
+        // Load synced secrets map so we preserve real router passwords & profiles
+        $cached = Setting::where('key', "mikrotik_synced_secrets_{$server->id}")->first();
+        $secretMap = collect($cached && $cached->value ? (json_decode($cached->value, true) ?: []) : [])
+            ->keyBy('username');
+
         $imported = 0;
         $skipped = 0;
 
@@ -238,18 +265,25 @@ class MikroTikController extends Controller
 
                 continue;
             }
+
+            $meta = $secretMap->get($pppoeUser, []);
+            $matchedPkg = ! empty($meta['profile'])
+                ? Package::where('name', 'like', '%'.$meta['profile'].'%')->first()
+                : null;
+
             $this->clientService->createClient([
-                'name' => ucwords(str_replace(['_', '.'], ' ', $pppoeUser)),
+                'name' => ucwords(str_replace(['_', '.', '-'], ' ', $pppoeUser)),
                 'phone' => '01700-'.str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT),
                 'address' => ($server->pop?->area ?? 'Dhaka').' Imported Zone',
                 'area' => $server->pop?->area ?? 'Dhaka',
                 'pop_id' => $data['pop_id'] ?? $server->pop_id,
-                'package_id' => $data['package_id'],
+                'package_id' => $matchedPkg?->id ?? $defaultPackage->id,
                 'server_id' => $server->id,
                 'connection_type' => 'PPPoE',
                 'pppoe_username' => $pppoeUser,
-                'pppoe_password' => 'Imported@123',
-                'status' => 'active',
+                'pppoe_password' => $meta['password'] ?? '123456',
+                'mac_address' => ($meta['caller_id'] ?? 'N/A') !== 'N/A' ? $meta['caller_id'] : null,
+                'status' => ! empty($meta['disabled']) ? 'inactive' : 'active',
             ], $request->user());
             $imported++;
         }
@@ -258,12 +292,12 @@ class MikroTikController extends Controller
             'server_id' => $server->id,
             'requested_by' => $request->user()?->id,
             'operation' => 'import_clients',
-            'mode' => $server->mode,
+            'mode' => 'live',
             'result' => 'success',
-            'message' => "Imported {$imported} client(s) from {$server->name} ({$skipped} skipped as duplicates).",
+            'message' => "Exported {$imported} client(s) from {$server->name} to Client List ({$skipped} skipped).",
         ]);
 
-        return redirect()->route('clients.index')->with('success', "Imported {$imported} client(s) from MikroTik ({$skipped} skipped).");
+        return redirect()->route('clients.index')->with('success', "Exported {$imported} client(s) to Client List ({$skipped} already existed).");
     }
 
     public function bulkImportForm(): View
