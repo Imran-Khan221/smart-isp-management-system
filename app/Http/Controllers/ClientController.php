@@ -115,11 +115,22 @@ class ClientController extends Controller
             }, $filename);
         }
 
+        $stats = [
+            'running_clients' => Client::where('status', '!=', 'left')->count(),
+            'new_clients' => Client::where('status', '!=', 'left')
+                ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])
+                ->count(),
+            'active_clients' => Client::where('status', 'active')->count(),
+            'inactive_clients' => Client::whereIn('status', ['inactive', 'suspended'])->count(),
+            'left_clients' => Client::where('status', 'left')->count(),
+            'total_clients' => Client::count(),
+        ];
+
         $clients = $query->latest('id')->paginate(25)->withQueryString();
         $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
         $zones = $this->getZoneOptions();
 
-        return view('clients.index', compact('clients', 'packages', 'zones'));
+        return view('clients.index', compact('clients', 'packages', 'zones', 'stats'));
     }
 
     public function leftClients(Request $request): View
@@ -207,6 +218,7 @@ class ClientController extends Controller
             'server_id' => ['nullable', 'exists:servers,id'],
             'connection_type' => ['required', 'string', 'max:50'],
             'pop_id' => ['nullable'],
+            'sub_zone' => ['nullable', 'string', 'max:120'],
             'zone' => ['nullable', 'string', 'max:120'],
             'package_id' => ['required', 'exists:packages,id'],
             'mikrotik_profile' => ['nullable', 'string', 'max:120'],
@@ -245,7 +257,10 @@ class ClientController extends Controller
             }
 
             $pop = (! empty($data['pop_id']) && is_numeric($data['pop_id'])) ? Pop::find((int) $data['pop_id']) : null;
-            $subZoneLabel = (! empty($data['pop_id']) && ! is_numeric($data['pop_id'])) ? $data['pop_id'] : null;
+            if (! $pop && ! empty($data['zone'])) {
+                $pop = Pop::where('name', $data['zone'])->first();
+            }
+            $subZoneLabel = $data['sub_zone'] ?? ((! empty($data['pop_id']) && ! is_numeric($data['pop_id'])) ? $data['pop_id'] : null);
             $zoneName = $data['zone'] ?: ($pop?->name ?? 'General');
             $areaName = $data['area'] ?? $subZoneLabel;
 
@@ -316,6 +331,7 @@ class ClientController extends Controller
             'server_id' => ['nullable', 'exists:servers,id'],
             'connection_type' => ['nullable', 'string', 'max:50'],
             'pop_id' => ['nullable'],
+            'sub_zone' => ['nullable', 'string', 'max:120'],
             'zone' => ['nullable', 'string', 'max:120'],
             'package_id' => ['nullable', 'exists:packages,id'],
             'mikrotik_profile' => ['nullable', 'string', 'max:120'],
@@ -334,7 +350,7 @@ class ClientController extends Controller
             'phone' => $data['phone'] ?? $client->phone,
             'email' => $data['email'] ?? $client->email,
             'nid_number' => $data['nid_number'] ?? $client->nid_number,
-            'area' => $data['area'] ?? $client->area,
+            'area' => $data['area'] ?? ($data['sub_zone'] ?? $client->area),
             'address' => $data['address'] ?? $client->address,
             'server_id' => $data['server_id'] ?? $client->server_id,
             'connection_type' => $data['connection_type'] ?? $client->connection_type,
