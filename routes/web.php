@@ -101,6 +101,7 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/payments', [BillingController::class, 'payments'])->middleware('permission:invoices.view')->name('payments');
             Route::post('/payments', [BillingController::class, 'storePayment'])->middleware('permission:payments.record')->name('payments.store');
+            Route::post('/payments/bulk-action', [BillingController::class, 'bulkPaymentAction'])->middleware('permission:payments.record')->name('payments.bulkAction');
             Route::get('/payments/{payment}/receipt', [BillingController::class, 'receipt'])->middleware('permission:invoices.view')->name('receipt');
         });
 
@@ -165,43 +166,4 @@ Route::middleware('auth')->group(function () {
 
         // POP & Network Topology
         Route::prefix('pops')->name('pops.')->middleware('permission:pops.manage')->group(function () {
-            Route::get('/', [PopController::class, 'index'])->name('index');
-            Route::post('/', [PopController::class, 'store'])->name('store');
-            Route::put('/{pop}', [PopController::class, 'update'])->name('update');
-            Route::delete('/{pop}', [PopController::class, 'destroy'])->name('destroy');
-            Route::get('/network-diagram', [PopController::class, 'networkDiagram'])->name('diagram');
-        });
-
-        // Reports
-        Route::prefix('reports')->name('reports.')->middleware('permission:reports.view')->group(function () {
-            Route::get('/', [ReportController::class, 'index'])->name('index');
-            Route::get('/export-due-invoices', [ReportController::class, 'exportDueInvoices'])->name('exportDue');
-        });
-
-        // System Config, RBAC & Activity Logs
-        Route::prefix('system')->name('system.')->group(function () {
-            Route::get('/roles', [SystemController::class, 'roles'])->middleware('permission:roles.manage')->name('roles');
-            Route::put('/roles/{role}/permissions', [SystemController::class, 'updateRolePermissions'])->middleware('permission:roles.manage')->name('roles.permissions');
-            Route::get('/logs', [SystemController::class, 'activityLogs'])->middleware('permission:logs.view')->name('logs');
-            Route::get('/settings', [SystemController::class, 'settings'])->middleware('permission:settings.manage')->name('settings');
-            Route::put('/settings', [SystemController::class, 'updateSettings'])->middleware('permission:settings.manage')->name('settings.update');
-        });
-    });
-
-    // Separate Customer Portal Routes
-    Route::prefix('portal')->name('portal.')->middleware('customer')->group(function () {
-        Route::get('/', [CustomerPortalController::class, 'dashboard'])->name('dashboard');
-        Route::get('/profile', [CustomerPortalController::class, 'profile'])->name('profile');
-        Route::get('/package', [CustomerPortalController::class, 'package'])->name('package');
-        Route::get('/invoices', [CustomerPortalController::class, 'invoices'])->name('invoices');
-        Route::get('/invoices/{invoice}', [CustomerPortalController::class, 'showInvoice'])->name('invoices.show');
-        Route::get('/invoices/{invoice}/pdf', [CustomerPortalController::class, 'downloadInvoicePdf'])->name('invoices.pdf');
-        Route::get('/payments', [CustomerPortalController::class, 'payments'])->name('payments');
-        Route::get('/payments/{payment}/receipt', [CustomerPortalController::class, 'receipt'])->name('payments.receipt');
-        Route::get('/tickets', [CustomerPortalController::class, 'tickets'])->name('tickets');
-        Route::post('/tickets', [CustomerPortalController::class, 'storeTicket'])->name('tickets.store');
-        Route::get('/tickets/{ticket}', [CustomerPortalController::class, 'showTicket'])->name('tickets.show');
-        Route::post('/tickets/{ticket}/reply', [CustomerPortalController::class, 'replyTicket'])->name('tickets.reply');
-        Route::put('/password', [CustomerPortalController::class, 'updatePassword'])->name('password.update');
-    });
-});
+            Route::get
