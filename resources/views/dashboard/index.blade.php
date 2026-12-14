@@ -67,7 +67,7 @@
         ['B.Width Provider Due', '0', 'bi-exclamation-diamond', 'tile-teal', route('reports.index'), 'All over B.Width providers payable due'],
         ['B.Width POP Bill', '0', 'bi-router', 'tile-purple', route('pops.index', ['tab' => 'pop-list']), 'Monthly received amount from B.Width POPs'],
         ['Paid Salary', number_format((float)($stats['paid_salary'] ?? 0), 0), 'bi-person-badge', 'tile-dark', route('employees.index', ['tab' => 'payroll']), 'Current month total paid salary amount'],
-        ['SMS Balance', '2131.5', 'bi-envelope-fill', 'tile-blue', route('system.logs'), 'This is your total sms balance amount'],
+        ['SMS Balance', '0', 'bi-envelope-fill', 'tile-blue', route('system.logs'), 'This is your total sms balance amount'],
         ['Purchase Payable Due', '0', 'bi-cart-x', 'tile-teal', route('reports.index'), 'All over inventory purchase payable due'],
         ['Purchase Paid Amount', '0', 'bi-cart-check', 'tile-purple', route('reports.index'), 'Current month total inventory purchase paid amount'],
         ['Cash On Hand', number_format((float)($stats['cash_on_hand'] ?? 0), 0), 'bi-safe-fill', 'tile-dark', route('billing.payments'), 'Current month total CashOnHand amount'],
@@ -75,9 +75,9 @@
 ?>
 
 <div class="row g-2 mb-3">
-    <?php foreach ($part1 as $c): ?>
+    <?php foreach ($part1 as$c): ?>
         <div class="col-6 col-md-3">
-            <a href="<?= $c[4] ?>" class="kpi-tile <?= $c[3] ?>">
+            <a href="<?= $c[4] ?>" target="_blank" rel="noopener noreferrer" class="kpi-tile <?= $c[3] ?>">
                 <div class="kpi-tile-body">
                     <div class="kpi-tile-icon"><i class="bi <?= $c[2] ?>"></i></div>
                     <div class="overflow-hidden">
@@ -95,10 +95,10 @@
     <div class="col-lg-3 col-md-6"><div class="dash-panel"><div class="dash-panel-title">Zone Wise Problem Occurrence</div><div style="height: 210px;"><canvas id="zoneDonutChart"></canvas></div></div></div>
     <div class="col-lg-3 col-md-6"><div class="dash-panel"><div class="dash-panel-title">Sub-Zone Wise Problem Occurrence</div><div style="height: 210px;"><canvas id="subZoneDonutChart"></canvas></div></div></div>
     <div class="col-lg-3 col-md-6 d-flex flex-column justify-content-between gap-2">
-        <a href="{{ route('support.index') }}" class="kpi-tile tile-red"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-ticket-detailed-fill"></i></div><div><div class="kpi-tile-title">Pending Tickets</div><div class="kpi-tile-value fs-5">{{ $stats['pending_tickets'] ?? 0 }}</div></div></div><div class="kpi-tile-footer">Number of support tickets that's are pending</div></a>
-        <a href="{{ route('support.index') }}" class="kpi-tile tile-amber"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-arrow-repeat"></i></div><div><div class="kpi-tile-title">Processing Tickets</div><div class="kpi-tile-value fs-5">{{ $stats['processing_tickets'] ?? 0 }}</div></div></div><div class="kpi-tile-footer">Number of support tickets that's are processing</div></a>
-        <a href="{{ route('employees.tasks') }}" class="kpi-tile tile-red"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-list-task"></i></div><div><div class="kpi-tile-title">Pending Task</div><div class="kpi-tile-value fs-5">{{ $stats['pending_tasks'] ?? 0 }}</div></div></div><div class="kpi-tile-footer">Number of created task that's are pending</div></a>
-        <a href="{{ route('employees.tasks') }}" class="kpi-tile tile-amber"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-gear-wide-connected"></i></div><div><div class="kpi-tile-title">Processing Task</div><div class="kpi-tile-value fs-5">{{ $stats['processing_tasks'] ?? 0 }}</div></div></div><div class="kpi-tile-footer">Number of task that's are processing</div></a>
+        <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-red"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-ticket-detailed-fill"></i></div><div><div class="kpi-tile-title">Pending Tickets</div><div class="kpi-tile-value fs-5">{{ $stats['pending_tickets'] ?? 0 }}</div></div></div><div class="kpi-tile-footer">Number of support tickets that's are pending</div></a>
+        <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-amber"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-arrow-repeat"></i></div><div><div class="kpi-tile-title">Processing Tickets</div><div class="kpi-tile-value fs-5">{{ $stats['processing_tickets'] ?? 0 }}</div></div></div><div class="kpi-tile-footer">Number of support tickets that's are processing</div></a>
+        <a href="{{ route('employees.tasks') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-red"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-list-task"></i></div><div><div class="kpi-tile-title">Pending Task</div><div class="kpi-tile-value fs-5">{{ $stats['pending_tasks'] ?? 0 }}</div></div></div><div class="kpi-tile-footer">Number of created task that's are pending</div></a>
+        <a href="{{ route('employees.tasks') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-amber"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-gear-wide-connected"></i></div><div><div class="kpi-tile-title">Processing Task</div><div class="kpi-tile-value fs-5">{{ $stats['processing_tasks'] ?? 0 }}</div></div></div><div class="kpi-tile-footer">Number of task that's are processing</div></a>
     </div>
     <div class="col-lg-3 col-md-6"><div class="dash-panel"><div class="dash-panel-title">Monthly Problem Occurrence</div><div style="height: 210px;"><canvas id="monthlyProblemDonutChart"></canvas></div></div></div>
 </div>
@@ -117,52 +117,7 @@
                 <table class="table table-bordered table-hover table-unpaid mb-0">
                     <thead><tr><th>User Name</th><th>Mobile</th><th>Bill Amount</th><th>Due Amount</th></tr></thead>
                     <tbody>
-                        <?php foreach ($topUnpaidClients as $uClient): ?>
+                        <?php foreach ($topUnpaidClients as$uClient): ?>
                             <tr>
-                                <td class="fw-medium"><a href="{{ route('clients.show', $uClient) }}" class="text-decoration-none text-dark">{{ $uClient->pppoe_username ?: $uClient->name }}</a></td>
+                                <td class="fw-medium"><a href="{{ route('clients.show', $uClient) }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-dark">{{ $uClient->pppoe_username ?: $uClient->name }}</a></td>
                                 <td>{{ $uClient->phone ?: '-' }}</td>
-                                <td>{{ number_format((float) $uClient->monthly_fee, 2) }}</td>
-                                <td class="fw-bold text-danger">{{ number_format((float) $uClient->total_due_sum, 2) }}</td>
-                            </tr>
-                        <?php endforeach; ?>
-                        <?php if ($topUnpaidClients->isEmpty()): ?>
-                            <tr><td colspan="4" class="py-4 text-muted">No unpaid clients found.</td></tr>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="row g-2 mb-3">
-    <?php foreach ($part3 as $f): ?>
-        <div class="col-6 col-md-3">
-            <a href="<?= $f[4] ?>" class="kpi-tile <?= $f[3] ?>">
-                <div class="kpi-tile-body">
-                    <div class="kpi-tile-icon"><i class="bi <?= $f[2] ?>"></i></div>
-                    <div class="overflow-hidden">
-                        <div class="kpi-tile-title"><?= e($f[0]) ?></div>
-                        <div class="kpi-tile-value"><?= e($f[1]) ?></div>
-                    </div>
-                </div>
-                <div class="kpi-tile-footer"><?= e($f[5]) ?></div>
-            </a>
-        </div>
-    <?php endforeach; ?>
-</div>
-@endsection
-
-@push('scripts')
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const barColors12 = ['#0095ff','#17c3b2','#ffca3a','#ff8c24','#ff3b6b','#a5a5af','#7b2cbf','#2ec46b','#38b2ac','#3dd5b0','#9d65c9','#c8550a'];
-    new Chart(document.getElementById('zoneDonutChart'), { type: 'doughnut', data: { labels: @json($zoneLabels), datasets: [{ data: @json($zoneData), backgroundColor: ['#0095ff','#26c6da','#f59e0b','#8b5cf6'] }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } } });
-    new Chart(document.getElementById('subZoneDonutChart'), { type: 'doughnut', data: { labels: @json($subZoneLabels), datasets: [{ data: @json($subZoneData), backgroundColor: ['#0095ff','#26c6da','#ffca3a'] }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } } });
-    new Chart(document.getElementById('monthlyProblemDonutChart'), { type: 'doughnut', data: { labels: @json($problemLabels), datasets: [{ data: @json($problemData), backgroundColor: ['#0095ff','#26c6da','#ef4444'] }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } } });
-    new Chart(document.getElementById('problemSolverChart'), { type: 'bar', data: { labels: @json($solverLabels), datasets: [{ label: 'Solved Tasks', data: @json($solverData), backgroundColor: '#0095ff' }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { beginAtZero: true } } } });
-    new Chart(document.getElementById('monthlyNewClientChart'), { type: 'bar', data: { labels: @json($months12), datasets: [{ label: 'New Clients', data: @json($monthlyNewClients12), backgroundColor: barColors12 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } } });
-    new Chart(document.getElementById('companyPerformanceChart'), { type: 'bar', data: { labels: @json($months12), datasets: [{ label: 'Active Clients', data: @json($companyPerf12), backgroundColor: ['#2ec46b','#2ec46b','#ffca3a','#9d65c9','#26c6da','#9d65c9','#26c6da','#2ec46b','#ff3b6b','#7b2cbf','#26c6da','#2ec46b'] }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } } });
-});
-</script>
-@endpush
