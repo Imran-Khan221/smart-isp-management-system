@@ -26,7 +26,7 @@
 @endpush
 
 @section('content')
-@php
+<?php
     $part1 = [
         ['Total Client', $stats['total_clients'] ?? 0, 'bi-people-fill', 'tile-blue', route('clients.index'), 'All over the number of clients at present'],
         ['Running Clients', $stats['running_clients'] ?? 0, 'bi-person-check-fill', 'tile-teal', route('clients.index', ['status' => 'active']), 'Number of clients without LeftOut status'],
@@ -72,23 +72,14 @@
         ['Purchase Paid Amount', '0', 'bi-cart-check', 'tile-purple', route('reports.index'), 'Current month total inventory purchase paid amount'],
         ['Cash On Hand', number_format((float)($stats['cash_on_hand'] ?? 0), 0), 'bi-safe-fill', 'tile-dark', route('billing.payments'), 'Current month total CashOnHand amount'],
     ];
-@endphp
+?>
 
 <div class="row g-2 mb-3">
-    @foreach ($part1 as$c)
-        <div class="col-6 col-md-3">
-            <a href="{{ $c[4] }}" target="_blank" rel="noopener noreferrer" class="kpi-tile {{ $c[3] }}">
-                <div class="kpi-tile-body">
-                    <div class="kpi-tile-icon"><i class="bi {{ $c[2] }}"></i></div>
-                    <div class="overflow-hidden">
-                        <div class="kpi-tile-title">{{ $c[0] }}</div>
-                        <div class="kpi-tile-value">{{ $c[1] }}</div>
-                    </div>
-                </div>
-                <div class="kpi-tile-footer">{{ $c[5] }}</div>
-            </a>
-        </div>
-    @endforeach
+<?php
+    foreach ($part1 as$c) {
+        echo '<div class="col-6 col-md-3"><a href="'.e($c[4]).'" target="_blank" rel="noopener noreferrer" class="kpi-tile '.e($c[3]).'"><div class="kpi-tile-body"><div class="kpi-tile-icon"><i class="bi '.e($c[2]).'"></i></div><div class="overflow-hidden"><div class="kpi-tile-title">'.e($c[0]).'</div><div class="kpi-tile-value">'.e($c[1]).'</div></div></div><div class="kpi-tile-footer">'.e($c[5]).'</div></a></div>';
+    }
+?>
 </div>
 
 <div class="row g-3 mb-4">
@@ -117,16 +108,15 @@
                 <table class="table table-bordered table-hover table-unpaid mb-0">
                     <thead><tr><th>User Name</th><th>Mobile</th><th>Bill Amount</th><th>Due Amount</th></tr></thead>
                     <tbody>
-                        @forelse ($topUnpaidClients as$uClient)
-                            <tr>
-                                <td class="fw-medium"><a href="{{ route('clients.show', $uClient) }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-dark">{{ $uClient->pppoe_username ?: $uClient->name }}</a></td>
-                                <td>{{ $uClient->phone ?: '-' }}</td>
-                                <td>{{ number_format((float) $uClient->monthly_fee, 2) }}</td>
-                                <td class="fw-bold text-danger">{{ number_format((float) $uClient->total_due_sum, 2) }}</td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="4" class="py-4 text-muted">No unpaid clients found.</td></tr>
-                        @endforelse
+                    <?php
+                        if ($topUnpaidClients->isEmpty()) {
+                            echo '<tr><td colspan="4" class="py-4 text-muted">No unpaid clients found.</td></tr>';
+                        } else {
+                            foreach ($topUnpaidClients as $uClient) {$uName = $uClient->pppoe_username ?: $uClient->name;
+                                echo '<tr><td class="fw-medium"><a href="'.e(route('clients.show', $uClient)).'" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-dark">'.e($uName).'</a></td><td>'.e($uClient->phone ?: '-').'</td><td>'.number_format((float) $uClient->monthly_fee, 2).'</td><td class="fw-bold text-danger">'.number_format((float) $uClient->total_due_sum, 2).'</td></tr>';
+                            }
+                        }
+                    ?>
                     </tbody>
                 </table>
             </div>
@@ -135,20 +125,11 @@
 </div>
 
 <div class="row g-2 mb-3">
-    @foreach ($part3 as$f)
-        <div class="col-6 col-md-3">
-            <a href="{{ $f[4] }}" target="_blank" rel="noopener noreferrer" class="kpi-tile {{ $f[3] }}">
-                <div class="kpi-tile-body">
-                    <div class="kpi-tile-icon"><i class="bi {{ $f[2] }}"></i></div>
-                    <div class="overflow-hidden">
-                        <div class="kpi-tile-title">{{ $f[0] }}</div>
-                        <div class="kpi-tile-value">{{ $f[1] }}</div>
-                    </div>
-                </div>
-                <div class="kpi-tile-footer">{{ $f[5] }}</div>
-            </a>
-        </div>
-    @endforeach
+<?php
+    foreach ($part3 as$f) {
+        echo '<div class="col-6 col-md-3"><a href="'.e($f[4]).'" target="_blank" rel="noopener noreferrer" class="kpi-tile '.e($f[3]).'"><div class="kpi-tile-body"><div class="kpi-tile-icon"><i class="bi '.e($f[2]).'"></i></div><div class="overflow-hidden"><div class="kpi-tile-title">'.e($f[0]).'</div><div class="kpi-tile-value">'.e($f[1]).'</div></div></div><div class="kpi-tile-footer">'.e($f[5]).'</div></a></div>';
+    }
+?>
 </div>
 @endsection
 
@@ -157,4 +138,9 @@
 document.addEventListener('DOMContentLoaded', function () {
     const c12 = ['#0095ff','#17c3b2','#ffca3a','#ff8c24','#ff3b6b','#a5a5af','#7b2cbf','#2ec46b','#38b2ac','#3dd5b0','#9d65c9','#c8550a'];
     const donutOpt = { responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } };
-    new Chart(document.getElementById('zoneDonutChart'), { type: 'doughnut', data: { labels: @json($zoneLabels), datasets: [{ data: @json($zoneData), backgroundColor: ['#0095ff','#26c6da','#f59e0b','#8
+    new Chart(document.getElementById('zoneDonutChart'), { type: 'doughnut', data: { labels: @json($zoneLabels), datasets: [{ data: @json($zoneData), backgroundColor: ['#0095ff','#26c6da','#f59e0b','#8b5cf6'] }] }, options: donutOpt });
+    new Chart(document.getElementById('subZoneDonutChart'), { type: 'doughnut', data: { labels: @json($subZoneLabels), datasets: [{ data: @json($subZoneData), backgroundColor: ['#0095ff','#26c6da','#ffca3a'] }] }, options: donutOpt });
+    new Chart(document.getElementById('monthlyProblemDonutChart'), { type: 'doughnut', data: { labels: @json($problemLabels), datasets: [{ data: @json($problemData), backgroundColor: ['#0095ff','#26c6da','#ef4444'] }] }, options: donutOpt });
+    new Chart(document.getElementById('problemSolverChart'), { type: 'bar', data: { labels: @json($solverLabels), datasets: [{ label: 'Solved Tasks', data: @json($solverData), backgroundColor: '#0095ff' }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { beginAtZero: true } } } });
+    new Chart(document.getElementById('monthlyNewClientChart'), { type: 'bar', data: { labels: @json($months12), datasets: [{ label: 'New Clients', data: @json($monthlyNewClients12), backgroundColor: c12 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } } });
+    new Chart(document.getElementById('companyPerformanceChart'), { type: 'bar', data: { labels: @json($months12), datasets: [{ label: 'Active Clients', data: @json($companyPerf12), backgroundColor: ['#2ec46b','#2ec46b','#
