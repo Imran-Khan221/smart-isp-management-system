@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\BillingService;
 use App\Services\MikroTikService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,71 @@ class ClientController extends Controller
         protected BillingService $billingService,
         protected MikroTikService $mikroTikService
     ) {}
+
+    protected function isAdminUser(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if (method_exists($user, 'hasRole')) {
+            if ($user->hasRole('super_admin') || $user->hasRole('admin')) {
+                return true;
+            }
+        }
+
+        $roleName = strtolower((string) ($user->role?->name ?? ''));
+
+        return in_array($roleName, ['super_admin', 'admin', 'administrator'], true);
+    }
+
+    protected function resolveLoggedInEmployeeId(?User $user): ?int
+    {
+        if (! $user || ! Schema::hasTable('employees')) {
+            return null;
+        }
+
+        if (Schema::hasColumn('employees', 'user_id')) {
+            $empId = Employee::where('user_id', $user->id)->value('id');
+            if ($empId) {
+                return (int) $empId;
+            }
+        }
+
+        if (Employee::whereKey($user->id)->exists()) {
+            return (int) $user->id;
+        }
+
+        return null;
+    }
+
+    protected function applyClientVisibilityScope(Builder $query, ?User $user): Builder
+    {
+        if ($this->isAdminUser($user)) {
+            return $query;
+        }
+
+        $employeeId = $this->resolveLoggedInEmployeeId($user);
+
+        if (! $employeeId) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where('assigned_technician_id', $employeeId);
+    }
+
+    protected function ensureEmployeeAccess(?User $user, Client $client): void
+    {
+        if ($this->isAdminUser($user)) {
+            return;
+        }
+
+        $employeeId = $this->resolveLoggedInEmployeeId($user);
+
+        if (! $employeeId || (int) $client->assigned_technician_id !== $employeeId) {
+            abort(403, 'You are not authorized to view or modify this client.');
+        }
+    }
 
     protected function getEmployeeOptions()
     {
@@ -64,24 +130,48 @@ class ClientController extends Controller
 
         $id = (int) $rawId;
 
-        if (Schema::hasTable('employees') && Employee::whereKey($id)->exists()) {
+        if (! Schema::hasTable('employees')) {
+            return null;
+        }
+
+        if (Employee::whereKey($id)->exists()) {
             return $id;
         }
 
-        if (Schema::hasTable('users') && User::whereKey($id)->exists()) {
-            $emp = Employee::firstOrCreate(
-                ['id' => $id],
-                [
-                    'name' => User::find($id)?->name ?? 'Staff',
-                    'designation' => 'Staff',
-                    'status' => 'active',
-                ]
-            );
-
-            return $emp->id;
+        if (Schema::hasColumn('employees', 'user_id')) {
+            $existingByUser = Employee::where('user_id', $id)->value('id');
+            if ($existingByUser) {
+                return (int) $existingByUser;
+            }
         }
 
-        return null;
+        $staffUser = Schema::hasTable('users') ? User::find($id) : null;
+        if (! $staffUser) {
+            return null;
+        }
+
+        $payload = [
+            'name' => $staffUser->name,
+            'designation' => 'Staff',
+            'status' => 'active',
+        ];
+
+        if (Schema::hasColumn('employees', 'user_id')) {
+            $payload['user_id'] = $staffUser->id;
+        }
+        if (Schema::hasColumn('employees', 'employee_code')) {
+            $payload['employee_code'] = 'EMP-'.$staffUser->id;
+        }
+        if (Schema::hasColumn('employees', 'email')) {
+            $payload['email'] = $staffUser->email;
+        }
+        if (Schema::hasColumn('employees', 'phone')) {
+            $payload['phone'] = $staffUser->phone ?? null;
+        }
+
+        $emp = Employee::create($payload);
+
+        return (int) $emp->id;
     }
 
     protected function getZoneOptions(): array
@@ -152,7 +242,11 @@ class ClientController extends Controller
 
     public function index(Request $request): View|StreamedResponse
     {
-        $query = Client::with(['user', 'package', 'pop', 'server'])
+        $currentUser = $request->user();
+        $baseQuery = $this->applyClientVisibilityScope(Client::query(), $currentUser);
+
+        $query = (clone $baseQuery)
+            ->with(['user', 'package', 'pop', 'server'])
             ->where('status', '!=', 'left');
 
         if ($search = $request->string('search')->trim()->toString()) {
@@ -215,18 +309,18 @@ class ClientController extends Controller
         }
 
         $stats = [
-            'running_clients' => Client::where('status', '!=', 'left')->count(),
-            'new_clients' => Client::where('status', '!=', 'left')
+            'running_clients' => (clone $baseQuery)->where('status', '!=', 'left')->count(),
+            'new_clients' => (clone $baseQuery)->where('status', '!=', 'left')
                 ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])
                 ->count(),
-            'renewed_clients' => Client::where('status', 'active')
+            'renewed_clients' => (clone $baseQuery)->where('status', 'active')
                 ->whereBetween('updated_at', [now()->startOfMonth(), now()->endOfMonth()])
                 ->count(),
-            'waiver_clients' => Client::where('is_waiver', true)->count(),
-            'active_clients' => Client::where('status', 'active')->count(),
-            'inactive_clients' => Client::whereIn('status', ['inactive', 'suspended'])->count(),
-            'left_clients' => Client::where('status', 'left')->count(),
-            'total_clients' => Client::count(),
+            'waiver_clients' => (clone $baseQuery)->where('is_waiver', true)->count(),
+            'active_clients' => (clone $baseQuery)->where('status', 'active')->count(),
+            'inactive_clients' => (clone $baseQuery)->whereIn('status', ['inactive', 'suspended'])->count(),
+            'left_clients' => (clone $baseQuery)->where('status', 'left')->count(),
+            'total_clients' => (clone $baseQuery)->count(),
         ];
 
         $clients = $query->latest('id')->paginate(25)->withQueryString();
@@ -238,7 +332,8 @@ class ClientController extends Controller
 
     public function leftClients(Request $request): View
     {
-        $clients = Client::with(['user', 'package', 'pop'])
+        $clients = $this->applyClientVisibilityScope(Client::query(), $request->user())
+            ->with(['user', 'package', 'pop'])
             ->where('status', 'left')
             ->latest('id')
             ->paginate(25)
@@ -284,8 +379,10 @@ class ClientController extends Controller
         ));
     }
 
-    public function edit(Client $client): View
+    public function edit(Request $request, Client $client): View
     {
+        $this->ensureEmployeeAccess($request->user(), $client);
+
         $client->load(['user', 'package', 'pop', 'server']);
         $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
         $pops = Pop::orderBy('name')->get();
@@ -385,7 +482,12 @@ class ClientController extends Controller
             $subZoneLabel = $data['sub_zone'] ?? ((! empty($data['pop_id']) && ! is_numeric($data['pop_id'])) ? $data['pop_id'] : null);
             $zoneName = $data['zone'] ?: ($pop?->name ?? 'General');
             $areaName = $data['area'] ?? $subZoneLabel;
-            $technicianId = $this->resolveValidTechnicianId($data['assigned_technician_id'] ?? null);
+
+            $rawTechId = $data['assigned_technician_id'] ?? null;
+            if (empty($rawTechId) && ! $this->isAdminUser($request->user())) {
+                $rawTechId = $request->user()?->id;
+            }
+            $technicianId = $this->resolveValidTechnicianId($rawTechId);
 
             $client = Client::create([
                 'user_id' => $user->id,
@@ -452,6 +554,8 @@ class ClientController extends Controller
 
     public function update(Request $request, Client $client): RedirectResponse
     {
+        $this->ensureEmployeeAccess($request->user(), $client);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'phone' => ['nullable', 'string', 'max:30'],
@@ -531,8 +635,10 @@ class ClientController extends Controller
             ->with('success', "Client {$client->name} updated successfully.");
     }
 
-    public function destroy(Client $client): RedirectResponse
+    public function destroy(Request $request, Client $client): RedirectResponse
     {
+        $this->ensureEmployeeAccess($request->user(), $client);
+
         $name = $client->name;
         ActivityLogger::log('client.deleted', "Deleted client {$name} (Code #{$client->customer_id})", $client);
         $client->delete();
