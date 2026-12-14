@@ -1,14 +1,12 @@
 public function payments(Request $request): View|StreamedResponse
     {
-        // Ensure approved_by & approved_at columns exist on payments table
-        if (! \Illuminate\Support\Facades\Schema::hasColumn('payments', 'approved_by')) {
-            \Illuminate\Support\Facades\Schema::table('payments', function (\Illuminate\Database\Schema\Blueprint $table) {
+        if (! Schema::hasColumn('payments', 'approved_by')) {
+            Schema::table('payments', function (Blueprint $table) {
                 $table->foreignId('approved_by')->nullable()->after('received_by');
                 $table->timestamp('approved_at')->nullable()->after('approved_by');
             });
         }
 
-        // Auto-generate current month package bills so + Receive Bill shows accurate dues
         if (Client::where('status', 'active')->where('is_waiver', false)->exists()) {
             try {
                 $this->billingService->generateMonthlyInvoices(now()->format('Y-m'), null, $request->user());
@@ -76,7 +74,11 @@ public function payments(Request $request): View|StreamedResponse
 
             return response()->streamDownload(function () use ($rows) {
                 $handle = fopen('php://output', 'w');
-                fputcsv($handle, ['Date', 'C.Code', 'UserName', 'Cus.Name', 'MobileNo', 'Note/Remarks', 'M.Bill', 'Received', 'VAT', 'Discount', 'BalanceDue', 'PaymentMethod', 'ReceivedBy', 'ApprovedBy', 'CreatedBy']);
+                fputcsv($handle, [
+                    'Date', 'C.Code', 'UserName', 'Cus.Name', 'MobileNo', 'Note/Remarks',
+                    'M.Bill', 'Received', 'VAT', 'Discount', 'BalanceDue',
+                    'PaymentMethod', 'ReceivedBy', 'ApprovedBy', 'CreatedBy',
+                ]);
                 foreach ($rows as $pay) {
                     $username = $pay->client?->user?->username ?? $pay->client?->customer_id ?? '-';
                     fputcsv($handle, [
