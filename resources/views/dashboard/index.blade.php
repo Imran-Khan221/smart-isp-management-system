@@ -76,7 +76,7 @@
 
 <div class="row g-2 mb-3">
 <?php
-    foreach ($part1 as$c) {
+    foreach ($part1 as $c) {
         echo '<div class="col-6 col-md-3"><a href="'.e($c[4]).'" target="_blank" rel="noopener noreferrer" class="kpi-tile '.e($c[3]).'"><div class="kpi-tile-body"><div class="kpi-tile-icon"><i class="bi '.e($c[2]).'"></i></div><div class="overflow-hidden"><div class="kpi-tile-title">'.e($c[0]).'</div><div class="kpi-tile-value">'.e($c[1]).'</div></div></div><div class="kpi-tile-footer">'.e($c[5]).'</div></a></div>';
     }
 ?>
@@ -112,7 +112,8 @@
                         if ($topUnpaidClients->isEmpty()) {
                             echo '<tr><td colspan="4" class="py-4 text-muted">No unpaid clients found.</td></tr>';
                         } else {
-                            foreach ($topUnpaidClients as $uClient) {$uName = $uClient->pppoe_username ?: $uClient->name;
+                            foreach ($topUnpaidClients as $uClient) {
+                                $uName = $uClient->pppoe_username ?: $uClient->name;
                                 echo '<tr><td class="fw-medium"><a href="'.e(route('clients.show', $uClient)).'" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-dark">'.e($uName).'</a></td><td>'.e($uClient->phone ?: '-').'</td><td>'.number_format((float) $uClient->monthly_fee, 2).'</td><td class="fw-bold text-danger">'.number_format((float) $uClient->total_due_sum, 2).'</td></tr>';
                             }
                         }
@@ -126,7 +127,7 @@
 
 <div class="row g-2 mb-3">
 <?php
-    foreach ($part3 as$f) {
+    foreach ($part3 as $f) {
         echo '<div class="col-6 col-md-3"><a href="'.e($f[4]).'" target="_blank" rel="noopener noreferrer" class="kpi-tile '.e($f[3]).'"><div class="kpi-tile-body"><div class="kpi-tile-icon"><i class="bi '.e($f[2]).'"></i></div><div class="overflow-hidden"><div class="kpi-tile-title">'.e($f[0]).'</div><div class="kpi-tile-value">'.e($f[1]).'</div></div></div><div class="kpi-tile-footer">'.e($f[5]).'</div></a></div>';
     }
 ?>
@@ -143,4 +144,7 @@ document.addEventListener('DOMContentLoaded', function () {
     new Chart(document.getElementById('monthlyProblemDonutChart'), { type: 'doughnut', data: { labels: @json($problemLabels), datasets: [{ data: @json($problemData), backgroundColor: ['#0095ff','#26c6da','#ef4444'] }] }, options: donutOpt });
     new Chart(document.getElementById('problemSolverChart'), { type: 'bar', data: { labels: @json($solverLabels), datasets: [{ label: 'Solved Tasks', data: @json($solverData), backgroundColor: '#0095ff' }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { x: { beginAtZero: true } } } });
     new Chart(document.getElementById('monthlyNewClientChart'), { type: 'bar', data: { labels: @json($months12), datasets: [{ label: 'New Clients', data: @json($monthlyNewClients12), backgroundColor: c12 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } } });
-    new Chart(document.getElementById('companyPerformanceChart'), { type: 'bar', data: { labels: @json($months12), datasets: [{ label: 'Active Clients', data: @json($companyPerf12), backgroundColor: ['#2ec46b','#2ec46b','#
+    new Chart(document.getElementById('companyPerformanceChart'), { type: 'bar', data: { labels: @json($months12), datasets: [{ label: 'Active Clients', data: @json($companyPerf12), backgroundColor: ['#2ec46b','#2ec46b','#ffca3a','#9d65c9','#26c6da','#9d65c9','#26c6da','#2ec46b','#ff3b6b','#7b2cbf','#26c6da','#2ec46b'] }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } } });
+});
+</script>
+@endpush
