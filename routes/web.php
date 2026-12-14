@@ -95,6 +95,9 @@ Route::middleware('auth')->group(function () {
             Route::get('/invoices/{invoice}/print', [BillingController::class, 'print'])->middleware('permission:invoices.view')->name('print');
             Route::get('/invoices/{invoice}/pdf', [BillingController::class, 'downloadPdf'])->middleware('permission:invoices.view')->name('pdf');
             Route::post('/invoices/{invoice}/void', [BillingController::class, 'void'])->middleware('permission:invoices.manage')->name('void');
+            Route::post('/invoices/{invoice}/extend-date', [BillingController::class, 'extendDueDate'])->middleware('permission:invoices.manage')->name('extendDate');
+            Route::post('/clients/{client}/toggle-mikrotik', [BillingController::class, 'toggleMikrotikStatus'])->middleware('permission:invoices.manage')->name('toggleMikrotik');
+            Route::post('/bulk-action', [BillingController::class, 'bulkAction'])->middleware('permission:invoices.manage')->name('bulkAction');
 
             Route::get('/payments', [BillingController::class, 'payments'])->middleware('permission:invoices.view')->name('payments');
             Route::post('/payments', [BillingController::class, 'storePayment'])->middleware('permission:payments.record')->name('payments.store');
