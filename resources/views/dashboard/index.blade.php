@@ -4,306 +4,118 @@
 
 @push('styles')
 <style>
-    .kpi-tile {
-        border-radius: 5px;
-        color: #ffffff;
-        overflow: hidden;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-        transition: transform 0.15s;
-        text-decoration: none;
-        display: block;
-    }
-    .kpi-tile:hover {
-        transform: translateY(-2px);
-        color: #ffffff;
-    }
-    .kpi-tile-body {
-        padding: 12px 14px;
-        display: flex;
-        align-items: center;
-        gap: 14px;
-    }
-    .kpi-tile-icon {
-        font-size: 32px;
-        opacity: 0.92;
-        line-height: 1;
-        min-width: 38px;
-        text-align: center;
-    }
-    .kpi-tile-title {
-        font-size: 11.5px;
-        font-weight: 500;
-        opacity: 0.95;
-        line-height: 1.2;
-    }
-    .kpi-tile-value {
-        font-size: 20px;
-        font-weight: 700;
-        line-height: 1.25;
-        margin-top: 2px;
-    }
-    .kpi-tile-footer {
-        background: rgba(0, 0, 0, 0.14);
-        font-size: 10px;
-        padding: 3px 8px;
-        text-align: center;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
+    .kpi-tile { border-radius: 5px; color: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.08); transition: transform 0.15s; text-decoration: none; display: block; }
+    .kpi-tile:hover { transform: translateY(-2px); color: #fff; }
+    .kpi-tile-body { padding: 12px 14px; display: flex; align-items: center; gap: 14px; }
+    .kpi-tile-icon { font-size: 30px; opacity: 0.92; line-height: 1; min-width: 36px; text-align: center; }
+    .kpi-tile-title { font-size: 11.5px; font-weight: 500; opacity: 0.95; line-height: 1.2; }
+    .kpi-tile-value { font-size: 20px; font-weight: 700; line-height: 1.25; margin-top: 2px; }
+    .kpi-tile-footer { background: rgba(0,0,0,0.14); font-size: 10px; padding: 3px 8px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tile-blue { background: linear-gradient(135deg, #0088cc 0%, #26c6da 100%); }
     .tile-teal { background: linear-gradient(135deg, #169c9c 0%, #28b899 100%); }
     .tile-purple { background: linear-gradient(135deg, #7952b3 0%, #6495ed 100%); }
     .tile-dark { background: linear-gradient(135deg, #434850 0%, #5c636e 100%); }
     .tile-red { background: linear-gradient(135deg, #c0392b 0%, #a93226 100%); }
     .tile-amber { background: linear-gradient(135deg, #d68910 0%, #b9770e 100%); }
-
-    .dash-panel {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 5px;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
-        padding: 14px;
-        height: 100%;
-    }
-    .dash-panel-title {
-        font-size: 13px;
-        font-weight: 700;
-        color: #1e293b;
-        text-align: center;
-        margin-bottom: 10px;
-    }
-    .unpaid-box-header {
-        background-color: #0275b8;
-        color: #ffffff;
-        font-size: 16px;
-        font-weight: 600;
-        padding: 10px 16px;
-        border-radius: 5px 5px 0 0;
-        text-transform: uppercase;
-    }
-    .table-unpaid thead th {
-        background-color: #16324f !important;
-        color: #ffffff !important;
-        font-size: 12px;
-        font-weight: 600;
-        text-align: center;
-        padding: 9px 8px;
-    }
-    .table-unpaid tbody td {
-        font-size: 12px;
-        text-align: center;
-        padding: 8px;
-    }
+    .dash-panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 5px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); padding: 14px; height: 100%; }
+    .dash-panel-title { font-size: 13px; font-weight: 700; color: #1e293b; text-align: center; margin-bottom: 10px; }
+    .unpaid-box-header { background-color: #0275b8; color: #fff; font-size: 15px; font-weight: 600; padding: 10px 16px; border-radius: 5px 5px 0 0; }
+    .table-unpaid thead th { background-color: #16324f !important; color: #fff !important; font-size: 12px; font-weight: 600; text-align: center; padding: 8px; }
+    .table-unpaid tbody td { font-size: 12px; text-align: center; padding: 8px; }
 </style>
 @endpush
 
 @section('content')
 <?php
-    $part1Cards = [
-        // Row 1: Client Statuses -> Opens exact Client List tab/filter
-        ['title' => 'Total Client', 'val' => $stats['total_clients'], 'sub' => 'All over the number of clients at present', 'icon' => 'bi-people-fill', 'bg' => 'tile-blue', 'url' => route('clients.index')],
-        ['title' => 'Running Clients', 'val' => $stats['running_clients'], 'sub' => 'Number of clients without LeftOut status', 'icon' => 'bi-person-check-fill', 'bg' => 'tile-teal', 'url' => route('clients.index', ['status' => 'active'])],
-        ['title' => 'Inactive Clients', 'val' => $stats['inactive_clients'], 'sub' => 'Number of clients whose status are inactive', 'icon' => 'bi-person-x-fill', 'bg' => 'tile-purple', 'url' => route('clients.index', ['status' => 'inactive'])],
-        ['title' => 'Waiver Clients', 'val' => $stats['waiver_clients'], 'sub' => 'Number of clients those are free/personal', 'icon' => 'bi-person-dash-fill', 'bg' => 'tile-dark', 'url' => route('clients.index', ['status' => 'waiver'])],
+    $renderTiles = function (array$items) {
+        foreach ($items as$c) {
+            echo '<div class="col-6 col-md-3"><a href="'.$c[4].'" class="kpi-tile '.$c[3].'">';
+            echo '<div class="kpi-tile-body"><div class="kpi-tile-icon"><i class="bi '.$c[2].'"></i></div><div class="overflow-hidden">';
+            echo '<div class="kpi-tile-title">'.e($c[0]).'</div><div class="kpi-tile-value">'.e($c[1]).'</div>';
+            echo '</div></div><div class="kpi-tile-footer">'.e($c[5]).'</div></a></div>';
+        }
+    };
 
-        // Row 2: Monthly Client Changes
-        ['title' => 'New Client', 'val' => $stats['new_clients'], 'sub' => 'Monthly number of clients those are new', 'icon' => 'bi-person-plus-fill', 'bg' => 'tile-blue', 'url' => route('clients.index', ['sort' => 'latest'])],
-        ['title' => 'Renewed Clients', 'val' => $stats['renewed_clients'], 'sub' => 'Monthly number of newly renewed clients', 'icon' => 'bi-arrow-repeat', 'bg' => 'tile-teal', 'url' => route('clients.index', ['status' => 'active'])],
-        ['title' => 'Deactivated Clients', 'val' => $stats['deactivated_clients'], 'sub' => 'Monthly number of newly deactivated clients', 'icon' => 'bi-person-slash', 'bg' => 'tile-purple', 'url' => route('clients.index', ['status' => 'inactive'])],
-        ['title' => 'Left Clients', 'val' => $stats['left_clients'], 'sub' => 'Number of clients those are not exist', 'icon' => 'bi-person-fill-dash', 'bg' => 'tile-dark', 'url' => route('clients.left')],
-
-        // Row 3: Billing Statuses -> Opens exact Billing List filter
-        ['title' => 'Billing Clients', 'val' => $stats['billing_clients'], 'sub' => 'Number of clients whom bill generated', 'icon' => 'bi-person-lines-fill', 'bg' => 'tile-blue', 'url' => route('billing.index')],
-        ['title' => 'Paid Clients', 'val' => $stats['paid_clients'], 'sub' => 'Number of clients those are fully paid', 'icon' => 'bi-file-earmark-check-fill', 'bg' => 'tile-teal', 'url' => route('billing.index', ['status' => 'paid'])],
-        ['title' => 'Partially Paid', 'val' => $stats['partially_paid'], 'sub' => 'Number of clients those are partially paid', 'icon' => 'bi-cash-stack', 'bg' => 'tile-purple', 'url' => route('billing.index', ['status' => 'partial'])],
-        ['title' => 'Unpaid Clients', 'val' => $stats['unpaid_clients'], 'sub' => 'Number of clients those are fully unpaid', 'icon' => 'bi-search', 'bg' => 'tile-dark', 'url' => route('billing.index', ['status' => 'unpaid'])],
-
-        // Row 4: Online / Blocked / Expired -> Opens exact Connections or Billing filter
-        ['title' => 'Online Clients', 'val' => $stats['online_clients'], 'sub' => 'Number of clients those are connected', 'icon' => 'bi-bar-chart-fill', 'bg' => 'tile-blue', 'url' => route('mikrotik.connections')],
-        ['title' => 'Blocked Clients', 'val' => $stats['blocked_clients'], 'sub' => 'Number of clients those are active & disabled', 'icon' => 'bi-slash-circle-fill', 'bg' => 'tile-teal', 'url' => route('clients.index', ['status' => 'suspended'])],
-        ['title' => 'Bill Date Expire', 'val' => $stats['bill_date_expire'], 'sub' => 'Number of clients whom billing date expired', 'icon' => 'bi-calendar-x-fill', 'bg' => 'tile-purple', 'url' => route('billing.index', ['status' => 'overdue'])],
-        ['title' => 'Unpaid Extension', 'val' => $stats['unpaid_extension'], 'sub' => 'Clients those are expired but extended', 'icon' => 'bi-clock-history', 'bg' => 'tile-dark', 'url' => route('billing.index', ['status' => 'partial'])],
-
-        // Row 5: POP Module -> Opens POP List tab (NOT Configuration)
-        ['title' => 'Total POPs', 'val' => $stats['total_pops'], 'sub' => 'Total number of POPs you have', 'icon' => 'bi-diagram-3-fill', 'bg' => 'tile-blue', 'url' => route('pops.index', ['tab' => 'pop-list'])],
-        ['title' => 'Total POP Clients', 'val' => $stats['total_pop_clients'], 'sub' => 'Number of exported & unexported POP clients', 'icon' => 'bi-people', 'bg' => 'tile-teal', 'url' => route('pops.index', ['tab' => 'pop-list'])],
-        ['title' => 'Enabled POP Clients', 'val' => $stats['enabled_pop_clients'], 'sub' => 'Number of exported POP clients those are enabled', 'icon' => 'bi-person-check', 'bg' => 'tile-purple', 'url' => route('pops.index', ['tab' => 'pop-list'])],
-        ['title' => 'Disabled POP Clients', 'val' => $stats['disabled_pop_clients'], 'sub' => 'Number of exported POP clients those are disabled', 'icon' => 'bi-person-x', 'bg' => 'tile-dark', 'url' => route('pops.index', ['tab' => 'pop-list'])],
+    $part1 = [
+        ['Total Client', $stats['total_clients'], 'bi-people-fill', 'tile-blue', route('clients.index'), 'All over the number of clients at present'],
+        ['Running Clients', $stats['running_clients'], 'bi-person-check-fill', 'tile-teal', route('clients.index', ['status' => 'active']), 'Number of clients without LeftOut status'],
+        ['Inactive Clients', $stats['inactive_clients'], 'bi-person-x-fill', 'tile-purple', route('clients.index', ['status' => 'inactive']), 'Number of clients whose status are inactive'],
+        ['Waiver Clients', $stats['waiver_clients'], 'bi-person-dash-fill', 'tile-dark', route('clients.index', ['status' => 'waiver']), 'Number of clients those are free/personal'],
+        ['New Client', $stats['new_clients'], 'bi-person-plus-fill', 'tile-blue', route('clients.index', ['sort' => 'latest']), 'Monthly number of clients those are new'],
+        ['Renewed Clients', $stats['renewed_clients'], 'bi-arrow-repeat', 'tile-teal', route('clients.index', ['status' => 'active']), 'Monthly number of newly renewed clients'],
+        ['Deactivated Clients', $stats['deactivated_clients'], 'bi-person-slash', 'tile-purple', route('clients.index', ['status' => 'inactive']), 'Monthly number of newly deactivated clients'],
+        ['Left Clients', $stats['left_clients'], 'bi-person-fill-dash', 'tile-dark', route('clients.left'), 'Number of clients those are not exist'],
+        ['Billing Clients', $stats['billing_clients'], 'bi-person-lines-fill', 'tile-blue', route('billing.index'), 'Number of clients whom bill generated'],
+        ['Paid Clients', $stats['paid_clients'], 'bi-file-earmark-check-fill', 'tile-teal', route('billing.index', ['status' => 'paid']), 'Number of clients those are fully paid'],
+        ['Partially Paid', $stats['partially_paid'], 'bi-cash-stack', 'tile-purple', route('billing.index', ['status' => 'partial']), 'Number of clients those are partially paid'],
+        ['Unpaid Clients', $stats['unpaid_clients'], 'bi-search', 'tile-dark', route('billing.index', ['status' => 'unpaid']), 'Number of clients those are fully unpaid'],
+        ['Online Clients', $stats['online_clients'], 'bi-bar-chart-fill', 'tile-blue', route('mikrotik.connections'), 'Number of clients those are connected'],
+        ['Blocked Clients', $stats['blocked_clients'], 'bi-slash-circle-fill', 'tile-teal', route('clients.index', ['status' => 'suspended']), 'Number of clients those are active & disabled'],
+        ['Bill Date Expire', $stats['bill_date_expire'], 'bi-calendar-x-fill', 'tile-purple', route('billing.index', ['status' => 'overdue']), 'Number of clients whom billing date expired'],
+        ['Unpaid Extension', $stats['unpaid_extension'], 'bi-clock-history', 'tile-dark', route('billing.index', ['status' => 'partial']), 'Clients those are expired but extended'],
+        ['Total POPs', $stats['total_pops'], 'bi-diagram-3-fill', 'tile-blue', route('pops.index', ['tab' => 'pop-list']), 'Total number of POPs you have'],
+        ['Total POP Clients', $stats['total_pop_clients'], 'bi-people', 'tile-teal', route('pops.index', ['tab' => 'pop-list']), 'Number of exported & unexported POP clients'],
+        ['Enabled POP Clients', $stats['enabled_pop_clients'], 'bi-person-check', 'tile-purple', route('pops.index', ['tab' => 'pop-list']), 'Number of exported POP clients those are enabled'],
+        ['Disabled POP Clients', $stats['disabled_pop_clients'], 'bi-person-x', 'tile-dark', route('pops.index', ['tab' => 'pop-list']), 'Number of exported POP clients those are disabled'],
     ];
 
-    $part3Cards = [
-        // Row 1: Billing & Collection
-        ['title' => 'Monthly Bill', 'val' => number_format($stats['monthly_bill'], 0), 'sub' => 'Current month total customer monthly bill', 'icon' => 'bi-calendar3', 'bg' => 'tile-blue', 'url' => route('billing.index')],
-        ['title' => 'Collected Bill', 'val' => number_format($stats['collected_bill'], 0), 'sub' => 'Current month total received amount', 'icon' => 'bi-calendar2-check', 'bg' => 'tile-teal', 'url' => route('billing.payments')],
-        ['title' => 'Discount', 'val' => number_format($stats['discount'], 0), 'sub' => 'Current month total discount amount', 'icon' => 'bi-tag-fill', 'bg' => 'tile-purple', 'url' => route('billing.index')],
-        ['title' => 'Total Due', 'val' => number_format($stats['total_due'], 0), 'sub' => 'Total due bill of client', 'icon' => 'bi-file-earmark-medical', 'bg' => 'tile-dark', 'url' => route('billing.index', ['status' => 'unpaid'])],
-
-        // Row 2: Sales, Income & Expense
-        ['title' => 'Service Sales Invoice', 'val' => '0', 'sub' => 'Monthly installation fee & others service sales', 'icon' => 'bi-cash-coin', 'bg' => 'tile-blue', 'url' => route('billing.index')],
-        ['title' => 'Product Sales Invoice', 'val' => '0', 'sub' => 'Current month total product sales', 'icon' => 'bi-graph-up-arrow', 'bg' => 'tile-teal', 'url' => route('billing.index')],
-        ['title' => 'Income', 'val' => number_format($stats['collected_bill'], 0), 'sub' => 'Current month total income amount', 'icon' => 'bi-graph-up', 'bg' => 'tile-purple', 'url' => route('reports.index')],
-        ['title' => 'Expense', 'val' => '0', 'sub' => 'Current month total expense amount', 'icon' => 'bi-graph-down', 'bg' => 'tile-dark', 'url' => route('reports.index')],
-
-        // Row 3: POP Funding & Settlement -> Opens POP Funding / Settlement tabs
-        ['title' => 'Credited Amount', 'val' => '0', 'sub' => 'Monthly credited amount of POPs', 'icon' => 'bi-credit-card', 'bg' => 'tile-blue', 'url' => route('pops.index', ['tab' => 'pop-funding'])],
-        ['title' => 'POP Fund', 'val' => '0', 'sub' => 'Monthly given fund amount to POPs', 'icon' => 'bi-wallet2', 'bg' => 'tile-teal', 'url' => route('pops.index', ['tab' => 'pop-funding'])],
-        ['title' => 'POP Bill', 'val' => '0', 'sub' => 'Monthly received amount from POPs', 'icon' => 'bi-receipt', 'bg' => 'tile-purple', 'url' => route('pops.index', ['tab' => 'pgw-payments'])],
-        ['title' => 'Receivable Amount', 'val' => number_format($stats['total_due'], 0), 'sub' => 'Monthly receivable amount from POPs', 'icon' => 'bi-funnel-fill', 'bg' => 'tile-dark', 'url' => route('pops.index', ['tab' => 'pgw-settlement'])],
-
-        // Row 4: Bandwidth & Salary
-        ['title' => 'B.Width Provider Bill', 'val' => '0', 'sub' => 'Monthly paid amount to B.Width providers', 'icon' => 'bi-hdd-network', 'bg' => 'tile-blue', 'url' => route('reports.index')],
-        ['title' => 'B.Width Provider Due', 'val' => '0', 'sub' => 'All over B.Width providers payable due', 'icon' => 'bi-exclamation-diamond', 'bg' => 'tile-teal', 'url' => route('reports.index')],
-        ['title' => 'B.Width POP Bill', 'val' => '0', 'sub' => 'Monthly received amount from B.Width POPs', 'icon' => 'bi-router', 'bg' => 'tile-purple', 'url' => route('pops.index', ['tab' => 'pop-list'])],
-        ['title' => 'Paid Salary', 'val' => number_format($stats['paid_salary'], 0), 'sub' => 'Current month total paid salary amount', 'icon' => 'bi-person-badge', 'bg' => 'tile-dark', 'url' => route('employees.index', ['tab' => 'payroll'])],
-
-        // Row 5: SMS, Purchase & Cash On Hand
-        ['title' => 'SMS Balance', 'val' => '2131.5', 'sub' => 'This is your total sms balance amount', 'icon' => 'bi-envelope-fill', 'bg' => 'tile-blue', 'url' => route('system.logs')],
-        ['title' => 'Purchase Payable Due', 'val' => '0', 'sub' => 'All over inventory purchase payable due', 'icon' => 'bi-cart-x', 'bg' => 'tile-teal', 'url' => route('reports.index')],
-        ['title' => 'Purchase Paid Amount', 'val' => '0', 'sub' => 'Current month total inventory purchase paid amount', 'icon' => 'bi-cart-check', 'bg' => 'tile-purple', 'url' => route('reports.index')],
-        ['title' => 'Cash On Hand', 'val' => number_format($stats['cash_on_hand'], 0), 'sub' => 'Current month total CashOnHand amount', 'icon' => 'bi-safe-fill', 'bg' => 'tile-dark', 'url' => route('billing.payments')],
+    $part3 = [
+        ['Monthly Bill', number_format($stats['monthly_bill'], 0), 'bi-calendar3', 'tile-blue', route('billing.index'), 'Current month total customer monthly bill'],
+        ['Collected Bill', number_format($stats['collected_bill'], 0), 'bi-calendar2-check', 'tile-teal', route('billing.payments'), 'Current month total received amount'],
+        ['Discount', number_format($stats['discount'], 0), 'bi-tag-fill', 'tile-purple', route('billing.index'), 'Current month total discount amount'],
+        ['Total Due', number_format($stats['total_due'], 0), 'bi-file-earmark-medical', 'tile-dark', route('billing.index', ['status' => 'unpaid']), 'Total due bill of client'],
+        ['Service Sales Invoice', '0', 'bi-cash-coin', 'tile-blue', route('billing.index'), 'Monthly installation fee & others service sales'],
+        ['Product Sales Invoice', '0', 'bi-graph-up-arrow', 'tile-teal', route('billing.index'), 'Current month total product sales'],
+        ['Income', number_format($stats['collected_bill'], 0), 'bi-graph-up', 'tile-purple', route('reports.index'), 'Current month total income amount'],
+        ['Expense', '0', 'bi-graph-down', 'tile-dark', route('reports.index'), 'Current month total expense amount'],
+        ['Credited Amount', '0', 'bi-credit-card', 'tile-blue', route('pops.index', ['tab' => 'pop-funding']), 'Monthly credited amount of POPs'],
+        ['POP Fund', '0', 'bi-wallet2', 'tile-teal', route('pops.index', ['tab' => 'pop-funding']), 'Monthly given fund amount to POPs'],
+        ['POP Bill', '0', 'bi-receipt', 'tile-purple', route('pops.index', ['tab' => 'pgw-payments']), 'Monthly received amount from POPs'],
+        ['Receivable Amount', number_format($stats['total_due'], 0), 'bi-funnel-fill', 'tile-dark', route('pops.index', ['tab' => 'pgw-settlement']), 'Monthly receivable amount from POPs'],
+        ['B.Width Provider Bill', '0', 'bi-hdd-network', 'tile-blue', route('reports.index'), 'Monthly paid amount to B.Width providers'],
+        ['B.Width Provider Due', '0', 'bi-exclamation-diamond', 'tile-teal', route('reports.index'), 'All over B.Width providers payable due'],
+        ['B.Width POP Bill', '0', 'bi-router', 'tile-purple', route('pops.index', ['tab' => 'pop-list']), 'Monthly received amount from B.Width POPs'],
+        ['Paid Salary', number_format($stats['paid_salary'], 0), 'bi-person-badge', 'tile-dark', route('employees.index', ['tab' => 'payroll']), 'Current month total paid salary amount'],
+        ['SMS Balance', '2131.5', 'bi-envelope-fill', 'tile-blue', route('system.logs'), 'This is your total sms balance amount'],
+        ['Purchase Payable Due', '0', 'bi-cart-x', 'tile-teal', route('reports.index'), 'All over inventory purchase payable due'],
+        ['Purchase Paid Amount', '0', 'bi-cart-check', 'tile-purple', route('reports.index'), 'Current month total inventory purchase paid amount'],
+        ['Cash On Hand', number_format($stats['cash_on_hand'], 0), 'bi-safe-fill', 'tile-dark', route('billing.payments'), 'Current month total CashOnHand amount'],
     ];
 ?>
 
-{{-- PART 1: 20 Client & POP Summary Cards --}}
-<div class="row g-2 mb-3">
-    <?php
-        foreach ($part1Cards as$c) {
-            echo '<div class="col-6 col-md-3">';
-            echo '<a href="'.$c['url'].'" class="kpi-tile '.$c['bg'].'">';
-            echo '<div class="kpi-tile-body">';
-            echo '<div class="kpi-tile-icon"><i class="bi '.$c['icon'].'"></i></div>';
-            echo '<div class="overflow-hidden">';
-            echo '<div class="kpi-tile-title">'.e($c['title']).'</div>';
-            echo '<div class="kpi-tile-value">'.e($c['val']).'</div>';
-            echo '</div></div>';
-            echo '<div class="kpi-tile-footer">'.e($c['sub']).'</div>';
-            echo '</a></div>';
-        }
-    ?>
-</div>
+<div class="row g-2 mb-3"><?php $renderTiles($part1); ?></div>
 
-{{-- Donut Charts & Ticket/Task Row --}}
 <div class="row g-3 mb-4">
-    <div class="col-lg-3 col-md-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Zone Wise Problem Occurrence</div>
-            <div style="height: 210px;"><canvas id="zoneDonutChart"></canvas></div>
-        </div>
-    </div>
-
-    <div class="col-lg-3 col-md-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Sub-Zone Wise Problem Occurrence</div>
-            <div style="height: 210px;"><canvas id="subZoneDonutChart"></canvas></div>
-        </div>
-    </div>
-
+    <div class="col-lg-3 col-md-6"><div class="dash-panel"><div class="dash-panel-title">Zone Wise Problem Occurrence</div><div style="height: 210px;"><canvas id="zoneDonutChart"></canvas></div></div></div>
+    <div class="col-lg-3 col-md-6"><div class="dash-panel"><div class="dash-panel-title">Sub-Zone Wise Problem Occurrence</div><div style="height: 210px;"><canvas id="subZoneDonutChart"></canvas></div></div></div>
     <div class="col-lg-3 col-md-6 d-flex flex-column justify-content-between gap-2">
-        <a href="{{ route('support.index') }}" class="kpi-tile tile-red">
-            <div class="kpi-tile-body py-2">
-                <div class="kpi-tile-icon fs-4"><i class="bi bi-ticket-detailed-fill"></i></div>
-                <div>
-                    <div class="kpi-tile-title">Pending Tickets</div>
-                    <div class="kpi-tile-value fs-5">{{ $stats['pending_tickets'] }}</div>
-                </div>
-            </div>
-            <div class="kpi-tile-footer">Number of support tickets that's are pending</div>
-        </a>
-
-        <a href="{{ route('support.index') }}" class="kpi-tile tile-amber">
-            <div class="kpi-tile-body py-2">
-                <div class="kpi-tile-icon fs-4"><i class="bi bi-arrow-repeat"></i></div>
-                <div>
-                    <div class="kpi-tile-title">Processing Tickets</div>
-                    <div class="kpi-tile-value fs-5">{{ $stats['processing_tickets'] }}</div>
-                </div>
-            </div>
-            <div class="kpi-tile-footer">Number of support tickets that's are processing</div>
-        </a>
-
-        <a href="{{ route('employees.tasks') }}" class="kpi-tile tile-red">
-            <div class="kpi-tile-body py-2">
-                <div class="kpi-tile-icon fs-4"><i class="bi bi-list-task"></i></div>
-                <div>
-                    <div class="kpi-tile-title">Pending Task</div>
-                    <div class="kpi-tile-value fs-5">{{ $stats['pending_tasks'] }}</div>
-                </div>
-            </div>
-            <div class="kpi-tile-footer">Number of created task that's are pending</div>
-        </a>
-
-        <a href="{{ route('employees.tasks') }}" class="kpi-tile tile-amber">
-            <div class="kpi-tile-body py-2">
-                <div class="kpi-tile-icon fs-4"><i class="bi bi-gear-wide-connected"></i></div>
-                <div>
-                    <div class="kpi-tile-title">Processing Task</div>
-                    <div class="kpi-tile-value fs-5">{{ $stats['processing_tasks'] }}</div>
-                </div>
-            </div>
-            <div class="kpi-tile-footer">Number of task that's are processing</div>
-        </a>
+        <a href="{{ route('support.index') }}" class="kpi-tile tile-red"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-ticket-detailed-fill"></i></div><div><div class="kpi-tile-title">Pending Tickets</div><div class="kpi-tile-value fs-5">{{ $stats['pending_tickets'] }}</div></div></div><div class="kpi-tile-footer">Number of support tickets that's are pending</div></a>
+        <a href="{{ route('support.index') }}" class="kpi-tile tile-amber"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-arrow-repeat"></i></div><div><div class="kpi-tile-title">Processing Tickets</div><div class="kpi-tile-value fs-5">{{ $stats['processing_tickets'] }}</div></div></div><div class="kpi-tile-footer">Number of support tickets that's are processing</div></a>
+        <a href="{{ route('employees.tasks') }}" class="kpi-tile tile-red"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-list-task"></i></div><div><div class="kpi-tile-title">Pending Task</div><div class="kpi-tile-value fs-5">{{ $stats['pending_tasks'] }}</div></div></div><div class="kpi-tile-footer">Number of created task that's are pending</div></a>
+        <a href="{{ route('employees.tasks') }}" class="kpi-tile tile-amber"><div class="kpi-tile-body py-2"><div class="kpi-tile-icon fs-4"><i class="bi bi-gear-wide-connected"></i></div><div><div class="kpi-tile-title">Processing Task</div><div class="kpi-tile-value fs-5">{{ $stats['processing_tasks'] }}</div></div></div><div class="kpi-tile-footer">Number of task that's are processing</div></a>
     </div>
-
-    <div class="col-lg-3 col-md-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Monthly Problem Occurrence</div>
-            <div style="height: 210px;"><canvas id="monthlyProblemDonutChart"></canvas></div>
-        </div>
-    </div>
+    <div class="col-lg-3 col-md-6"><div class="dash-panel"><div class="dash-panel-title">Monthly Problem Occurrence</div><div style="height: 210px;"><canvas id="monthlyProblemDonutChart"></canvas></div></div></div>
 </div>
 
-{{-- PART 2: Analytics Bar Charts & TOP 20 UNPAID CLIENT Table --}}
 <div class="row g-3 mb-3">
-    <div class="col-lg-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Most Problem Solver (Quantity)</div>
-            <div style="height: 230px;"><canvas id="problemSolverChart"></canvas></div>
-        </div>
-    </div>
-
-    <div class="col-lg-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Monthly New Client</div>
-            <div style="height: 230px;"><canvas id="monthlyNewClientChart"></canvas></div>
-        </div>
-    </div>
+    <div class="col-lg-6"><div class="dash-panel"><div class="dash-panel-title">Most Problem Solver (Quantity)</div><div style="height: 230px;"><canvas id="problemSolverChart"></canvas></div></div></div>
+    <div class="col-lg-6"><div class="dash-panel"><div class="dash-panel-title">Monthly New Client</div><div style="height: 230px;"><canvas id="monthlyNewClientChart"></canvas></div></div></div>
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-lg-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Company Performance (Active Client)</div>
-            <div style="height: 260px;"><canvas id="companyPerformanceChart"></canvas></div>
-        </div>
-    </div>
-
+    <div class="col-lg-6"><div class="dash-panel"><div class="dash-panel-title">Company Performance (Active Client)</div><div style="height: 260px;"><canvas id="companyPerformanceChart"></canvas></div></div></div>
     <div class="col-lg-6">
         <div class="bg-white rounded shadow-sm border overflow-hidden h-100">
             <div class="unpaid-box-header">TOP 20 UNPAID CLIENT</div>
             <div class="table-responsive" style="max-height: 270px; overflow-y: auto;">
                 <table class="table table-bordered table-hover table-unpaid mb-0">
-                    <thead>
-                        <tr>
-                            <th>User Name</th>
-                            <th>Mobile</th>
-                            <th>Bill Amount</th>
-                            <th>Due Amount</th>
-                        </tr>
-                    </thead>
+                    <thead><tr><th>User Name</th><th>Mobile</th><th>Bill Amount</th><th>Due Amount</th></tr></thead>
                     <tbody>
                         <?php
                             foreach ($topUnpaidClients as$uClient) {
-                                echo '<tr>';
-                                echo '<td class="fw-medium"><a href="'.route('clients.show', $uClient).'" class="text-decoration-none text-dark">'.e($uClient->pppoe_username ?: $uClient->name).'</a></td>';
-                                echo '<td>'.e($uClient->phone ?: '-').'</td>';
-                                echo '<td>'.number_format((float) $uClient->monthly_fee, 2).'</td>';
-                                echo '<td class="fw-bold text-danger">'.number_format((float) $uClient->total_due_sum, 2).'</td>';
-                                echo '</tr>';
+                                echo '<tr><td class="fw-medium"><a href="'.route('clients.show', $uClient).'" class="text-decoration-none text-dark">'.e($uClient->pppoe_username ?: $uClient->name).'</a></td><td>'.e($uClient->phone ?: '-').'</td><td>'.number_format((float) $uClient->monthly_fee, 2).'</td><td class="fw-bold text-danger">'.number_format((float) $uClient->total_due_sum, 2).'</td></tr>';
                             }
-                            if ($topUnpaidClients->isEmpty()) {
-                                echo '<tr><td colspan="4" class="py-4 text-muted">No unpaid clients found.</td></tr>';
-                            }
+                            if ($topUnpaidClients->isEmpty()) { echo '<tr><td colspan="4" class="py-4 text-muted">No unpaid clients found.</td></tr>'; }
                         ?>
                     </tbody>
                 </table>
@@ -312,9 +124,11 @@
     </div>
 </div>
 
-{{-- PART 3: 20 Financial & Accounts Summary Cards --}}
-<div class="row g-2 mb-3">
-    <?php
-        foreach ($part3Cards as$f) {
-            echo '<div class="col-6 col-md-3">';
-            echo '<a href="'.$f['url
+<div class="row g-2 mb-3"><?php $renderTiles($part3); ?></div>
+@endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const barColors12 = ['#0095ff','#17c3b2','#ffca3a','#ff8c24','#ff3b6b','#a5a5af','#7b2cbf','#2ec46b','#38b2ac','#3dd5b0','#9d65c9','#c8550a'];
+    new Chart(document.getElementById('zoneDonutChart'), { type: 'doughnut', data: { labels: @json($zoneLabels),
