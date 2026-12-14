@@ -119,3 +119,175 @@ class ClientController extends Controller
             'mikrotikProfiles'
         ));
     }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'customer_id' => ['nullable', 'string', 'max:50', 'unique:clients,customer_id'],
+            'name' => ['required', 'string', 'max:150'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'nid_number' => ['nullable', 'string', 'max:50'],
+            'area' => ['nullable', 'string', 'max:120'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'server_id' => ['nullable', 'exists:servers,id'],
+            'connection_type' => ['required', 'string', 'max:50'],
+            'pop_id' => ['nullable', 'exists:pops,id'],
+            'zone' => ['nullable', 'string', 'max:120'],
+            'package_id' => ['required', 'exists:packages,id'],
+            'mikrotik_profile' => ['nullable', 'string', 'max:120'],
+            'status' => ['required', 'string', 'max:30'],
+            'pppoe_username' => ['required', 'string', 'max:120'],
+            'pppoe_password' => ['required', 'string', 'max:120'],
+            'installation_date' => ['nullable', 'date'],
+            'monthly_fee' => ['required', 'numeric', 'min:0'],
+            'subscription_start_date' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'is_waiver' => ['nullable', 'boolean'],
+            'assigned_technician_id' => ['nullable', 'integer'],
+        ]);
+
+        try {
+            DB::beginTransaction();
+
+            $package = Package::findOrFail($data['package_id']);
+            $customerCode = $data['customer_id'] ?: ('ISP-'.str_pad((string) ((Client::max('id') ?? 1000) + 1), 4, '0', STR_PAD_LEFT));
+
+            $user = User::where('email', $data['email'] ?? '')->first();
+            if (! $user) {
+                $baseUsername = Str::slug($data['pppoe_username'] ?: $customerCode, '-');
+                $username = $baseUsername !== '' ? $baseUsername : Str::lower(Str::random(8));
+                if (User::where('username', $username)->exists()) {
+                    $username .= '-'.Str::lower(Str::random(3));
+                }
+
+                $user = User::create([
+                    'name' => $data['name'],
+                    'username' => $username,
+                    'email' => $data['email'] ?: ($username.'@client.local'),
+                    'password' => Hash::make($data['pppoe_password']),
+                    'status' => $data['status'] === 'active' ? 'active' : 'inactive',
+                ]);
+            }
+
+            $pop = ! empty($data['pop_id']) ? Pop::find($data['pop_id']) : null;
+            $zoneName = $data['zone'] ?: ($pop?->name ?? 'General');
+
+            $client = Client::create([
+                'user_id' => $user->id,
+                'customer_id' => $customerCode,
+                'name' => $data['name'],
+                'phone' => $data['phone'] ?? null,
+                'email' => $data['email'] ?? $user->email,
+                'nid_number' => $data['nid_number'] ?? null,
+                'area' => $data['area'] ?? null,
+                'address' => $data['address'] ?? null,
+                'server_id' => $data['server_id'] ?? null,
+                'connection_type' => $data['connection_type'],
+                'pop_id' => $pop?->id,
+                'zone' => $zoneName,
+                'package_id' => $package->id,
+                'status' => $data['status'] === 'active' ? 'active' : 'suspended',
+                'pppoe_username' => $data['pppoe_username'],
+                'pppoe_password' => $data['pppoe_password'],
+                'installation_date' => $data['installation_date'] ?? now()->toDateString(),
+                'monthly_fee' => $data['monthly_fee'],
+                'is_waiver' => (bool) ($data['is_waiver'] ?? false),
+                'assigned_technician_id' => $data['assigned_technician_id'] ?? null,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            if (! empty($data['mikrotik_profile']) && $package->mikrotik_profile !== $data['mikrotik_profile']) {
+                $package->update(['mikrotik_profile' => $data['mikrotik_profile']]);
+            }
+
+            try {
+                $this->billingService->generateMonthlyInvoices(now()->format('Y-m'), $client->id, $request->user());
+            } catch (Throwable) {
+                // Ignore duplicate invoice if already created
+            }
+
+            if ($client->server_id) {
+                try {
+                    $this->mikroTikService->toggleClientSecret($client, $client->status === 'active', $request->user());
+                } catch (Throwable) {
+                    // Ignore MikroTik sync error during save
+                }
+            }
+
+            ActivityLogger::log('client.created', "Created client {$client->name} ({$client->customer_id})", $client);
+
+            DB::commit();
+
+            return redirect()->route('clients.index')
+                ->with('success', "Client {$client->name} ({$client->customer_id}) added successfully.");
+        } catch (Throwable $e) {
+            DB::rollBack();
+
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+    }
+
+    public function update(Request $request, Client $client): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'nid_number' => ['nullable', 'string', 'max:50'],
+            'area' => ['nullable', 'string', 'max:120'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'server_id' => ['nullable', 'exists:servers,id'],
+            'connection_type' => ['nullable', 'string', 'max:50'],
+            'pop_id' => ['nullable', 'exists:pops,id'],
+            'zone' => ['nullable', 'string', 'max:120'],
+            'package_id' => ['nullable', 'exists:packages,id'],
+            'mikrotik_profile' => ['nullable', 'string', 'max:120'],
+            'status' => ['nullable', 'string', 'max:30'],
+            'pppoe_username' => ['nullable', 'string', 'max:120'],
+            'pppoe_password' => ['nullable', 'string', 'max:120'],
+            'monthly_fee' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'assigned_technician_id' => ['nullable', 'integer'],
+        ]);
+
+        $client->update([
+            'name' => $data['name'],
+            'phone' => $data['phone'] ?? $client->phone,
+            'email' => $data['email'] ?? $client->email,
+            'nid_number' => $data['nid_number'] ?? $client->nid_number,
+            'area' => $data['area'] ?? $client->area,
+            'address' => $data['address'] ?? $client->address,
+            'server_id' => $data['server_id'] ?? $client->server_id,
+            'connection_type' => $data['connection_type'] ?? $client->connection_type,
+            'pop_id' => $data['pop_id'] ?? $client->pop_id,
+            'zone' => $data['zone'] ?? $client->zone,
+            'package_id' => $data['package_id'] ?? $client->package_id,
+            'status' => $data['status'] ?? $client->status,
+            'pppoe_username' => $data['pppoe_username'] ?? $client->pppoe_username,
+            'pppoe_password' => $data['pppoe_password'] ?? $client->pppoe_password,
+            'monthly_fee' => $data['monthly_fee'] ?? $client->monthly_fee,
+            'assigned_technician_id' => $data['assigned_technician_id'] ?? $client->assigned_technician_id,
+            'notes' => $data['notes'] ?? $client->notes,
+        ]);
+
+        if (! empty($data['mikrotik_profile']) && $client->package) {
+            $client->package->update(['mikrotik_profile' => $data['mikrotik_profile']]);
+        }
+
+        ActivityLogger::log('client.updated', "Updated client {$client->name} ({$client->customer_id})", $client);
+
+        return redirect()->route('clients.index')
+            ->with('success', "Client {$client->name} updated successfully.");
+    }
+
+    public function destroy(Client $client): RedirectResponse
+    {
+        $name = $client->name;
+        ActivityLogger::log('client.deleted', "Deleted client {$name} ({$client->customer_id})", $client);
+        $client->delete();
+
+        return redirect()->route('clients.index')
+            ->with('success', "Client {$name} removed successfully.");
+    }
+}
