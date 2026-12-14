@@ -35,12 +35,12 @@ class BillingController extends Controller
     {
         $currentMonth =$request->string('billing_month')->toString() ?: now()->format('Y-m');
 
-        // Auto-generate package-wise monthly bills for active clients if not yet generated for current month
+        // Auto-generate package-wise monthly bills for active clients if not yet generated
         if (Client::where('status', 'active')->where('is_waiver', false)->exists()) {
             try {
                 $this->billingService->generateMonthlyInvoices($currentMonth, null,$request->user());
             } catch (Throwable) {
-                // Ignore if already generated or no package assigned
+                // Ignore if already generated
             }
         }
 
@@ -123,7 +123,6 @@ class BillingController extends Controller
             $query->whereDate('due_date', '<=',$toDate);
         }
 
-        // Excel / CSV Export
         if ($request->get('export') === 'excel') {$rows = (clone $query)->latest('invoice_date')->latest('id')->get();$filename = 'billing-list-'.now()->format('Y-m-d').'.csv';
 
             return response()->streamDownload(function () use ($rows) {$handle = fopen('php://output', 'w');
@@ -160,7 +159,6 @@ class BillingController extends Controller
         $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100]) ? (int)$request->get('per_page') : 100;
         $invoices = $query->latest('invoice_date')->latest('id')->paginate($perPage)->withQueryString();
 
-        // Cumulative due per client
         $clientIds =$invoices->pluck('client_id')->filter()->unique()->all();
         $clientTotalDues = Invoice::whereIn('client_id',$clientIds)
             ->whereIn('status', ['unpaid', 'partial', 'overdue'])
@@ -169,170 +167,4 @@ class BillingController extends Controller
             ->pluck('total_due', 'client_id');
 
         $summary = [
-            'paid_clients' => Invoice::where('billing_month', $currentMonth)->where('status', 'paid')->distinct('client_id')->count('client_id'),
-            'unpaid_clients' => Invoice::where('billing_month', $currentMonth)->whereIn('status', ['unpaid', 'partial', 'overdue'])->distinct('client_id')->count('client_id'),
-            'received_bill' => (float) Payment::whereBetween('payment_date', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount'),
-            'due_amount' => (float) Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount'),
-            'generated_bill' => (float) Invoice::where('billing_month', $currentMonth)->sum('total_amount'),
-            'advance_amount' => 0.00,
-            'monthly_bill' => (float) Invoice::where('billing_month', $currentMonth)->sum('subtotal'),
-        ];
-
-        $clients = Client::with('package')->where('status', '!=', 'left')->orderBy('name')->get();$pops = Pop::orderBy('name')->get();
-        $servers = Server::orderBy('name')->get();$packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
-        $employees = Employee::where('status', 'active')->orderBy('name')->get();$areas = Client::whereNotNull('area')->where('area', '!=', '')->distinct()->pluck('area');
-
-        return view('billing.index', compact(
-            'invoices',
-            'summary',
-            'clients',
-            'pops',
-            'servers',
-            'packages',
-            'employees',
-            'areas',
-            'clientTotalDues'
-        ));
-    }
-
-    public function generateMonthly(Request $request): RedirectResponse
-    {
-        $data =$request->validate([
-            'billing_month' => ['required', 'date_format:Y-m'],
-            'client_id' => ['nullable', 'exists:clients,id'],
-        ]);
-
-        $result =$this->billingService->generateMonthlyInvoices(
-            $data['billing_month'],$data['client_id'] ?? null,
-            $request->user()
-        );
-
-        return redirect()->route('billing.index', ['billing_month' => $data['billing_month']])
-            ->with('success', "Generated {$result['created']} package-based invoice(s) for {$data['billing_month']} ({$result['skipped']} already existed).");
-    }
-
-    public function toggleMikrotikStatus(Request $request, Client$client): JsonResponse|RedirectResponse
-    {
-        $enable = $request->boolean('enable',$client->status !== 'active');
-        $client->update(['status' =>$enable ? 'active' : 'suspended']);
-
-        $mkResult = $this->mikroTikService->toggleClientSecret($client, $enable,$request->user());
-        $msg =$mkResult['success']
-            ? $mkResult['message']
-            : "Client status updated to ".($enable ? 'Active' : 'Disabled')." in software. ({$mkResult['message']})";
-
-        if ($request->expectsJson()) {
-            return response()->json([
-                'success' => true,
-                'enabled' => $enable,
-                'mikrotik_synced' => $mkResult['success'],
-                'message' => $msg,
-            ]);
-        }
-
-        return back()->with('success', $msg);
-    }
-
-    public function extendDueDate(Request $request, Invoice$invoice): RedirectResponse
-    {
-        $data =$request->validate([
-            'due_date' => ['required', 'date'],
-        ]);
-
-        $invoice->update([
-            'due_date' => $data['due_date'],
-            'status' => ((float) $invoice->due_amount > 0 && $invoice->status === 'overdue') ? 'unpaid' :$invoice->status,
-        ]);
-
-        ActivityLogger::log('invoice.date_extended', "Extended billing due date for {$invoice->invoice_number} to {$data['due_date']}", $invoice);
-
-        return back()->with('success', "Billing expiry date updated to ".Carbon::parse($data['due_date'])->format('d M Y').'.');
-    }
-
-    public function bulkAction(Request $request): RedirectResponse
-    {
-        $data =$request->validate([
-            'action' => ['required', 'string'],
-            'invoice_ids' => ['required', 'array', 'min:1'],
-            'invoice_ids.*' => ['integer', 'exists:invoices,id'],
-            'pop_id' => ['nullable', 'exists:pops,id'],
-            'server_id' => ['nullable', 'exists:servers,id'],
-            'package_id' => ['nullable', 'exists:packages,id'],
-            'employee_id' => ['nullable', 'exists:employees,id'],
-            'extend_days' => ['nullable', 'integer', 'min:1', 'max:60'],
-            'status_value' => ['nullable', 'string'],
-            'area_value' => ['nullable', 'string', 'max:120'],
-        ]);
-
-        $invoices = Invoice::with('client.server')->whereIn('id', $data['invoice_ids'])->get();$count = 0;
-
-        foreach ($invoices as$inv) {
-            $client =$inv->client;
-            if (! $client) {
-                continue;
-            }
-
-            switch ($data['action']) {
-                case 'disable_clients':
-                    $client->update(['status' => 'suspended']);
-                    $this->mikroTikService->toggleClientSecret($client, false, $request->user());$count++;
-                    break;
-
-                case 'enable_clients':
-                    $client->update(['status' => 'active']);
-                    $this->mikroTikService->toggleClientSecret($client, true, $request->user());$count++;
-                    break;
-
-                case 'status_change':
-                    if (! empty($data['status_value'])) {$enable = $data['status_value'] === 'active';$client->update(['status' => $data['status_value']]);$this->mikroTikService->toggleClientSecret($client,$enable, $request->user());$count++;
-                    }
-                    break;
-
-                case 'zone_change':
-                    if (! empty($data['pop_id'])) {
-                        $pop = Pop::find($data['pop_id']);
-                        $client->update(['pop_id' =>$pop->id, 'zone' => $pop->name]);$count++;
-                    }
-                    break;
-
-                case 'district_change':
-                case 'thana_change':
-                    if (! empty($data['area_value'])) {$client->update(['area' => $data['area_value']]);$count++;
-                    }
-                    break;
-
-                case 'migrate_server':
-                    if (! empty($data['server_id'])) {$client->update(['server_id' => $data['server_id']]);$count++;
-                    }
-                    break;
-
-                case 'vip_add':
-                    $notes = trim(($client->notes ?? '').' [VIP]');
-                    $client->update(['notes' => $notes]);
-                    $count++;
-                    break;
-
-                case 'vip_remove':
-                    $notes = trim(str_replace('[VIP]', '', (string) $client->notes));$client->update(['notes' => $notes]);
-                    $count++;
-                    break;
-
-                case 'profile_change':
-                    if (! empty($data['package_id'])) {
-                        $pkg = Package::find($data['package_id']);
-                        $client->update(['package_id' =>$pkg->id, 'monthly_fee' => $pkg->monthly_price]);$count++;
-                    }
-                    break;
-
-                case 'assign_employee':
-                    if (! empty($data['employee_id'])) {$client->update(['assigned_technician_id' => $data['employee_id']]);$count++;
-                    }
-                    break;
-
-                case 'extend_date':
-                    $days = (int) ($data['extend_days'] ?? 5);$baseDate = $inv->due_date ? Carbon::parse($inv->due_date) : now();
-                    $inv->update(['due_date' =>$baseDate->addDays($days)->toDateString()]);$count++;
-                    break;
-
-                case 'sync_mikrotik':
-                    if ($client->server) {$this->mik
+            'paid_clients' => Invoice::where('
