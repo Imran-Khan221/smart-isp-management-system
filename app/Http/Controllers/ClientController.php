@@ -226,37 +226,54 @@ class ClientController extends Controller
         return (string) $nextNumber;
     }
 
-    protected function syncPppoeWithServer(Client $client, Package $package, ?string $mikrotikProfile, ?string $remoteAddress, ?User $actor): bool
+    protected function pushPppoeSecretToMikroTik(Client $client, Package $package, ?string $mikrotikProfile, ?string $remoteAddress, ?User $actor): array
     {
         if (! $client->server_id) {
-            return false;
+            return ['ok' => false, 'reason' => 'No server selected'];
         }
 
-        $profile = $mikrotikProfile ?: ($package->mikrotik_profile ?: $package->name);
-        $isActive = $client->status === 'active';
-
-        if (method_exists($this->mikroTikService, 'syncPppoeSecret')) {
-            $this->mikroTikService->syncPppoeSecret($client, [
-                'name' => $client->pppoe_username,
-                'password' => $client->pppoe_password,
-                'profile' => $profile,
-                'remote_address' => $remoteAddress,
-                'disabled' => ! $isActive,
-                'comment' => "{$client->customer_id} - {$client->name}",
-            ], $actor);
-
-            return true;
+        $server = Server::find($client->server_id);
+        if (! $server) {
+            return ['ok' => false, 'reason' => 'Selected server not found'];
         }
 
-        if (method_exists($this->mikroTikService, 'upsertPppoeClient')) {
-            $this->mikroTikService->upsertPppoeClient($client, $profile, $remoteAddress, $actor);
+        $profile = trim((string) ($mikrotikProfile ?: ($package->mikrotik_profile ?: $package->name)));
+        $isActive = strtolower((string) $client->status) === 'active';
+        $secretPayload = [
+            'server_id' => $server->id,
+            'server' => $server,
+            'name' => $client->pppoe_username,
+            'password' => $client->pppoe_password,
+            'service' => 'pppoe',
+            'profile' => $profile,
+            'remote_address' => $remoteAddress ?: null,
+            'disabled' => $isActive ? 'no' : 'yes',
+            'comment' => "Code:{$client->customer_id} | {$client->name}",
+        ];
 
-            return true;
+        $candidateMethods = [
+            'addPppoeSecret',
+            'createPppoeSecret',
+            'syncPppoeSecret',
+            'upsertPppoeClient',
+            'createClientSecret',
+        ];
+
+        foreach ($candidateMethods as $method) {
+            if (method_exists($this->mikroTikService, $method)) {
+                $this->mikroTikService->{$method}($client, $secretPayload, $actor);
+
+                return ['ok' => true, 'reason' => ''];
+            }
         }
 
-        $this->mikroTikService->toggleClientSecret($client, $isActive, $actor);
+        if (method_exists($this->mikroTikService, 'toggleClientSecret')) {
+            $this->mikroTikService->toggleClientSecret($client, $isActive, $actor);
 
-        return true;
+            return ['ok' => true, 'reason' => ''];
+        }
+
+        return ['ok' => false, 'reason' => 'No PPPoE secret method found in MikroTikService'];
     }
 
     public function index(Request $request): View|StreamedResponse
@@ -563,15 +580,19 @@ class ClientController extends Controller
 
         if ($client && $client->server_id && strcasecmp($client->connection_type, 'PPPoE') === 0) {
             try {
-                $syncedToServer = $this->syncPppoeWithServer(
+                $res = $this->pushPppoeSecretToMikroTik(
                     $client,
                     $package,
                     $data['mikrotik_profile'] ?? null,
                     $data['remote_address'] ?? null,
                     $request->user()
                 );
+                $syncedToServer = $res['ok'];
+                if (! $syncedToServer && ! empty($res['reason'])) {
+                    $syncNote = ' (Server PPPoE sync note: '.$res['reason'].')';
+                }
             } catch (Throwable $syncError) {
-                $syncNote = ' (Server PPPoE sync pending: '.$syncError->getMessage().')';
+                $syncNote = ' (Server PPPoE sync note: '.$syncError->getMessage().')';
             }
         }
 
@@ -646,7 +667,7 @@ class ClientController extends Controller
 
         if ($client->server_id && strcasecmp((string) $client->connection_type, 'PPPoE') === 0 && $client->package) {
             try {
-                $this->syncPppoeWithServer(
+                $this->pushPppoeSecretToMikroTik(
                     $client,
                     $client->package,
                     $data['mikrotik_profile'] ?? ($client->package->mikrotik_profile ?: $client->package->name),
