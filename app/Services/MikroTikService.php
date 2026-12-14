@@ -9,7 +9,6 @@ use App\Models\Server;
 use App\Models\ServerBackup;
 use App\Models\Setting;
 use App\Models\User;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -256,52 +255,13 @@ class MikroTikService
         return $backup;
     }
 
-    /**
-     * Resolves plain-text credentials even if the Server model encrypted or base64-encoded them.
-     */
-    protected function resolvePlainCredential(Server $server, string $attribute): string
-    {
-        // First check if the Server model defines a decrypted accessor (e.g., $server->username / $server->password)
-        $shortKey = str_replace('_encrypted', '', $attribute);
-        if (isset($server->{$shortKey}) && is_string($server->{$shortKey}) && $server->{$shortKey} !== '') {
-            $candidate = $server->{$shortKey};
-            if (! str_starts_with($candidate, 'eyJpdiI6')) {
-                return trim($candidate);
-            }
-        }
-
-        $raw = (string) ($server->getRawOriginal($attribute) ?? $server->{$attribute} ?? '');
-        if ($raw === '') {
-            return '';
-        }
-
-        // Try Laravel Crypt::decryptString if it is an encrypted payload
-        try {
-            $decrypted = Crypt::decryptString($raw);
-            if ($decrypted !== '') {
-                return trim($decrypted);
-            }
-        } catch (Throwable) {
-            // Not a Laravel Crypt string, continue checking
-        }
-
-        // Try base64_decode if the raw value is valid base64 printable ASCII
-        if (preg_match('/^[A-Za-z0-9+\/=]+$/', $raw) && (strlen($raw) % 4 === 0)) {
-            $decoded = base64_decode($raw, true);
-            if ($decoded !== false && $decoded !== '' && mb_check_encoding($decoded, 'UTF-8') && preg_match('/^[\x20-\x7E]+$/', $decoded)) {
-                return trim($decoded);
-            }
-        }
-
-        return trim($raw);
-    }
-
     protected function executeRouterOsCommand(Server $server, string $command, array $params = []): array
     {
         $host = trim((string) $server->host);
         $port = (int) ($server->api_port ?: 8728);
-        $user = $this->resolvePlainCredential($server, 'username_encrypted');
-        $pass = $this->resolvePlainCredential($server, 'password_encrypted');
+        // Server model already casts username_encrypted & password_encrypted as 'encrypted'
+        $user = trim((string) $server->username_encrypted);
+        $pass = trim((string) $server->password_encrypted);
         $timeout = max(3, min(15, (int) ($server->timeout_seconds ?: 8)));
 
         $errno = 0;
