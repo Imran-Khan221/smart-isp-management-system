@@ -115,10 +115,31 @@
 
 @section('content')
 @php
-    $employeeList = ($employees ?? collect())->isNotEmpty() ? $employees : ($technicians ?? collect());
-    $zoneList = !empty($zones ?? [])
-        ? $zones
-        : ($pops ?? collect())->pluck('name')->filter()->unique()->values()->all();
+    $districtList = isset($districts) && is_array($districts) ? $districts : [];
+    $upazilaList = isset($upazilas) && is_array($upazilas) ? $upazilas : [];
+    $serverList = isset($servers) ? $servers : collect();
+    $popList = isset($pops) ? $pops : collect();
+    $packageList = isset($packages) ? $packages : collect();
+    $profileList = isset($mikrotikProfiles) && is_array($mikrotikProfiles) ? $mikrotikProfiles : [];
+    $prefillData = isset($prefill) && is_array($prefill) ? $prefill : [];
+
+    if (isset($employees) && method_exists($employees, 'isNotEmpty') && $employees->isNotEmpty()) {
+        $employeeList = $employees;
+    } elseif (isset($technicians)) {
+        $employeeList = $technicians;
+    } else {
+        $employeeList = collect();
+    }
+
+    if (isset($zones) && is_array($zones) && count($zones) > 0) {
+        $zoneList = $zones;
+    } else {
+        $zoneList = $popList->pluck('name')->filter()->unique()->values()->all();
+    }
+
+    $nextCode = isset($nextCustomerId) ? $nextCustomerId : '';
+    $prefillZone = isset($prefillData['zone']) ? $prefillData['zone'] : '';
+    $prefillPackageId = isset($prefillData['package_id']) ? $prefillData['package_id'] : '';
 @endphp
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -142,7 +163,7 @@
         <div class="p-4 row g-3">
             <div class="col-md-2">
                 <label class="field-label-upper">C.CODE / ID (AUTO / MANUAL)</label>
-                <input type="text" name="customer_id" class="form-control form-pill-input fw-bold" value="{{ old('customer_id', $nextCustomerId ?? '') }}" placeholder="Auto or Manual">
+                <input type="text" name="customer_id" class="form-control form-pill-input fw-bold" value="{{ old('customer_id', $nextCode) }}" placeholder="Auto or Manual">
             </div>
             <div class="col-md-4">
                 <label class="field-label-upper">CUSTOMER NAME <span class="text-danger">*</span></label>
@@ -168,9 +189,9 @@
                 </label>
                 <select id="districtSelect" class="form-select form-pill-select">
                     <option value="">Select</option>
-                    @foreach(($districts ?? []) as $dist)
+                    @foreach($districtList as $dist)
                         @php $dName = strtoupper($dist['name'] ?? ''); @endphp
-                        <option value="{{ $dName }}" @selected($dName === 'DHAKA')>{{$dName }}</option>
+                        <option value="{{ $dName }}" @selected($dName === 'DHAKA')>{{ $dName }}</option>
                     @endforeach
                 </select>
             </div>
@@ -181,12 +202,12 @@
                 </label>
                 <select name="area" id="upazilaSelect" class="form-select form-pill-select">
                     <option value="">Select Area</option>
-                    @foreach(($upazilas ?? []) as $upz)
+                    @foreach($upazilaList as $upz)
                         @php
-                            $uName =$upz['name'] ?? '';
+                            $uName = $upz['name'] ?? '';
                             $uDist = strtoupper($upz['code'] ?? 'DHAKA');
                         @endphp
-                        <option value="{{ $uName }}" data-district="{{ $uDist }}" @selected(old('area') === $uName)>{{$uName }}</option>
+                        <option value="{{ $uName }}" data-district="{{ $uDist }}" @selected(old('area') === $uName)>{{ $uName }}</option>
                     @endforeach
                 </select>
             </div>
@@ -208,8 +229,8 @@
                 <label class="field-label-upper">SERVER <span class="text-danger">*</span></label>
                 <select name="server_id" id="serverSelect" class="form-select form-pill-select">
                     <option value="">Select</option>
-                    @foreach(($servers ?? []) as $srv)
-                        <option value="{{ $srv->id }}" @selected(old('server_id') == $srv->id)>{{ $srv->name }} ({{$srv->host }})</option>
+                    @foreach($serverList as $srv)
+                        <option value="{{ $srv->id }}" @selected(old('server_id') == $srv->id)>{{ $srv->name }} ({{ $srv->host }})</option>
                     @endforeach
                 </select>
             </div>
@@ -228,12 +249,12 @@
                 </label>
                 <select name="zone" id="zoneSelect" class="form-select form-pill-select" required>
                     <option value="">Select</option>
-                    @foreach($zoneList as$zoneName)
-                        <option value="{{ $zoneName }}" @selected(old('zone', $prefill['zone'] ?? '') === $zoneName)>{{$zoneName }}</option>
+                    @foreach($zoneList as $zoneName)
+                        <option value="{{ $zoneName }}" @selected(old('zone', $prefillZone) === $zoneName)>{{ $zoneName }}</option>
                     @endforeach
-                    @foreach(($pops ?? []) as $pop)
-                        @if(!in_array($pop->name,$zoneList, true))
-                            <option value="{{ $pop->name }}" data-pop-id="{{ $pop->id }}" data-area="{{ $pop->area }}" @selected(old('zone', $prefill['zone'] ?? '') === $pop->name)>{{$pop->name }}</option>
+                    @foreach($popList as $pop)
+                        @if(!in_array($pop->name, $zoneList, true))
+                            <option value="{{ $pop->name }}" data-pop-id="{{ $pop->id }}" data-area="{{ $pop->area }}" @selected(old('zone', $prefillZone) === $pop->name)>{{ $pop->name }}</option>
                         @endif
                     @endforeach
                 </select>
@@ -246,8 +267,8 @@
                 </label>
                 <select name="pop_id" id="subZoneSelect" class="form-select form-pill-select">
                     <option value="">Select</option>
-                    @foreach(($pops ?? []) as $pop)
-                        <option value="{{ $pop->id }}" data-zone-name="{{ $pop->name }}" @selected(old('pop_id') == $pop->id)>{{ $pop->name }} ({{$pop->area }})</option>
+                    @foreach($popList as $pop)
+                        <option value="{{ $pop->id }}" data-zone-name="{{ $pop->name }}" @selected(old('pop_id') == $pop->id)>{{ $pop->name }} ({{ $pop->area }})</option>
                     @endforeach
                 </select>
             </div>
@@ -331,12 +352,12 @@
                 </label>
                 <select name="package_id" id="packageSelect" class="form-select form-pill-select" required>
                     <option value="" data-price="" data-profile="">Select</option>
-                    @foreach(($packages ?? []) as $pkg)
+                    @foreach($packageList as $pkg)
                         @php $mkProfile = $pkg->mikrotik_profile ?: $pkg->name; @endphp
                         <option value="{{ $pkg->id }}"
                                 data-price="{{ $pkg->monthly_price }}"
                                 data-profile="{{ $mkProfile }}"
-                                @selected(old('package_id', $prefill['package_id'] ?? '') ==$pkg->id)>
+                                @selected(old('package_id', $prefillPackageId) == $pkg->id)>
                             {{ $pkg->name }} (৳{{ number_format((float) $pkg->monthly_price, 0) }})
                         </option>
                     @endforeach
@@ -347,12 +368,12 @@
                 <label class="field-label-upper">PROFILE <span class="text-danger">*</span></label>
                 <select name="mikrotik_profile" id="profileSelect" class="form-select form-pill-select" required>
                     <option value="">Select Profile</option>
-                    @foreach(($packages ?? []) as $pkg)
+                    @foreach($packageList as $pkg)
                         @php $prof = $pkg->mikrotik_profile ?: $pkg->name; @endphp
-                        <option value="{{ $prof }}" data-package-id="{{ $pkg->id }}" @selected(old('mikrotik_profile') === $prof)>{{$prof }}</option>
+                        <option value="{{ $prof }}" data-package-id="{{ $pkg->id }}" @selected(old('mikrotik_profile') === $prof)>{{ $prof }}</option>
                     @endforeach
-                    @foreach(($mikrotikProfiles ?? []) as $mProf)
-                        <option value="{{ $mProf }}" @selected(old('mikrotik_profile') === $mProf)>{{$mProf }}</option>
+                    @foreach($profileList as $mProf)
+                        <option value="{{ $mProf }}" @selected(old('mikrotik_profile') === $mProf)>{{ $mProf }}</option>
                     @endforeach
                 </select>
             </div>
@@ -387,4 +408,242 @@
                 <input type="text" name="pppoe_username" class="form-control form-pill-input" placeholder="PPPoE ID" value="{{ old('pppoe_username') }}" required>
             </div>
             <div class="col-md-3">
-                <label class
+                <label class="field-label-upper">REMOTEADDRESS</label>
+                <input type="text" class="form-control form-pill-input" placeholder="Optional IP">
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper">PASSWORD <span class="text-danger">*</span></label>
+                <input type="text" name="pppoe_password" class="form-control form-pill-input" placeholder="Secret" value="{{ old('pppoe_password', '123456') }}" required>
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper">JOINING DATE <span class="text-danger">*</span></label>
+                <input type="date" name="installation_date" class="form-control form-pill-input" value="{{ old('installation_date', now()->toDateString()) }}">
+            </div>
+
+            <div class="col-md-3">
+                <label class="field-label-upper">MONTHLY BILL <span class="text-danger">*</span></label>
+                <div class="d-flex align-items-center gap-2">
+                    <input type="number" step="0.01" min="0" name="monthly_fee" id="monthlyFeeInput" class="form-control form-pill-input fw-bold" placeholder="Auto from package" value="{{ old('monthly_fee') }}" readonly required>
+                    <button type="button" id="toggleEditBillBtn" class="btn btn-link p-0 text-dark" title="Click to edit/adjust Monthly Bill">
+                        <i class="bi bi-pencil-square fs-5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="col-md-2 month-picker-wrapper">
+                <label class="field-label-upper">BILLING START MONTH <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark"></i></label>
+                <input type="text" id="billingStartMonthInput" class="form-control form-pill-input bg-light" value="{{ now()->format('m/Y') }}" readonly style="cursor: pointer !important;">
+
+                <div class="month-picker-popup" id="monthPickerPopup">
+                    <div class="month-picker-header">
+                        <button type="button" class="month-picker-nav" id="prevYearBtn">&laquo;</button>
+                        <span id="pickerYearDisplay">{{ now()->year }}</span>
+                        <button type="button" class="month-picker-nav" id="nextYearBtn">&raquo;</button>
+                    </div>
+                    <div class="month-picker-grid" id="monthPickerGrid">
+                        @php
+                            $mNames = ['01' => 'Jan', '02' => 'Feb', '03' => 'Mar', '04' => 'Apr', '05' => 'May', '06' => 'Jun', '07' => 'Jul', '08' => 'Aug', '09' => 'Sep', '10' => 'Oct', '11' => 'Nov', '12' => 'Dec'];
+                            $curM = now()->format('m');
+                        @endphp
+                        @foreach($mNames as $mNum => $mLabel)
+                            <div class="month-cell {{ $curM === $mNum ? 'selected' : '' }}" data-month="{{ $mNum }}">{{ $mLabel }}</div>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-2">
+                <label class="field-label-upper">EXPIRE DATE <span class="text-danger">*</span></label>
+                <select id="expireDaySelect" class="form-select form-pill-select" required>
+                    <option value="">Select</option>
+                    @for($d = 1; $d <= 31; $d++)
+                        @php $dayPad = str_pad((string) $d, 2, '0', STR_PAD_LEFT); @endphp
+                        <option value="{{ $dayPad }}" @selected($d === 10)>{{ $d }}</option>
+                    @endfor
+                </select>
+                <input type="hidden" name="subscription_start_date" id="expireDateHidden" value="{{ now()->format('Y-m') }}-10">
+            </div>
+
+            <div class="col-md-2">
+                <label class="field-label-upper">REFERENCE BY</label>
+                <input type="text" name="notes" class="form-control form-pill-input" placeholder="Reference" value="{{ old('notes') }}">
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper text-warning"><i class="bi bi-award-fill"></i> IS VIP CLIENT?</label>
+                <div class="form-check mt-1">
+                    <input class="form-check-input" type="checkbox" name="is_waiver" value="1" id="isWaiverCheck" @checked(old('is_waiver'))>
+                    <label class="form-check-label fw-semibold" for="isWaiverCheck">Click to Set</label>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper">CONNECTED BY: <i class="bi bi-eye-fill"></i></label>
+                <select class="form-select form-pill-select">
+                    <option value="">Select Employee</option>
+                    @foreach($employeeList as $emp)
+                        <option value="{{ $emp->id }}">{{ $emp->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="field-label-upper">ASSIGN TO <span class="text-danger">*</span> <i class="bi bi-eye-fill"></i></label>
+                <select name="assigned_technician_id" id="assignToEmployeeSelect" class="form-select form-pill-select" required>
+                    <option value="">Select Employee</option>
+                    @foreach($employeeList as $emp)
+                        @php $desig = isset($emp->designation) && $emp->designation ? ' ('.$emp->designation.')' : ''; @endphp
+                        <option value="{{ $emp->id }}" @selected(old('assigned_technician_id') == $emp->id)>
+                            {{ $emp->name }}{{ $desig }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <input type="hidden" name="create_portal_account" value="1">
+        </div>
+
+        <div class="px-4 pb-4 d-flex justify-content-end gap-2">
+            <a href="{{ route('clients.index') }}" class="btn btn-danger rounded-pill px-4">Cancel</a>
+            <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold" style="background-color: #16324f; border: none;">
+                <i class="bi bi-check-circle me-1"></i> Save Client
+            </button>
+        </div>
+    </div>
+</form>
+@endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const packageSelect = document.getElementById('packageSelect');
+    const monthlyFeeInput = document.getElementById('monthlyFeeInput');
+    const profileSelect = document.getElementById('profileSelect');
+    const toggleEditBillBtn = document.getElementById('toggleEditBillBtn');
+
+    function syncPackageProfileAndPrice() {
+        if (!packageSelect) return;
+        const opt = packageSelect.options[packageSelect.selectedIndex];
+        const price = opt?.dataset?.price;
+        const profile = opt?.dataset?.profile;
+
+        if (price !== undefined && price !== '' && monthlyFeeInput) {
+            monthlyFeeInput.value = price;
+        }
+        if (profile && profileSelect) {
+            const exists = Array.from(profileSelect.options).some(o => o.value === profile);
+            if (!exists) {
+                const newOpt = new Option(profile, profile, true, true);
+                profileSelect.add(newOpt);
+            }
+            profileSelect.value = profile;
+        }
+        if (monthlyFeeInput) {
+            monthlyFeeInput.readOnly = true;
+        }
+    }
+
+    packageSelect?.addEventListener('change', syncPackageProfileAndPrice);
+    syncPackageProfileAndPrice();
+
+    toggleEditBillBtn?.addEventListener('click', function () {
+        if (!monthlyFeeInput) return;
+        monthlyFeeInput.readOnly = !monthlyFeeInput.readOnly;
+        if (!monthlyFeeInput.readOnly) {
+            monthlyFeeInput.style.cursor = 'text';
+            monthlyFeeInput.focus();
+            monthlyFeeInput.select();
+            this.classList.replace('text-dark', 'text-primary');
+        } else {
+            monthlyFeeInput.style.cursor = 'not-allowed';
+            this.classList.replace('text-primary', 'text-dark');
+        }
+    });
+
+    const billingStatusSelect = document.getElementById('billingStatusSelect');
+    const realClientStatusInput = document.getElementById('realClientStatusInput');
+    const isWaiverCheck = document.getElementById('isWaiverCheck');
+
+    billingStatusSelect?.addEventListener('change', function () {
+        const val = this.value;
+        if (val === 'personal' || val === 'free') {
+            realClientStatusInput.value = 'active';
+            if (isWaiverCheck) isWaiverCheck.checked = true;
+            if (val === 'free' && monthlyFeeInput) monthlyFeeInput.value = 0;
+        } else {
+            realClientStatusInput.value = val || 'active';
+            if (isWaiverCheck) isWaiverCheck.checked = false;
+        }
+    });
+
+    const zoneSelect = document.getElementById('zoneSelect');
+    const subZoneSelect = document.getElementById('subZoneSelect');
+    zoneSelect?.addEventListener('change', function () {
+        const chosenZone = this.value;
+        if (!subZoneSelect) return;
+        Array.from(subZoneSelect.options).forEach(opt => {
+            if (opt.dataset.zoneName === chosenZone) {
+                subZoneSelect.value = opt.value;
+            }
+        });
+    });
+
+    const monthInput = document.getElementById('billingStartMonthInput');
+    const popup = document.getElementById('monthPickerPopup');
+    const yearDisplay = document.getElementById('pickerYearDisplay');
+    let selectedYear = parseInt(yearDisplay?.textContent || new Date().getFullYear());
+    let selectedMonth = monthInput?.value.split('/')[0] || '12';
+
+    monthInput?.addEventListener('click', function (e) {
+        e.stopPropagation();
+        popup.style.display = (popup.style.display === 'block') ? 'none' : 'block';
+    });
+
+    document.getElementById('prevYearBtn')?.addEventListener('click', function (e) {
+        e.stopPropagation();
+        selectedYear--;
+        yearDisplay.textContent = selectedYear;
+    });
+
+    document.getElementById('nextYearBtn')?.addEventListener('click', function (e) {
+        e.stopPropagation();
+        selectedYear++;
+        yearDisplay.textContent = selectedYear;
+    });
+
+    document.querySelectorAll('.month-cell').forEach(cell => {
+        cell.addEventListener('click', function (e) {
+            e.stopPropagation();
+            document.querySelectorAll('.month-cell').forEach(c => c.classList.remove('selected'));
+            this.classList.add('selected');
+            selectedMonth = this.dataset.month;
+            monthInput.value = `${selectedMonth}/${selectedYear}`;
+            popup.style.display = 'none';
+        });
+    });
+
+    const expireDaySelect = document.getElementById('expireDaySelect');
+    const expireDateHidden = document.getElementById('expireDateHidden');
+    expireDaySelect?.addEventListener('change', function () {
+        if (this.value && expireDateHidden) {
+            const currentYm = '{{ now()->format('Y-m') }}';
+            expireDateHidden.value = `${currentYm}-${this.value}`;
+        }
+    });
+
+    document.addEventListener('click', function (e) {
+        if (popup && !popup.contains(e.target) && e.target !== monthInput) {
+            popup.style.display = 'none';
+        }
+    });
+
+    const districtSelect = document.getElementById('districtSelect');
+    const upazilaSelect = document.getElementById('upazilaSelect');
+    districtSelect?.addEventListener('change', function () {
+        const chosenDist = this.value.toUpperCase();
+        Array.from(upazilaSelect.options).forEach(opt => {
+            if (!opt.value) return;
+            const optDist = (opt.dataset.district || '').toUpperCase();
+            opt.hidden = (chosenDist !== '' && optDist !== '' && optDist !== chosenDist);
+        });
+    });
+});
+</script>
+@endpush
