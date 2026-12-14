@@ -8,7 +8,7 @@
 <div class="saas-card p-4" style="max-width: 780px;">
     <h5 class="fw-bold mb-4">Edit MikroTik Server: {{ $server->name }}</h5>
 
-    <form action="{{ route('mikrotik.update', $server) }}" method="POST" class="small">
+    <form action="{{ route('mikrotik.update', $server) }}" method="POST" autocomplete="off" class="small">
         @csrf
         @method('PUT')
 
@@ -45,12 +45,22 @@
 
         <div class="row g-3 mb-3">
             <div class="col-md-6">
-                <label class="form-label fw-semibold">New API Username</label>
-                <input type="text" name="username" class="form-control" placeholder="Leave blank to keep existing">
+                <label class="form-label fw-semibold">API Username *</label>
+                <input type="text"
+                       name="username"
+                       autocomplete="off"
+                       class="form-control"
+                       value="{{ old('username', $server->username_encrypted) }}"
+                       placeholder="Enter MikroTik API Username"
+                       required>
             </div>
             <div class="col-md-6">
                 <label class="form-label fw-semibold">New API Password</label>
-                <input type="password" name="password" class="form-control" placeholder="Leave blank to keep existing">
+                <input type="password"
+                       name="password"
+                       autocomplete="new-password"
+                       class="form-control"
+                       placeholder="Leave blank to keep existing password">
             </div>
         </div>
 
