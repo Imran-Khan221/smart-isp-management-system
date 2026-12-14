@@ -9,6 +9,7 @@ use App\Models\Server;
 use App\Models\ServerBackup;
 use App\Models\Setting;
 use App\Models\User;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -61,12 +62,10 @@ class MikroTikService
     public function syncServer(Server $server, ?User $actor = null): array
     {
         try {
-            // 1. Fetch Router Identity & System Info
             $identityRows = $this->executeRouterOsCommand($server, '/system/identity/print');
             $resources = $this->executeRouterOsCommand($server, '/system/resource/print');
             $routerIdentity = $identityRows[0]['name'] ?? $server->name;
 
-            // 2. Auto-sync PPPoE Profiles into Software Packages
             $profiles = $this->executeRouterOsCommand($server, '/ppp/profile/print');
             $syncedProfilesCount = 0;
 
@@ -76,7 +75,6 @@ class MikroTikService
                     continue;
                 }
 
-                // Extract speed (Mbps) from rate-limit e.g. "10M/10M" or profile name e.g. "20Mbps-Home"
                 $mbps = 10;
                 $rateLimit = (string) ($prof['rate-limit'] ?? '');
                 if (preg_match('/(\d+)\s*[mM]/', $rateLimit, $m)) {
@@ -85,7 +83,6 @@ class MikroTikService
                     $mbps = max(1, (int) $m[1]);
                 }
 
-                // Extract price if present in profile name e.g. "KLP-700TK" -> 700
                 $price = 500;
                 if (preg_match('/(\d{3,5})\s*(?:tk|bdt)?/i', $profName, $pm)) {
                     $price = (float) $pm[1];
@@ -108,7 +105,6 @@ class MikroTikService
                 $syncedProfilesCount++;
             }
 
-            // 3. Auto-sync all PPPoE Secrets (Users, Passwords, Profiles, Caller IDs)
             $rows = $this->executeRouterOsCommand($server, '/ppp/secret/print');
 
             $secrets = collect($rows)->map(function ($r) {
@@ -260,12 +256,52 @@ class MikroTikService
         return $backup;
     }
 
+    /**
+     * Resolves plain-text credentials even if the Server model encrypted or base64-encoded them.
+     */
+    protected function resolvePlainCredential(Server $server, string $attribute): string
+    {
+        // First check if the Server model defines a decrypted accessor (e.g., $server->username / $server->password)
+        $shortKey = str_replace('_encrypted', '', $attribute);
+        if (isset($server->{$shortKey}) && is_string($server->{$shortKey}) && $server->{$shortKey} !== '') {
+            $candidate = $server->{$shortKey};
+            if (! str_starts_with($candidate, 'eyJpdiI6')) {
+                return trim($candidate);
+            }
+        }
+
+        $raw = (string) ($server->getRawOriginal($attribute) ?? $server->{$attribute} ?? '');
+        if ($raw === '') {
+            return '';
+        }
+
+        // Try Laravel Crypt::decryptString if it is an encrypted payload
+        try {
+            $decrypted = Crypt::decryptString($raw);
+            if ($decrypted !== '') {
+                return trim($decrypted);
+            }
+        } catch (Throwable) {
+            // Not a Laravel Crypt string, continue checking
+        }
+
+        // Try base64_decode if the raw value is valid base64 printable ASCII
+        if (preg_match('/^[A-Za-z0-9+\/=]+$/', $raw) && (strlen($raw) % 4 === 0)) {
+            $decoded = base64_decode($raw, true);
+            if ($decoded !== false && $decoded !== '' && mb_check_encoding($decoded, 'UTF-8') && preg_match('/^[\x20-\x7E]+$/', $decoded)) {
+                return trim($decoded);
+            }
+        }
+
+        return trim($raw);
+    }
+
     protected function executeRouterOsCommand(Server $server, string $command, array $params = []): array
     {
         $host = trim((string) $server->host);
         $port = (int) ($server->api_port ?: 8728);
-        $user = (string) $server->username_encrypted;
-        $pass = (string) $server->password_encrypted;
+        $user = $this->resolvePlainCredential($server, 'username_encrypted');
+        $pass = $this->resolvePlainCredential($server, 'password_encrypted');
         $timeout = max(3, min(15, (int) ($server->timeout_seconds ?: 8)));
 
         $errno = 0;
