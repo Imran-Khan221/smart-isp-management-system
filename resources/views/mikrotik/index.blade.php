@@ -270,7 +270,7 @@
                     <label class="form-label">MIKROTIK VERSION</label>
                     <select name="routeros_version" class="form-select" required>
                         @foreach(\App\Models\Server::ROUTEROS_VERSIONS as $verVal => $verText)
-                            <option value="{{ $verVal }}" @selected($verVal === 'RouterOS v6.43 - v6.49')>{{ $verText }}</option>
+                            <option value="{{ $verVal }}" @selected($verVal === 'Version 6.43 to 6.49')>{{ $verText }}</option>
                         @endforeach
                     </select>
                 </div>
