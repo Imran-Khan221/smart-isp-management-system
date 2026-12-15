@@ -121,6 +121,7 @@
     $popList = isset($pops) ? $pops : collect();
     $packageList = isset($packages) ? $packages : collect();
     $profileList = (isset($mikrotikProfiles) && is_array($mikrotikProfiles)) ? $mikrotikProfiles : [];
+    $profilesByServer = (isset($serverProfilesById) && is_array($serverProfilesById)) ? $serverProfilesById : [];
     $prefillData = (isset($prefill) && is_array($prefill)) ? $prefill : [];
 
     if (isset($employees) && method_exists($employees, 'isNotEmpty') && $employees->isNotEmpty()) {
@@ -140,23 +141,6 @@
     $defaultZones = ['Mirpur-1', 'Mirpur-2', 'Mirpur-10', 'Mirpur-11', 'Mirpur-12', 'Kallyanpur', 'Uttara', 'Banani', 'Gulshan', 'Dhanmondi', 'Mohammadpur', 'Tejgaon'];
     $zoneList = array_values(array_unique(array_merge($zoneBase, $defaultZones)));
     $defaultSubZones = ['Block-A', 'Block-B', 'Block-C', 'Block-D', 'Section-1', 'Section-2', 'Section-6', 'Section-7', 'Road-01', 'Road-05', 'Main Road'];
-
-    $defaultProfiles = ['10Mbps', '20Mbps', '30Mbps', '50Mbps', '100Mbps', 'default'];
-    $allProfiles = [];
-    foreach ($profileList as $mp) {
-        if (is_string($mp) && trim($mp) !== '') {
-            $allProfiles[] = trim($mp);
-        }
-    }
-    foreach ($packageList as $pkgItem) {
-        if (! empty($pkgItem->mikrotik_profile) && trim((string) $pkgItem->mikrotik_profile) !== '') {
-            $allProfiles[] = trim((string) $pkgItem->mikrotik_profile);
-        }
-    }
-    foreach ($defaultProfiles as $dp) {
-        $allProfiles[] = $dp;
-    }
-    $finalProfiles = array_values(array_unique($allProfiles));
 
     $autoCode = (isset($nextCustomerId) && $nextCustomerId !== '') ? $nextCustomerId : '1';
     $prefillZone = isset($prefillData['zone']) ? $prefillData['zone'] : '';
@@ -249,7 +233,7 @@
         <div class="p-4 row g-3">
             <div class="col-md-4">
                 <label class="field-label-upper">SERVER (AUTO PPPoE SYNC) <span class="text-danger">*</span></label>
-                <select name="server_id" id="serverSelect" class="form-select form-pill-select">
+                <select name="server_id" id="serverSelect" class="form-select form-pill-select" required>
                     <option value="">Select Server</option>
                     <?php foreach ($serverList as $srv) {
                         $sel = (old('server_id') == $srv->id) ? ' selected' : '';
@@ -387,10 +371,10 @@
             </div>
 
             <div class="col-md-3">
-                <label class="field-label-upper">PROFILE (MIKROTIK) <span class="text-danger">*</span></label>
+                <label class="field-label-upper">PROFILE (SERVER PPP) <span class="text-danger">*</span></label>
                 <select name="mikrotik_profile" id="profileSelect" class="form-select form-pill-select" required>
                     <option value="">Select Profile</option>
-                    <?php foreach ($finalProfiles as $prof) {
+                    <?php foreach ($profileList as $prof) {
                         $sel = (old('mikrotik_profile') === $prof) ? ' selected' : '';
                         echo '<option value="'.e($prof).'"'.$sel.'>'.e($prof).'</option>';
                     } ?>
@@ -534,9 +518,57 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const serverProfilesMap = @json($profilesByServer);
+    const initialProfiles = @json($profileList);
+    const oldProfile = @json(old('mikrotik_profile', ''));
+
+    const serverSelect = document.getElementById('serverSelect');
+    const profileSelect = document.getElementById('profileSelect');
     const packageSelect = document.getElementById('packageSelect');
     const monthlyFeeInput = document.getElementById('monthlyFeeInput');
     const toggleEditBillBtn = document.getElementById('toggleEditBillBtn');
+
+    function populateProfileDropdown(profiles, keepValue) {
+        if (!profileSelect) return;
+        const currentVal = keepValue || profileSelect.value || '';
+        profileSelect.innerHTML = '<option value="">Select Profile</option>';
+
+        (Array.isArray(profiles) ? profiles : []).forEach(function (prof) {
+            if (!prof) return;
+            const opt = new Option(prof, prof, false, prof === currentVal);
+            profileSelect.add(opt);
+        });
+    }
+
+    function loadProfilesForServer(serverId, keepValue) {
+        if (!serverId) {
+            populateProfileDropdown(initialProfiles, keepValue);
+            return;
+        }
+        if (Object.prototype.hasOwnProperty.call(serverProfilesMap, serverId)) {
+            populateProfileDropdown(serverProfilesMap[serverId], keepValue);
+        }
+        fetch('/clients/servers/' + encodeURIComponent(serverId) + '/profiles', {
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+            if (data && Array.isArray(data.profiles) && data.profiles.length > 0) {
+                populateProfileDropdown(data.profiles, keepValue);
+            }
+        })
+        .catch(function () {});
+    }
+
+    serverSelect?.addEventListener('change', function () {
+        loadProfilesForServer(this.value, '');
+    });
+
+    if (serverSelect && serverSelect.value) {
+        loadProfilesForServer(serverSelect.value, oldProfile);
+    } else {
+        populateProfileDropdown(initialProfiles, oldProfile);
+    }
 
     function syncPackagePriceOnly() {
         if (!packageSelect) return;
