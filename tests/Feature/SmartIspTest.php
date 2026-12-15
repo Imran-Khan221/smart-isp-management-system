@@ -726,15 +726,36 @@ class SmartIspTest extends TestCase
         $uttaraClient = Client::where('pop_id', $uttaraPop->id)->firstOrFail();
         $this->actingAs($mirpurUser)->get("/clients/{$uttaraClient->id}")->assertForbidden();
 
-        // 5. Full Permission POP user (uttaraUser) can access all operational modules scoped to Uttara POP
+        // 5. Full Permission POP user (uttaraUser) can access all Configuration tabs, Package Buying/SellingRate, and modules scoped to Uttara POP
         $this->actingAs($uttaraUser)->get('/employees')->assertOk();
         $this->actingAs($uttaraUser)->get('/reports')->assertOk();
-        $this->actingAs($uttaraUser)->get('/packages')->assertOk()->assertSee('500'); // CHAHAT tariff rate for Starter 15 Mbps is 500 (base 600)
+        $this->actingAs($uttaraUser)->get('/packages')
+            ->assertOk()
+            ->assertSee('BuyingRate')
+            ->assertSee('SellingRate')
+            ->assertSee('500'); // CHAHAT BuyingRate for Starter 15 Mbps is 500 (base SellingRate 600)
 
-        // 6. Pure Tariff billing deducts exact Tariff Rate from Prepaid POP wallet (no Percentage)
+        foreach (['zone', 'district', 'upazila', 'department', 'designation', 'sub-zone', 'box', 'device'] as $cfgTab) {
+            $this->actingAs($uttaraUser)->get('/system/settings?tab='.$cfgTab)->assertOk();
+        }
+        $this->actingAs($uttaraUser)->put('/system/settings', [
+            'config_tab' => 'device',
+            'list_action' => 'add',
+            'item_name' => 'OLT Fiber Terminal',
+            'item_code' => 'OLT-1',
+            'item_status' => 'Active',
+        ])->assertRedirect();
+
+        // POP user can edit ONLY SellingRate (cannot alter BuyingRate)
+        $starterPkg = Package::where('code', 'PKG-15M')->firstOrFail(); // CHAHAT BuyingRate = 500
+        $this->actingAs($uttaraUser)->put("/packages/{$starterPkg->id}/selling-rate", [
+            'selling_rate' => 650,
+        ])->assertRedirect(route('packages.index'));
+        $this->actingAs($uttaraUser)->get('/packages')->assertOk()->assertSee('650')->assertSee('500');
+
+        // 6. BuyingRate vs SellingRate billing: customer billed SellingRate (600), Prepaid POP wallet deducted BuyingRate (500)
         $startBalance = (float) $mirpurPop->wallet_balance; // 5000
         $mirpurClient = Client::where('pop_id', $mirpurPop->id)->firstOrFail();
-        $starterPkg = Package::where('code', 'PKG-15M')->firstOrFail(); // CHAHAT tariff rate = 500
 
         $this->actingAs($mirpurUser)->post('/subscriptions', [
             'client_id' => $mirpurClient->id,
@@ -745,9 +766,40 @@ class SmartIspTest extends TestCase
 
         $mirpurClient->refresh();
         $mirpurPop->refresh();
-        $this->assertEquals(500.00, (float) $mirpurClient->monthly_fee);
-        // Exact CHAHAT Tariff rate 500 deducted from 5000 => 4500.00
+        $this->assertEquals(600.00, (float) $mirpurClient->monthly_fee);
+        // Exact CHAHAT Tariff BuyingRate 500 deducted from 5000 => 4500.00
         $this->assertEquals($startBalance - 500.00, (float) $mirpurPop->wallet_balance);
+
+        // 6b. POP user can export MikroTik secrets to Client List and add a New Line without optional profile/employee blocking
+        $mirpurServer = Server::where('pop_id', $mirpurPop->id)->first() ?? Server::firstOrFail();
+        \App\Models\Setting::updateOrCreate(
+            ['key' => "mikrotik_synced_secrets_{$mirpurServer->id}"],
+            ['group' => 'mikrotik', 'value' => json_encode([['username' => 'pop_exported_u1', 'password' => 'Pass123', 'profile' => '15M-Standard', 'service' => 'pppoe', 'disabled' => false]])]
+        );
+        $this->actingAs($mirpurUser)->get('/mikrotik/import')->assertOk()->assertSee('Export Mikrotik Clients');
+        $this->actingAs($mirpurUser)->post('/mikrotik/import', [
+            'server_id' => $mirpurServer->id,
+            'package_id' => $starterPkg->id,
+            'selected' => ['pop_exported_u1'],
+        ])->assertRedirect(route('clients.index'));
+        $this->assertDatabaseHas('clients', ['pppoe_username' => 'pop_exported_u1', 'pop_id' => $mirpurPop->id, 'mac_address' => null]);
+
+        // Add New Client (New Line) as POP user without profile/employee blocking
+        $this->actingAs($mirpurUser)->get('/clients/create')->assertOk();
+        $this->actingAs($mirpurUser)->post('/clients', [
+            'name' => 'POP New Line Client',
+            'phone' => '01711223344',
+            'area' => 'Mirpur',
+            'address' => 'Mirpur Block C',
+            'server_id' => $mirpurServer->id,
+            'package_id' => $starterPkg->id,
+            'connection_type' => 'Optical Fiber',
+            'protocol' => 'PPPoE',
+            'status' => 'active',
+            'pppoe_username' => 'pop_new_line_1',
+            'pppoe_password' => 'Pass@999',
+        ])->assertRedirect(route('clients.index'));
+        $this->assertDatabaseHas('clients', ['pppoe_username' => 'pop_new_line_1', 'pop_id' => $mirpurPop->id, 'is_online' => 0, 'mac_address' => null]);
 
         // 7. Locking a POP blocks its user login
         $this->actingAs($superAdmin)->post("/pops/{$mirpurPop->id}/toggle-flag", ['flag' => 'is_locked'])->assertRedirect();

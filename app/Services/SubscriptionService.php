@@ -56,7 +56,9 @@ class SubscriptionService
 
             $agreedPrice = array_key_exists('agreed_price', $data) && $data['agreed_price'] !== null && $data['agreed_price'] !== ''
                 ? (float) $data['agreed_price']
-                : (float) $tariffTerms['price'];
+                : (float) $tariffTerms['selling_price'];
+
+            $buyingCost = (float) ($tariffTerms['buying_price'] ?? $agreedPrice);
 
             $subscription = Subscription::create([
                 'client_id' => $client->id,
@@ -79,15 +81,15 @@ class SubscriptionService
 
             ActivityLogger::log(
                 'subscription.assigned',
-                "Assigned package {$package->name} to {$client->customer_id} (৳{$agreedPrice})",
+                "Assigned package {$package->name} to {$client->customer_id} (Selling: ৳{$agreedPrice} / Tariff Buying: ৳{$buyingCost})",
                 $subscription,
                 [],
                 $actor
             );
 
-            // Prepaid POP billing strictly by assigned Tariff rate (or legacy percentage only if no tariff rules apply)
-            if ($pop && $actor?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $agreedPrice > 0) {
-                $this->deductPrepaidPopWallet($pop, $package, $client, $agreedPrice, 'SUB-'.$subscription->id, ! empty($tariffTerms['uses_tariff']), $actor);
+            // Prepaid POP wallet deducts ONLY the Tariff BuyingRate fixed by Admin when this user activates a package
+            if ($pop && $actor?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $buyingCost > 0) {
+                $this->deductPrepaidPopWallet($pop, $package, $client, $buyingCost, 'SUB-'.$subscription->id, ! empty($tariffTerms['uses_tariff']), $actor);
             }
 
             return $subscription;
@@ -109,7 +111,8 @@ class SubscriptionService
                 default => $tariffTerms['validity_days'] ?? ($package?->validity_days ?: 30),
             };
 
-            $agreedPrice = $tariffTerms ? (float) $tariffTerms['price'] : (float) $subscription->agreed_price;
+            $agreedPrice = $tariffTerms ? (float) $tariffTerms['selling_price'] : (float) $subscription->agreed_price;
+            $buyingCost = $tariffTerms ? (float) $tariffTerms['buying_price'] : $agreedPrice;
 
             $subscription->update([
                 'expiry_date' => Carbon::parse($baseDate)->addDays($days)->toDateString(),
@@ -119,8 +122,8 @@ class SubscriptionService
 
             $client?->update(['status' => 'active', 'monthly_fee' => $agreedPrice]);
 
-            if ($pop && $package && $client && $actor?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $agreedPrice > 0) {
-                $this->deductPrepaidPopWallet($pop, $package, $client, $agreedPrice, 'RNW-'.$subscription->id, ! empty($tariffTerms['uses_tariff']), $actor);
+            if ($pop && $package && $client && $actor?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $buyingCost > 0) {
+                $this->deductPrepaidPopWallet($pop, $package, $client, $buyingCost, 'RNW-'.$subscription->id, ! empty($tariffTerms['uses_tariff']), $actor);
             }
 
             ActivityLogger::log(

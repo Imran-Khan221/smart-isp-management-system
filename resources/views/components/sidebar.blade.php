@@ -101,50 +101,95 @@
         @endif
 
         {{-- 1. CONFIGURATION --}}
-        @if(($can('pops.manage') && !$isPopUser) or $can('packages.view') or ($can('settings.manage') && !$isPopUser))
+        @if(($can('pops.manage') && !$isPopUser) or $can('packages.view') or $can('settings.manage'))
             <div class="isp-menu-group">
                 <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuConfiguration" aria-expanded="{{ $isConfigOpen ? 'true' : 'false' }}">
                     <span class="menu-left"><i class="bi bi-gear-fill"></i> <span>Configuration</span></span>
                     <i class="bi bi-caret-down-fill small"></i>
                 </button>
                 <div class="collapse {{ $isConfigOpen ? 'show' : '' }} isp-submenu" id="menuConfiguration">
-                    @if($can('pops.manage') && !$isPopUser)
-                        <a href="{{ route('pops.index') }}" class="isp-submenu-link {{ request()->routeIs('pops.index') && !request('tab') ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>Zone</span>
-                        </a>
-                        <a href="{{ route('pops.index', ['tab' => 'sub-zone']) }}" class="isp-submenu-link {{ request('tab') === 'sub-zone' ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>Sub Zone</span>
-                        </a>
-                        <a href="{{ route('pops.diagram') }}" class="isp-submenu-link {{ request()->routeIs('pops.diagram') ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>Box</span>
-                        </a>
-                    @endif
-                    @if($can('settings.manage') && !$isPopUser)
-                        <a href="{{ route('system.settings', ['tab' => 'connection-type']) }}" class="isp-submenu-link {{ request('tab') === 'connection-type' ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>Connection Type</span>
-                        </a>
-                        <a href="{{ route('system.settings', ['tab' => 'client-type']) }}" class="isp-submenu-link {{ request('tab') === 'client-type' ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>Client Type</span>
-                        </a>
-                        <a href="{{ route('system.settings', ['tab' => 'protocol-type']) }}" class="isp-submenu-link {{ request('tab') === 'protocol-type' ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>Protocol Type</span>
-                        </a>
-                        <a href="{{ route('system.settings', ['tab' => 'billing-status']) }}" class="isp-submenu-link {{ request('tab') === 'billing-status' ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>Billing Status</span>
-                        </a>
-                    @endif
-                    @if($can('packages.view'))
-                        <a href="{{ route('packages.index') }}" class="isp-submenu-link {{ request()->routeIs('packages.*') ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>{{ $isPopUser ? 'Tariff Packages' : 'Package' }}</span>
-                        </a>
-                    @endif
-                    @if($can('settings.manage') && !$isPopUser)
-                        <a href="{{ route('system.settings', ['tab' => 'district']) }}" class="isp-submenu-link {{ request('tab') === 'district' ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>District</span>
-                        </a>
-                        <a href="{{ route('system.settings', ['tab' => 'upazila']) }}" class="isp-submenu-link {{ request('tab') === 'upazila' ? 'active' : '' }}">
-                            <i class="bi bi-record-circle"></i> <span>Upazila</span>
-                        </a>
+                    @if($isPopUser)
+                        @if($can('settings.manage'))
+                            <a href="{{ route('system.settings', ['tab' => 'zone']) }}" class="isp-submenu-link {{ request()->routeIs('system.settings') && request('tab', 'zone') === 'zone' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Zone</span>
+                            </a>
+                        @endif
+                        @if($can('packages.view'))
+                            <a href="{{ route('packages.index') }}" class="isp-submenu-link {{ request()->routeIs('packages.*') ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Package</span>
+                            </a>
+                        @endif
+                        @if($can('settings.manage'))
+                            <a href="{{ route('system.settings', ['tab' => 'district']) }}" class="isp-submenu-link {{ request('tab') === 'district' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>District</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'upazila']) }}" class="isp-submenu-link {{ request('tab') === 'upazila' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Upazila</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'department']) }}" class="isp-submenu-link {{ request('tab') === 'department' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Department</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'designation']) }}" class="isp-submenu-link {{ request('tab') === 'designation' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Designation</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'sub-zone']) }}" class="isp-submenu-link {{ request('tab') === 'sub-zone' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Sub Zone</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'box']) }}" class="isp-submenu-link {{ request('tab') === 'box' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Box</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'device']) }}" class="isp-submenu-link {{ request('tab') === 'device' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Device</span>
+                            </a>
+                        @endif
+                    @else
+                        @if($can('pops.manage'))
+                            <a href="{{ route('pops.index') }}" class="isp-submenu-link {{ request()->routeIs('pops.index') && !request('tab') ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Zone</span>
+                            </a>
+                            <a href="{{ route('pops.index', ['tab' => 'sub-zone']) }}" class="isp-submenu-link {{ request('tab') === 'sub-zone' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Sub Zone</span>
+                            </a>
+                            <a href="{{ route('pops.diagram') }}" class="isp-submenu-link {{ request()->routeIs('pops.diagram') ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Box</span>
+                            </a>
+                        @endif
+                        @if($can('settings.manage'))
+                            <a href="{{ route('system.settings', ['tab' => 'department']) }}" class="isp-submenu-link {{ request('tab') === 'department' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Department</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'designation']) }}" class="isp-submenu-link {{ request('tab') === 'designation' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Designation</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'device']) }}" class="isp-submenu-link {{ request('tab') === 'device' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Device</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'connection-type']) }}" class="isp-submenu-link {{ request('tab') === 'connection-type' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Connection Type</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'client-type']) }}" class="isp-submenu-link {{ request('tab') === 'client-type' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Client Type</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'protocol-type']) }}" class="isp-submenu-link {{ request('tab') === 'protocol-type' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Protocol Type</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'billing-status']) }}" class="isp-submenu-link {{ request('tab') === 'billing-status' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Billing Status</span>
+                            </a>
+                        @endif
+                        @if($can('packages.view'))
+                            <a href="{{ route('packages.index') }}" class="isp-submenu-link {{ request()->routeIs('packages.*') ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Package</span>
+                            </a>
+                        @endif
+                        @if($can('settings.manage'))
+                            <a href="{{ route('system.settings', ['tab' => 'district']) }}" class="isp-submenu-link {{ request('tab') === 'district' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>District</span>
+                            </a>
+                            <a href="{{ route('system.settings', ['tab' => 'upazila']) }}" class="isp-submenu-link {{ request('tab') === 'upazila' ? 'active' : '' }}">
+                                <i class="bi bi-record-circle"></i> <span>Upazila</span>
+                            </a>
+                        @endif
                     @endif
                 </div>
             </div>
@@ -228,6 +273,8 @@
                         <a href="{{ route('mikrotik.backups') }}" class="isp-submenu-link {{ request()->routeIs('mikrotik.backups') ? 'active' : '' }}">
                             <i class="bi bi-record-circle"></i> <span>Server Backup</span>
                         </a>
+                    @endif
+                    @if($can('mikrotik.manage') || ($isPopUser && $can('clients.manage')))
                         <a href="{{ route('mikrotik.import') }}" class="isp-submenu-link {{ request()->routeIs('mikrotik.import') ? 'active' : '' }}">
                             <i class="bi bi-record-circle"></i> <span>Import From Mikrotik</span>
                         </a>

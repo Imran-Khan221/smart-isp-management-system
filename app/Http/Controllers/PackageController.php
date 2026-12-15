@@ -49,15 +49,20 @@ class PackageController extends Controller
             });
         }
 
-        $perPage = in_array((int) $request->get('per_page'), [10, 25, 50, 100]) ? (int) $request->get('per_page') : 10;
+        $perPage = in_array((int) $request->get('per_page'), [10, 25, 50, 100]) ? (int) $request->get('per_page') : ($activePop ? 100 : 10);
         $packages = $query->orderByDesc('id')->paginate($perPage)->withQueryString();
 
         if ($activePop) {
             $packages->getCollection()->transform(function (Package $pkg) use ($activePop) {
                 $terms = $this->tariffService->resolvePackageForPop($activePop, $pkg);
-                $pkg->setAttribute('tariff_price', $terms['price']);
+                $pkg->setAttribute('tariff_price', $terms['buying_price']);
+                $pkg->setAttribute('buying_rate', $terms['buying_price']);
+                $pkg->setAttribute('selling_rate', $terms['selling_price']);
                 $pkg->setAttribute('tariff_validity', $terms['validity_days']);
+                $pkg->setAttribute('tariff_min_days', $terms['min_activation_days']);
                 $pkg->setAttribute('tariff_profile', $terms['mikrotik_profile']);
+                $pkg->setAttribute('tariff_protocol', $terms['protocol']);
+                $pkg->setAttribute('tariff_server', $terms['server_name'] ?: ($activePop->server?->name ?? 'Main-Core'));
 
                 return $pkg;
             });
@@ -197,6 +202,22 @@ class PackageController extends Controller
         ActivityLogger::log('package.updated', "Updated package {$package->name}", $package);
 
         return redirect()->route('packages.index')->with('success', "Package {$package->name} updated successfully.");
+    }
+
+    public function updateSellingRate(Request $request, Package $package): RedirectResponse
+    {
+        $user = $request->user();
+        $activePop = $user?->isPopUser() ? $user->activePop() : null;
+        abort_if(! $activePop, 403, 'Only POP operators can set POP package selling rates here.');
+
+        $data = $request->validate([
+            'selling_rate' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $this->tariffService->saveSellingRateForPop($activePop, $package, (float) $data['selling_rate']);
+        ActivityLogger::log('package.selling_rate_updated', "POP {$activePop->name} set selling rate of {$package->name} to ৳{$data['selling_rate']}", $package);
+
+        return redirect()->route('packages.index')->with('success', "Updated selling rate for {$package->name} to ৳".number_format((float) $data['selling_rate'], 0).'.');
     }
 
     public function destroy(Package $package): RedirectResponse

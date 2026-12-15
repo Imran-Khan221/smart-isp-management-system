@@ -148,47 +148,144 @@
         </div>
     </form>
 
-    {{-- 8-Column Reference Table --}}
+    {{-- Packages Table (POP Screenshot Layout vs Admin Layout) --}}
     <div class="table-responsive">
-        <table class="table table-bordered table-hover table-cfg-pkg mb-0" id="cfgPackagesTable">
-            <thead>
-                <tr>
-                    <th style="width: 7%;">Serial</th>
-                    <th style="width: 16%;">Package Name</th>
-                    <th style="width: 13%;">Package Type</th>
-                    <th style="width: 12%;">B. Allocated MB</th>
-                    <th style="width: 8%;">Price</th>
-                    <th style="width: 7%;">VAS</th>
-                    <th style="width: 29%;">Description</th>
-                    <th style="width: 8%;">Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php
-                    $serialStart = ($packages->firstItem() ?? 1);
-                    $isPopViewer = ! empty($activePop);
-                    foreach ($packages as $idx => $pkg) {
-                        $m = $packageMeta[$pkg->id] ?? [];
-                        $pType = $m['client_type'] ?? 'Personal';
-                        $pVas = $m['vas'] ?? '';
-                        $pShow = !empty($m['show_on_profile']) ? '1' : '0';
-                        $pAssign = $m['vas_assign'] ?? 'auto';
-                        $updateUrl = route('packages.update', $pkg);
-                        $delUrl = route('packages.destroy', $pkg);
-                        $displayPrice = $isPopViewer ? (float) ($pkg->tariff_price ?? $pkg->monthly_price) : (float) $pkg->monthly_price;
+        @if(!empty($activePop))
+            <table class="table table-bordered table-hover table-cfg-pkg mb-0" id="cfgPackagesTable">
+                <thead>
+                    <tr>
+                        <th>PackageName</th>
+                        <th>ServerName</th>
+                        <th>Protocol</th>
+                        <th>Profile</th>
+                        <th>BuyingRate</th>
+                        <th>SellingRate</th>
+                        <th>ValidityDays</th>
+                        <th>Min R.Days</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($packages as $pkg)
+                        @php
+                            $bRate = (float) ($pkg->buying_rate ?? $pkg->tariff_price ?? $pkg->monthly_price);
+                            $sRate = (float) ($pkg->selling_rate ?? $pkg->monthly_price);
+                            $srvName = $pkg->tariff_server ?? ($activePop->server?->name ?? 'RE');
+                            $proto = strtoupper((string) ($pkg->tariff_protocol ?? 'PPPOE'));
+                            $prof = $pkg->tariff_profile ?? ($pkg->mikrotik_profile ?: $pkg->name);
+                            $vDays = (int) ($pkg->tariff_validity ?? $pkg->validity_days ?? 30);
+                            $mDays = (int) ($pkg->tariff_min_days ?? 1);
+                        @endphp
+                        <tr>
+                            <td class="fw-medium">{{ $pkg->name }}</td>
+                            <td>{{ $srvName }}</td>
+                            <td>{{ $proto }}</td>
+                            <td>{{ $prof }}</td>
+                            <td class="fw-semibold">{{ number_format($bRate, 0, '.', '') }}</td>
+                            <td class="fw-bold text-primary">{{ number_format($sRate, 0, '.', '') }}</td>
+                            <td>{{ $vDays }}</td>
+                            <td>{{ $mDays }}</td>
+                            <td>
+                                <button type="button"
+                                        class="btn btn-link p-0 text-success edit-pop-selling-btn"
+                                        data-url="{{ route('packages.sellingRate', $pkg) }}"
+                                        data-name="{{ $pkg->name }}"
+                                        data-server="{{ $srvName }}"
+                                        data-protocol="{{ $proto }}"
+                                        data-profile="{{ $prof }}"
+                                        data-buying="{{ number_format($bRate, 0, '.', '') }}"
+                                        data-selling="{{ number_format($sRate, 0, '.', '') }}"
+                                        title="Edit Selling Rate">
+                                    <i class="bi bi-pencil-square"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="9" class="py-4 text-muted">No packages configured under your assigned Tariff ({{ $activePop->tariff_name ?: 'Default' }}).</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
 
-                        echo '<tr>';
-                        echo '<td>'.($serialStart + $idx).'</td>';
-                        echo '<td class="fw-medium">'.e($pkg->name).'</td>';
-                        echo '<td><span class="badge-pkg-personal" title="This Package is only available in admin & employee panel.">'.e($pType).'</span></td>';
-                        echo '<td>'.(int) $pkg->download_speed_mbps.'</td>';
-                        echo '<td>৳'.number_format($displayPrice, 0).'</td>';
-                        echo '<td>'.e($pVas).'</td>';
-                        echo '<td style="white-space: normal;">'.e($pkg->description ?: '').'</td>';
-                        echo '<td class="text-nowrap">';
-                        if ($isPopViewer) {
-                            echo '<span class="badge bg-primary-subtle text-primary">'.e($pkg->tariff_profile ?? $pkg->mikrotik_profile ?? '-').' ('.($pkg->tariff_validity ?? $pkg->validity_days).'d)</span>';
-                        } else {
+            {{-- POP User Edit Package Selling Rate Modal (matches screenshot) --}}
+            <div class="modal fade" id="popEditSellingModal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <form action="" method="POST" id="popEditSellingForm" class="modal-content border-0 shadow-lg">
+                        @csrf
+                        @method('PUT')
+                        <div class="modal-header border-bottom">
+                            <h5 class="modal-title fw-bold">Edit Package</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body p-4 small">
+                            <div class="mb-3">
+                                <label class="field-lbl">PACKAGE NAME</label>
+                                <input type="text" id="pesName" class="form-control form-control-sm bg-light" readonly>
+                            </div>
+                            <div class="mb-3">
+                                <label class="field-lbl">SERVER NAME</label>
+                                <input type="text" id="pesServer" class="form-control form-control-sm bg-light" readonly>
+                            </div>
+                            <div class="mb-3">
+                                <label class="field-lbl">PROTOCOL</label>
+                                <input type="text" id="pesProtocol" class="form-control form-control-sm bg-light" readonly>
+                            </div>
+                            <div class="mb-3">
+                                <label class="field-lbl">PROFILE</label>
+                                <input type="text" id="pesProfile" class="form-control form-control-sm bg-light" readonly>
+                            </div>
+                            <div class="mb-3">
+                                <label class="field-lbl">BUYING RATE</label>
+                                <input type="text" id="pesBuying" class="form-control form-control-sm bg-light fw-semibold" readonly>
+                            </div>
+                            <div class="mb-2">
+                                <label class="field-lbl">SELLING RATE <span class="text-danger">*</span></label>
+                                <input type="number" step="0.01" min="0" name="selling_rate" id="pesSelling" class="form-control form-control-sm fw-bold" required>
+                            </div>
+                        </div>
+                        <div class="modal-footer justify-content-between">
+                            <button type="button" class="btn btn-danger btn-sm px-5" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-outline-secondary btn-sm px-5 fw-semibold text-dark">
+                                <i class="bi bi-check-circle-fill text-success me-1"></i> Update
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @else
+            <table class="table table-bordered table-hover table-cfg-pkg mb-0" id="cfgPackagesTable">
+                <thead>
+                    <tr>
+                        <th style="width: 7%;">Serial</th>
+                        <th style="width: 16%;">Package Name</th>
+                        <th style="width: 13%;">Package Type</th>
+                        <th style="width: 12%;">B. Allocated MB</th>
+                        <th style="width: 8%;">Price</th>
+                        <th style="width: 7%;">VAS</th>
+                        <th style="width: 29%;">Description</th>
+                        <th style="width: 8%;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php
+                        $serialStart = ($packages->firstItem() ?? 1);
+                        foreach ($packages as $idx => $pkg) {
+                            $m = $packageMeta[$pkg->id] ?? [];
+                            $pType = $m['client_type'] ?? 'Personal';
+                            $pVas = $m['vas'] ?? '';
+                            $pShow = !empty($m['show_on_profile']) ? '1' : '0';
+                            $pAssign = $m['vas_assign'] ?? 'auto';
+                            $updateUrl = route('packages.update', $pkg);
+                            $delUrl = route('packages.destroy', $pkg);
+
+                            echo '<tr>';
+                            echo '<td>'.($serialStart + $idx).'</td>';
+                            echo '<td class="fw-medium">'.e($pkg->name).'</td>';
+                            echo '<td><span class="badge-pkg-personal" title="This Package is only available in admin & employee panel.">'.e($pType).'</span></td>';
+                            echo '<td>'.(int) $pkg->download_speed_mbps.'</td>';
+                            echo '<td>৳'.number_format((float) $pkg->monthly_price, 0).'</td>';
+                            echo '<td>'.e($pVas).'</td>';
+                            echo '<td style="white-space: normal;">'.e($pkg->description ?: '').'</td>';
+                            echo '<td class="text-nowrap">';
                             echo '<button type="button" class="btn btn-link p-0 text-success me-2 edit-cfg-pkg-btn" '
                                 .'data-url="'.e($updateUrl).'" '
                                 .'data-name="'.e($pkg->name).'" '
@@ -205,16 +302,16 @@
                                 .csrf_field().method_field('DELETE')
                                 .'<button type="submit" class="btn btn-link p-0 text-danger" title="Delete Package"><i class="bi bi-trash-fill"></i></button>'
                                 .'</form>';
+                            echo '</td>';
+                            echo '</tr>';
                         }
-                        echo '</td>';
-                        echo '</tr>';
-                    }
-                    if ($packages->isEmpty()) {
-                        echo '<tr><td colspan="8" class="py-4 text-muted">No packages found. Click <strong>+ Package</strong> to create one.</td></tr>';
-                    }
-                ?>
-            </tbody>
-        </table>
+                        if ($packages->isEmpty()) {
+                            echo '<tr><td colspan="8" class="py-4 text-muted">No packages found. Click <strong>+ Package</strong> to create one.</td></tr>';
+                        }
+                    ?>
+                </tbody>
+            </table>
+        @endif
     </div>
 
     {{-- Pagination Footer --}}
@@ -361,6 +458,21 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             new bootstrap.Modal(document.getElementById('cfgPackageModal')).show();
+        });
+    });
+
+    document.querySelectorAll('.edit-pop-selling-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const form = document.getElementById('popEditSellingForm');
+            if (!form) return;
+            form.action = this.dataset.url;
+            document.getElementById('pesName').value = this.dataset.name || '';
+            document.getElementById('pesServer').value = this.dataset.server || '';
+            document.getElementById('pesProtocol').value = this.dataset.protocol || 'PPPOE';
+            document.getElementById('pesProfile').value = this.dataset.profile || '';
+            document.getElementById('pesBuying').value = this.dataset.buying || '0';
+            document.getElementById('pesSelling').value = this.dataset.selling || '0';
+            new bootstrap.Modal(document.getElementById('popEditSellingModal')).show();
         });
     });
 

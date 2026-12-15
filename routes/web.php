@@ -68,6 +68,7 @@ Route::middleware('auth')->group(function () {
 
         Route::prefix('packages')->name('packages.')->group(function () {
             Route::get('/', [PackageController::class, 'index'])->middleware('permission:packages.view')->name('index');
+            Route::put('/{package}/selling-rate', [PackageController::class, 'updateSellingRate'])->middleware('permission:packages.view')->name('sellingRate');
             Route::get('/create', [PackageController::class, 'create'])->middleware('permission:packages.manage')->name('create');
             Route::post('/', [PackageController::class, 'store'])->middleware('permission:packages.manage')->name('store');
             Route::get('/{package}/edit', [PackageController::class, 'edit'])->middleware('permission:packages.manage')->name('edit');
@@ -116,10 +117,10 @@ Route::middleware('auth')->group(function () {
             Route::post('/sync-all', [MikroTikController::class, 'syncAllMonitoring'])->middleware('permission:mikrotik.view')->name('syncAll');
             Route::get('/backups', [MikroTikController::class, 'backups'])->middleware('permission:mikrotik.manage')->name('backups');
             Route::post('/servers/{server}/backup', [MikroTikController::class, 'createBackup'])->middleware('permission:mikrotik.manage')->name('backup.create');
-            Route::get('/import', [MikroTikController::class, 'importForm'])->middleware('permission:mikrotik.manage')->name('import');
-            Route::post('/import', [MikroTikController::class, 'executeImport'])->middleware('permission:mikrotik.manage')->name('import.execute');
-            Route::get('/bulk-import', [MikroTikController::class, 'bulkImportForm'])->middleware('permission:mikrotik.manage')->name('bulkImport');
-            Route::post('/bulk-import', [MikroTikController::class, 'executeBulkImport'])->middleware('permission:mikrotik.manage')->name('bulkImport.execute');
+            Route::get('/import', [MikroTikController::class, 'importForm'])->middleware('permission:mikrotik.manage,clients.manage')->name('import');
+            Route::post('/import', [MikroTikController::class, 'executeImport'])->middleware('permission:mikrotik.manage,clients.manage')->name('import.execute');
+            Route::get('/bulk-import', [MikroTikController::class, 'bulkImportForm'])->middleware('permission:mikrotik.manage,clients.manage')->name('bulkImport');
+            Route::post('/bulk-import', [MikroTikController::class, 'executeBulkImport'])->middleware('permission:mikrotik.manage,clients.manage')->name('bulkImport.execute');
             Route::get('/logs', [MikroTikController::class, 'logs'])->middleware('permission:mikrotik.view')->name('logs');
         });
 

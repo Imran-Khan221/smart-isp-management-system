@@ -55,10 +55,48 @@ class SystemController extends Controller
 
     public function settings(Request $request): View
     {
-        $activeTab = $request->string('tab')->toString() ?: 'general';
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+
+        $activeTab = $request->string('tab')->toString() ?: ($isPopUser ? 'zone' : 'general');
+        if ($isPopUser && $activeTab === 'general') {
+            $activeTab = 'zone';
+        }
         $settings = Setting::orderBy('group')->orderBy('key')->get()->groupBy('group');
 
         $defaults = [
+            'zone' => [
+                ['name' => 'DARUSALAM', 'code' => 'DRS', 'status' => 'Active'],
+                ['name' => 'MIRPUR-1', 'code' => 'MP1', 'status' => 'Active'],
+                ['name' => 'KALLYANPUR', 'code' => 'KLP', 'status' => 'Active'],
+            ],
+            'sub-zone' => [
+                ['name' => 'Section-1 Block-A', 'code' => 'MIRPUR-1', 'status' => 'Active'],
+                ['name' => 'Uttar Bishil', 'code' => 'MIRPUR-1', 'status' => 'Active'],
+                ['name' => 'Notun Bazar', 'code' => 'KALLYANPUR', 'status' => 'Active'],
+            ],
+            'box' => [
+                ['name' => 'TJ-Box-01', 'code' => 'TJ-01', 'status' => 'Active'],
+                ['name' => 'TJ-Box-02', 'code' => 'TJ-02', 'status' => 'Active'],
+                ['name' => 'TJ-Box-03', 'code' => 'TJ-03', 'status' => 'Active'],
+                ['name' => 'Splitter-Box-02', 'code' => 'SPL-02', 'status' => 'Active'],
+            ],
+            'department' => [
+                ['name' => 'Technical & NOC', 'code' => 'TECH', 'status' => 'Active'],
+                ['name' => 'Billing & Accounts', 'code' => 'BILL', 'status' => 'Active'],
+                ['name' => 'Customer Support', 'code' => 'SUP', 'status' => 'Active'],
+            ],
+            'designation' => [
+                ['name' => 'Line Technician', 'code' => 'TECH', 'status' => 'Active'],
+                ['name' => 'Senior Network Engineer', 'code' => 'ENG', 'status' => 'Active'],
+                ['name' => 'Billing Collector', 'code' => 'COL', 'status' => 'Active'],
+            ],
+            'device' => [
+                ['name' => 'EPON / GPON ONU', 'code' => 'ONU', 'status' => 'Active'],
+                ['name' => 'WiFi Router', 'code' => 'RTR', 'status' => 'Active'],
+                ['name' => 'Media Converter (MC)', 'code' => 'MC', 'status' => 'Active'],
+            ],
             'connection-type' => [
                 ['name' => 'Optical Fiber (FTTH)', 'code' => 'FTTH', 'status' => 'Active'],
                 ['name' => 'CAT-5 / CAT-6 UTP Cable', 'code' => 'UTP', 'status' => 'Active'],
@@ -100,8 +138,13 @@ class SystemController extends Controller
 
         $tabItems = [];
         if (isset($defaults[$activeTab])) {
-            $settingKey = 'config_list_'.$activeTab;
+            $settingKey = ($isPopUser && $activePop)
+                ? "config_list_pop_{$activePop->id}_{$activeTab}"
+                : 'config_list_'.$activeTab;
             $row = Setting::where('key', $settingKey)->first();
+            if (! $row && $isPopUser) {
+                $row = Setting::where('key', 'config_list_'.$activeTab)->first();
+            }
             if ($row and $row->value) {
                 $decoded = json_decode($row->value, true);
                 $tabItems = is_array($decoded) ? $decoded : $defaults[$activeTab];
@@ -115,10 +158,16 @@ class SystemController extends Controller
 
     public function updateSettings(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+
         // Add or delete lookup items for Configuration tabs (Connection Type, District, Upazila, etc.)
         if ($request->has('config_tab')) {
             $tab = $request->string('config_tab')->toString();
-            $settingKey = 'config_list_'.$tab;
+            $settingKey = ($isPopUser && $activePop)
+                ? "config_list_pop_{$activePop->id}_{$tab}"
+                : 'config_list_'.$tab;
             $existingRow = Setting::where('key', $settingKey)->first();
             $items = $existingRow ? (json_decode($existingRow->value, true) ?: []) : [];
 
@@ -150,6 +199,8 @@ class SystemController extends Controller
 
             return back()->with('success', 'Configuration list updated successfully.');
         }
+
+        abort_if($isPopUser, 403, 'Only Admin can modify global system settings.');
 
         $data = $request->validate([
             'settings' => ['required', 'array'],

@@ -46,22 +46,57 @@ class TariffService
         return null;
     }
 
+    public function getSellingRatesForPop(?Pop $pop): array
+    {
+        if (! $pop) {
+            return [];
+        }
+
+        $row = Setting::where('key', "pop_selling_rates_{$pop->id}")->first();
+        if ($row && $row->value) {
+            $decoded = json_decode($row->value, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+
+        return [];
+    }
+
+    public function saveSellingRateForPop(Pop $pop, Package $package, float $sellingRate): void
+    {
+        $rates = $this->getSellingRatesForPop($pop);
+        $rates[(string) $package->id] = round(max(0, $sellingRate), 2);
+
+        Setting::updateOrCreate(
+            ['key' => "pop_selling_rates_{$pop->id}"],
+            ['group' => 'pop', 'value' => json_encode($rates)]
+        );
+    }
+
     /**
-     * Resolve effective package pricing, validity, min activation days, server, protocol, and MikroTik profile for a POP's assigned tariff.
+     * Resolve effective package BuyingRate (fixed by Tariff), SellingRate (set by POP), validity, min activation days, server, protocol, and MikroTik profile.
      *
-     * @return array{allowed: bool, price: float, base_rate: float, validity_days: int, min_activation_days: int, mikrotik_profile: string, protocol: string, server_name: ?string, tariff_name: ?string, tariff_type: string, uses_tariff: bool}
+     * @return array{allowed: bool, price: float, buying_price: float, selling_price: float, base_rate: float, validity_days: int, min_activation_days: int, mikrotik_profile: string, protocol: string, server_name: ?string, tariff_name: ?string, tariff_type: string, uses_tariff: bool}
      */
     public function resolvePackageForPop(?Pop $pop, Package $package, ?int $activeDays = null): array
     {
+        $sellingRates = $this->getSellingRatesForPop($pop);
+        $defaultSelling = isset($sellingRates[(string) $package->id]) && is_numeric($sellingRates[(string) $package->id])
+            ? (float) $sellingRates[(string) $package->id]
+            : (float) $package->monthly_price;
+
         $base = [
             'allowed' => true,
-            'price' => (float) $package->monthly_price,
+            'price' => $defaultSelling,
+            'buying_price' => (float) $package->monthly_price,
+            'selling_price' => $defaultSelling,
             'base_rate' => (float) $package->monthly_price,
             'validity_days' => (int) ($package->validity_days ?: 30),
             'min_activation_days' => 1,
             'mikrotik_profile' => (string) ($package->mikrotik_profile ?: $package->name),
-            'protocol' => 'PPPoE',
-            'server_name' => null,
+            'protocol' => 'PPPOE',
+            'server_name' => $pop?->server?->name ?? null,
             'tariff_name' => $pop?->tariff_name,
             'tariff_type' => 'Custom',
             'uses_tariff' => false,
@@ -86,25 +121,27 @@ class TariffService
             $matchesName = $itemPkgName !== '' && $itemPkgName === strtolower(trim((string) $package->name));
 
             if ($matchesId || $matchesName) {
-                $rate = isset($item['rate']) && is_numeric($item['rate']) ? (float) $item['rate'] : $base['price'];
+                $rate = isset($item['rate']) && is_numeric($item['rate']) ? (float) $item['rate'] : (float) $package->monthly_price;
                 $validityDays = ! empty($item['validity']) ? max(1, (int) $item['validity']) : $base['validity_days'];
                 $minDays = isset($item['min_days']) && is_numeric($item['min_days']) ? max(0, (int) $item['min_days']) : 1;
 
-                $effectivePrice = $rate;
+                $effectiveBuying = $rate;
                 if (strcasecmp($tariffType, 'Date To Date') === 0 && $activeDays !== null && $activeDays > 0 && $activeDays < $validityDays) {
                     $billableDays = max($minDays, $activeDays);
-                    $effectivePrice = round(($rate / $validityDays) * $billableDays, 2);
+                    $effectiveBuying = round(($rate / $validityDays) * $billableDays, 2);
                 }
 
                 return [
                     'allowed' => true,
-                    'price' => $effectivePrice,
+                    'price' => $defaultSelling,
+                    'buying_price' => $effectiveBuying,
+                    'selling_price' => $defaultSelling,
                     'base_rate' => $rate,
                     'validity_days' => $validityDays,
                     'min_activation_days' => $minDays,
                     'mikrotik_profile' => ! empty($item['profile']) ? (string) $item['profile'] : $base['mikrotik_profile'],
-                    'protocol' => ! empty($item['protocol']) ? (string) $item['protocol'] : 'PPPoE',
-                    'server_name' => ! empty($item['server']) ? (string) $item['server'] : ($tariff['server_name'] ?? null),
+                    'protocol' => ! empty($item['protocol']) ? strtoupper((string) $item['protocol']) : 'PPPOE',
+                    'server_name' => ! empty($item['server']) ? (string) $item['server'] : ($tariff['server_name'] ?? $base['server_name']),
                     'tariff_name' => $tariff['name'] ?? $pop->tariff_name,
                     'tariff_type' => $tariffType,
                     'uses_tariff' => true,
@@ -127,7 +164,9 @@ class TariffService
 
         return $packages->map(function (Package $package) use ($pop) {
             $terms = $this->resolvePackageForPop($pop, $package);
-            $package->setAttribute('effective_price', $terms['price']);
+            $package->setAttribute('effective_price', $terms['selling_price']);
+            $package->setAttribute('effective_buying_price', $terms['buying_price']);
+            $package->setAttribute('effective_selling_price', $terms['selling_price']);
             $package->setAttribute('effective_validity_days', $terms['validity_days']);
             $package->setAttribute('effective_min_activation_days', $terms['min_activation_days']);
             $package->setAttribute('effective_mikrotik_profile', $terms['mikrotik_profile']);

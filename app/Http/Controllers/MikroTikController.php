@@ -432,23 +432,48 @@ class MikroTikController extends Controller
 
     public function importForm(Request $request): View
     {
-        $servers = Server::where('is_enabled', true)->orderBy('name')->get();
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+
+        $servers = Server::where('is_enabled', true)
+            ->when($isPopUser, function ($q) use ($activePop) {
+                $q->where(function ($sq) use ($activePop) {
+                    $sq->where('pop_id', $activePop?->id ?? 0);
+                    if ($activePop?->server_id) {
+                        $sq->orWhere('id', $activePop->server_id);
+                    }
+                });
+            })
+            ->orderBy('name')
+            ->get();
+
+        if ($servers->isEmpty() && $isPopUser) {
+            $servers = Server::where('is_enabled', true)->orderBy('name')->get();
+        }
+
         $selectedServer = $request->integer('server_id')
-            ? Server::find($request->integer('server_id'))
+            ? $servers->firstWhere('id', $request->integer('server_id')) ?? $servers->first()
             : $servers->first();
 
         $preview = $selectedServer
             ? $this->mikroTikService->getImportPreview($selectedServer)
             : ['secrets' => [], 'mode' => 'live', 'simulated' => false];
 
-        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
-        $pops = Pop::orderBy('name')->get();
+        $packages = $isPopUser
+            ? app(\App\Services\TariffService::class)->getPackagesForPop($activePop)
+            : Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
 
-        return view('mikrotik.import', compact('servers', 'selectedServer', 'preview', 'packages', 'pops'));
+        return view('mikrotik.import', compact('servers', 'selectedServer', 'preview', 'packages', 'pops', 'activePop'));
     }
 
     public function executeImport(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+
         $data = $request->validate([
             'server_id' => ['required', 'exists:servers,id'],
             'package_id' => ['nullable', 'exists:packages,id'],
@@ -458,6 +483,9 @@ class MikroTikController extends Controller
         ]);
 
         $server = Server::findOrFail($data['server_id']);
+        $targetPopId = $isPopUser ? $activePop?->id : ($data['pop_id'] ?? $server->pop_id);
+        $targetPop = $targetPopId ? Pop::find($targetPopId) : null;
+
         $defaultPackage = ! empty($data['package_id'])
             ? Package::find($data['package_id'])
             : Package::orderBy('monthly_price')->first();
@@ -479,6 +507,9 @@ class MikroTikController extends Controller
         $secretMap = collect($cached && $cached->value ? (json_decode($cached->value, true) ?: []) : [])
             ->keyBy('username');
 
+        $tariffService = app(\App\Services\TariffService::class);
+        $popTariffPackages = $targetPop ? $tariffService->getPackagesForPop($targetPop) : collect();
+
         $imported = 0;
         $skipped = 0;
 
@@ -490,32 +521,38 @@ class MikroTikController extends Controller
             }
 
             $meta = $secretMap->get($pppoeUser, []);
-            $matchedPkg = ! empty($meta['profile'])
-                ? Package::where('name', 'like', '%'.$meta['profile'].'%')->first()
-                : null;
+            $profName = trim((string) ($meta['profile'] ?? ''));
+            $matchedPkg = null;
+            if ($profName !== '') {
+                $matchedPkg = $popTariffPackages->first(fn ($p) => strcasecmp((string) ($p->effective_mikrotik_profile ?? ''), $profName) === 0)
+                    ?? Package::where('mikrotik_profile', $profName)->first()
+                    ?? Package::where('name', 'like', '%'.$profName.'%')->first();
+            }
 
             $this->clientService->createClient([
                 'name' => ucwords(str_replace(['_', '.', '-'], ' ', $pppoeUser)),
                 'phone' => '01700-'.str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT),
-                'address' => ($server->pop?->area ?? 'Dhaka').' Imported Zone',
-                'area' => $server->pop?->area ?? 'Dhaka',
-                'pop_id' => $data['pop_id'] ?? $server->pop_id,
+                'address' => ($targetPop?->area ?? $server->pop?->area ?? 'Dhaka').' Imported Zone',
+                'area' => $targetPop?->area ?? $server->pop?->area ?? 'Dhaka',
+                'zone' => $targetPop?->area ?? $server->pop?->area ?? 'Dhaka',
+                'pop_id' => $targetPopId,
                 'package_id' => $matchedPkg?->id ?? $defaultPackage->id,
                 'server_id' => $server->id,
-                'connection_type' => 'PPPoE',
+                'connection_type' => 'Optical Fiber',
+                'protocol' => 'PPPoE',
                 'pppoe_username' => $pppoeUser,
                 'pppoe_password' => $meta['password'] ?? '123456',
-                'mac_address' => ($meta['caller_id'] ?? 'N/A') !== 'N/A' ? $meta['caller_id'] : null,
+                'mac_address' => null,
                 'status' => ! empty($meta['disabled']) ? 'inactive' : 'active',
-            ], $request->user());
+            ], $user);
             $imported++;
         }
 
         RouterOperationLog::create([
             'server_id' => $server->id,
-            'requested_by' => $request->user()?->id,
+            'requested_by' => $user?->id,
             'operation' => 'import_clients',
-            'mode' => $server->mode ?: 'demo',
+            'mode' => $server->mode ?: 'live',
             'result' => 'success',
             'message' => "Exported {$imported} client(s) from {$server->name} to Client List ({$skipped} skipped).",
         ]);
@@ -523,17 +560,30 @@ class MikroTikController extends Controller
         return redirect()->route('clients.index')->with('success', "Exported {$imported} client(s) to Client List ({$skipped} already existed).");
     }
 
-    public function bulkImportForm(): View
+    public function bulkImportForm(Request $request): View
     {
-        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
-        $pops = Pop::orderBy('name')->get();
-        $servers = Server::orderBy('name')->get();
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+
+        $packages = $isPopUser
+            ? app(\App\Services\TariffService::class)->getPackagesForPop($activePop)
+            : Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
+        $servers = Server::when($isPopUser && $activePop?->server_id, fn ($q) => $q->where('id', $activePop->server_id))->orderBy('name')->get();
+        if ($servers->isEmpty() && $isPopUser) {
+            $servers = Server::orderBy('name')->get();
+        }
 
         return view('mikrotik.bulk-import', compact('packages', 'pops', 'servers'));
     }
 
     public function executeBulkImport(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+
         $data = $request->validate([
             'package_id' => ['required', 'exists:packages,id'],
             'pop_id' => ['nullable', 'exists:pops,id'],
@@ -549,6 +599,7 @@ class MikroTikController extends Controller
         $lines = preg_split('/\r\n|\r|\n/', trim($rawCsv));
         $created = 0;
         $skipped = 0;
+        $targetPopId = $isPopUser ? $activePop?->id : ($data['pop_id'] ?? null);
 
         foreach ($lines as $idx => $line) {
             $line = trim($line);
@@ -575,13 +626,14 @@ class MikroTikController extends Controller
                 'phone' => $phone,
                 'area' => $area ?: 'Dhaka',
                 'address' => $address,
-                'pop_id' => $data['pop_id'] ?? null,
+                'pop_id' => $targetPopId,
                 'package_id' => $data['package_id'],
-                'server_id' => $data['server_id'] ?? null,
-                'connection_type' => 'PPPoE',
+                'server_id' => $data['server_id'] ?? $activePop?->server_id,
+                'connection_type' => 'Optical Fiber',
+                'protocol' => 'PPPoE',
                 'pppoe_username' => $pppoe ?: null,
                 'status' => 'active',
-            ], $request->user());
+            ], $user);
             $created++;
         }
 

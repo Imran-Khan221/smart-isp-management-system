@@ -60,7 +60,8 @@ class ClientService
 
             $pop = ! empty($data['pop_id']) ? Pop::find($data['pop_id']) : null;
             $tariffTerms = $package ? $this->tariffService->resolvePackageForPop($pop, $package) : null;
-            $monthlyFee = $data['monthly_fee'] ?? ($tariffTerms['price'] ?? ($package?->monthly_price ?? 0));
+            $monthlyFee = $data['monthly_fee'] ?? ($tariffTerms['selling_price'] ?? ($package?->monthly_price ?? 0));
+            $buyingCost = (float) ($tariffTerms['buying_price'] ?? $monthlyFee);
             $validityDays = $tariffTerms['validity_days'] ?? ($package?->validity_days ?: 30);
 
             $client = Client::create([
@@ -99,7 +100,7 @@ class ClientService
 
             if ($package && in_array($client->status, ['active', 'pending'], true)) {
                 $startDate = Carbon::parse($client->subscription_start_date ?? now());
-                Subscription::create([
+                $sub = Subscription::create([
                     'client_id' => $client->id,
                     'package_id' => $package->id,
                     'start_date' => $startDate->toDateString(),
@@ -110,6 +111,18 @@ class ClientService
                     'auto_renew' => true,
                     'created_by' => $actor?->id,
                 ]);
+
+                if ($pop && $actor?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $client->status === 'active' && $buyingCost > 0) {
+                    app(SubscriptionService::class)->deductPrepaidPopWallet(
+                        $pop,
+                        $package,
+                        $client,
+                        $buyingCost,
+                        'IMP-'.$sub->id,
+                        ! empty($tariffTerms['uses_tariff']),
+                        $actor
+                    );
+                }
             }
 
             ActivityLogger::log('client.created', "Created client {$client->customer_id} ({$client->name})", $client, [], $actor);

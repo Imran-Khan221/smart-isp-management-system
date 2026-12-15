@@ -334,12 +334,25 @@ class ClientController extends Controller
             }
         }
 
-        if (empty($profiles) and Schema::hasTable('packages') and Schema::hasColumn('packages', 'mikrotik_profile')) {
+        if (Schema::hasTable('packages') and Schema::hasColumn('packages', 'mikrotik_profile')) {
             $configuredProfiles = Package::whereNotNull('mikrotik_profile')
                 ->where('mikrotik_profile', '!=', '')
                 ->pluck('mikrotik_profile')
                 ->all();
             $profiles = array_merge($profiles, $configuredProfiles);
+        }
+
+        if ($actor?->isPopUser() && ($activePop = $actor->activePop()) && ! empty($activePop->tariff_name)) {
+            $tariff = $this->tariffService->findTariff($activePop->tariff_name);
+            foreach (($tariff['items'] ?? []) as $tItem) {
+                if (! empty($tItem['profile'])) {
+                    $profiles[] = $tItem['profile'];
+                }
+            }
+        }
+
+        if (empty($profiles)) {
+            $profiles[] = 'default';
         }
 
         return array_values(array_unique(array_filter(array_map('trim', $profiles))));
@@ -721,16 +734,19 @@ class ClientController extends Controller
             ? $this->tariffService->getPackagesForPop($activePop)
             : Package::where('status', 'active')->orderBy('monthly_price')->get();
 
-        // Expose effective tariff price on each package for the form dropdown
+        // Expose effective selling price on each package for the customer-facing form dropdown
         if ($isPopUser) {
             $packages->each(function (Package $pkg) {
-                $pkg->monthly_price = $pkg->getAttribute('effective_price') ?? $pkg->monthly_price;
+                $pkg->monthly_price = $pkg->getAttribute('effective_selling_price') ?? $pkg->monthly_price;
             });
         }
 
         $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
         $zones = $this->getZoneOptions();
         $servers = Server::when($isPopUser && $activePop?->server_id, fn ($q) => $q->where('id', $activePop->server_id))->orderBy('name')->get();
+        if ($servers->isEmpty()) {
+            $servers = Server::where('is_enabled', true)->orderBy('name')->get();
+        }
         $employees = $this->getEmployeeOptions();
         $nextCustomerId = $this->generateNextCustomerCode();
 
@@ -932,8 +948,9 @@ class ClientController extends Controller
             $phoneValue = $rawPhone !== '' ? $rawPhone : '01700000000';
             $tariffTerms = $package ? $this->tariffService->resolvePackageForPop($pop, $package) : null;
             $monthlyFee = array_key_exists('monthly_fee', $data) && $data['monthly_fee'] !== null && $data['monthly_fee'] !== ''
-                ? ($request->user()?->isPopUser() && $tariffTerms ? $tariffTerms['price'] : $data['monthly_fee'])
-                : ($tariffTerms['price'] ?? ($package?->monthly_price ?? 0));
+                ? (float) $data['monthly_fee']
+                : (float) ($tariffTerms['selling_price'] ?? ($package?->monthly_price ?? 0));
+            $buyingCost = (float) ($tariffTerms['buying_price'] ?? $monthlyFee);
             $validityDays = $tariffTerms['validity_days'] ?? ($package?->validity_days ?: 30);
 
             $connType = $data['connection_type'] ?? 'Optical Fiber';
@@ -994,12 +1011,12 @@ class ClientController extends Controller
                     'created_by' => $request->user()?->id,
                 ]);
 
-                if ($pop && $request->user()?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $client->status === 'active' && $monthlyFee > 0) {
+                if ($pop && $request->user()?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $client->status === 'active' && $buyingCost > 0) {
                     app(\App\Services\SubscriptionService::class)->deductPrepaidPopWallet(
                         $pop,
                         $package,
                         $client,
-                        (float) $monthlyFee,
+                        $buyingCost,
                         'CLI-'.$sub->id,
                         ! empty($tariffTerms['uses_tariff']),
                         $request->user()

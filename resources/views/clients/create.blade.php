@@ -235,10 +235,13 @@
                 <label class="field-label-upper">SERVER (AUTO PPPoE SYNC) <span class="text-danger">*</span></label>
                 <select name="server_id" id="serverSelect" class="form-select form-pill-select" required>
                     <option value="">Select Server</option>
-                    <?php foreach ($serverList as $srv) {
-                        $sel = (old('server_id') == $srv->id) ? ' selected' : '';
-                        echo '<option value="'.$srv->id.'"'.$sel.'>'.e($srv->name).' ('.e($srv->host).')</option>';
-                    } ?>
+                    <?php
+                        $preselectServerId = old('server_id') ?: ($serverList->count() === 1 ? $serverList->first()->id : '');
+                        foreach ($serverList as $srv) {
+                            $sel = ((string) $preselectServerId === (string) $srv->id) ? ' selected' : '';
+                            echo '<option value="'.$srv->id.'"'.$sel.'>'.e($srv->name).' ('.e($srv->host).')</option>';
+                        }
+                    ?>
                 </select>
             </div>
             <div class="col-md-4">
@@ -364,18 +367,19 @@
                     <a href="{{ route('packages.index') }}" target="_blank" class="badge-mini-plus">+ PACKAGE</a>
                 </label>
                 <select name="package_id" id="packageSelect" class="form-select form-pill-select" required>
-                    <option value="" data-price="">Select</option>
+                    <option value="" data-price="" data-profile="">Select</option>
                     <?php foreach ($packageList as $pkg) {
                         $sel = (old('package_id', $prefillPackageId) == $pkg->id) ? ' selected' : '';
-                        echo '<option value="'.$pkg->id.'" data-price="'.$pkg->monthly_price.'"'.$sel.'>'.e($pkg->name).' (৳'.number_format((float) $pkg->monthly_price, 0).')</option>';
+                        $pkgProfile = $pkg->getAttribute('effective_mikrotik_profile') ?? ($pkg->mikrotik_profile ?: $pkg->name);
+                        echo '<option value="'.$pkg->id.'" data-price="'.$pkg->monthly_price.'" data-profile="'.e($pkgProfile).'"'.$sel.'>'.e($pkg->name).' (৳'.number_format((float) $pkg->monthly_price, 0).')</option>';
                     } ?>
                 </select>
             </div>
 
             <div class="col-md-3">
-                <label class="field-label-upper">PROFILE (SERVER PPP) <span class="text-danger">*</span></label>
-                <select name="mikrotik_profile" id="profileSelect" class="form-select form-pill-select" required>
-                    <option value="">Select Profile</option>
+                <label class="field-label-upper">PROFILE (SERVER PPP)</label>
+                <select name="mikrotik_profile" id="profileSelect" class="form-select form-pill-select">
+                    <option value="">Auto from Package</option>
                     <?php foreach ($profileList as $prof) {
                         $sel = (old('mikrotik_profile') === $prof) ? ' selected' : '';
                         echo '<option value="'.e($prof).'"'.$sel.'>'.e($prof).'</option>';
@@ -493,9 +497,9 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <label class="field-label-upper">ASSIGN TO <span class="text-danger">*</span> <i class="bi bi-eye-fill"></i></label>
-                <select name="assigned_technician_id" id="assignToEmployeeSelect" class="form-select form-pill-select" required>
-                    <option value="">Select Employee</option>
+                <label class="field-label-upper">ASSIGN TO <i class="bi bi-eye-fill"></i></label>
+                <select name="assigned_technician_id" id="assignToEmployeeSelect" class="form-select form-pill-select">
+                    <option value="">Select Employee (Optional)</option>
                     <?php foreach ($employeeList as $emp) {
                         $desig = (isset($emp->designation) && $emp->designation) ? ' ('.e($emp->designation).')' : '';
                         $sel = (old('assigned_technician_id') == $emp->id) ? ' selected' : '';
@@ -576,9 +580,18 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!packageSelect) return;
         const opt = packageSelect.options[packageSelect.selectedIndex];
         const price = opt?.dataset?.price;
+        const pkgProfile = opt?.dataset?.profile;
 
         if (price !== undefined && price !== '' && monthlyFeeInput) {
             monthlyFeeInput.value = price;
+        }
+        if (pkgProfile && profileSelect) {
+            let matchOpt = Array.from(profileSelect.options).find(o => o.value === pkgProfile);
+            if (!matchOpt) {
+                matchOpt = new Option(pkgProfile, pkgProfile, false, true);
+                profileSelect.add(matchOpt);
+            }
+            profileSelect.value = pkgProfile;
         }
         if (monthlyFeeInput) {
             monthlyFeeInput.readOnly = true;

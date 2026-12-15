@@ -42,7 +42,14 @@
 
 @section('content')
 @php
+    $isPopUser = auth()->user()?->isPopUser() ?? false;
     $tabTitles = [
+        'zone' => ['Zone', 'Manage local POP service zones'],
+        'sub-zone' => ['Sub Zone', 'Manage local sub-zones under each zone'],
+        'box' => ['Box', 'Manage distribution TJ / Splitter boxes'],
+        'department' => ['Department', 'Manage staff and technician departments'],
+        'designation' => ['Designation', 'Manage staff and technician designations'],
+        'device' => ['Device', 'Manage customer ONU, router, and media converter device types'],
         'connection-type' => ['Connection Type', 'Configure physical connection media (Optical Fiber, UTP, Wireless)'],
         'client-type' => ['Client Type', 'Manage subscriber categories (Home, Corporate, SOHO, VIP)'],
         'protocol-type' => ['Protocol Type', 'Manage network authentication protocols (PPPoE, Static IP, Hotspot)'],
@@ -59,21 +66,26 @@
         <h4 class="fw-bold mb-0"><i class="bi bi-gear-fill text-primary me-2"></i>{{ $meta[0] }}</h4>
         <div class="text-muted small">{{ $meta[1] }}</div>
     </div>
-    <x-breadcrumbs :items="['Configuration' => route('pops.index'), $meta[0] => null]" />
+    <x-breadcrumbs :items="['Configuration' => route('packages.index'), $meta[0] => null]" />
 </div>
 
 {{-- Configuration Navigation Pills matching Sidebar --}}
 <div class="cfg-tab-bar">
-    <a href="{{ route('pops.index') }}" class="cfg-tab-pill">Zone</a>
-    <a href="{{ route('pops.index', ['tab' => 'sub-zone']) }}" class="cfg-tab-pill">Sub Zone</a>
-    <a href="{{ route('pops.diagram') }}" class="cfg-tab-pill">Box</a>
-    <a href="{{ route('system.settings', ['tab' => 'connection-type']) }}" class="cfg-tab-pill {{ $activeTab === 'connection-type' ? 'active' : '' }}">Connection Type</a>
-    <a href="{{ route('system.settings', ['tab' => 'client-type']) }}" class="cfg-tab-pill {{ $activeTab === 'client-type' ? 'active' : '' }}">Client Type</a>
-    <a href="{{ route('system.settings', ['tab' => 'protocol-type']) }}" class="cfg-tab-pill {{ $activeTab === 'protocol-type' ? 'active' : '' }}">Protocol Type</a>
-    <a href="{{ route('system.settings', ['tab' => 'billing-status']) }}" class="cfg-tab-pill {{ $activeTab === 'billing-status' ? 'active' : '' }}">Billing Status</a>
+    <a href="{{ $isPopUser ? route('system.settings', ['tab' => 'zone']) : route('pops.index') }}" class="cfg-tab-pill {{ $activeTab === 'zone' ? 'active' : '' }}">Zone</a>
     <a href="{{ route('packages.index') }}" class="cfg-tab-pill">Package</a>
     <a href="{{ route('system.settings', ['tab' => 'district']) }}" class="cfg-tab-pill {{ $activeTab === 'district' ? 'active' : '' }}">District</a>
     <a href="{{ route('system.settings', ['tab' => 'upazila']) }}" class="cfg-tab-pill {{ $activeTab === 'upazila' ? 'active' : '' }}">Upazila</a>
+    <a href="{{ route('system.settings', ['tab' => 'department']) }}" class="cfg-tab-pill {{ $activeTab === 'department' ? 'active' : '' }}">Department</a>
+    <a href="{{ route('system.settings', ['tab' => 'designation']) }}" class="cfg-tab-pill {{ $activeTab === 'designation' ? 'active' : '' }}">Designation</a>
+    <a href="{{ $isPopUser ? route('system.settings', ['tab' => 'sub-zone']) : route('pops.index', ['tab' => 'sub-zone']) }}" class="cfg-tab-pill {{ $activeTab === 'sub-zone' ? 'active' : '' }}">Sub Zone</a>
+    <a href="{{ route('system.settings', ['tab' => 'box']) }}" class="cfg-tab-pill {{ $activeTab === 'box' ? 'active' : '' }}">Box</a>
+    <a href="{{ route('system.settings', ['tab' => 'device']) }}" class="cfg-tab-pill {{ $activeTab === 'device' ? 'active' : '' }}">Device</a>
+    @if(!$isPopUser)
+        <a href="{{ route('system.settings', ['tab' => 'connection-type']) }}" class="cfg-tab-pill {{ $activeTab === 'connection-type' ? 'active' : '' }}">Connection Type</a>
+        <a href="{{ route('system.settings', ['tab' => 'client-type']) }}" class="cfg-tab-pill {{ $activeTab === 'client-type' ? 'active' : '' }}">Client Type</a>
+        <a href="{{ route('system.settings', ['tab' => 'protocol-type']) }}" class="cfg-tab-pill {{ $activeTab === 'protocol-type' ? 'active' : '' }}">Protocol Type</a>
+        <a href="{{ route('system.settings', ['tab' => 'billing-status']) }}" class="cfg-tab-pill {{ $activeTab === 'billing-status' ? 'active' : '' }}">Billing Status</a>
+    @endif
 </div>
 
 @if($activeTab !== 'general')

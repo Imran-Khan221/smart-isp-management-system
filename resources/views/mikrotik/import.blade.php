@@ -171,7 +171,7 @@
         @csrf
         <input type="hidden" name="server_id" value="{{ $selectedServer?->id }}">
         <input type="hidden" name="package_id" value="{{ $packages->first()?->id }}">
-        <input type="hidden" name="pop_id" value="{{ $selectedServer?->pop_id }}">
+        <input type="hidden" name="pop_id" value="{{ $activePop?->id ?? $selectedServer?->pop_id }}">
 
         <div class="table-responsive">
             <table class="table table-bordered table-hover table-mk-clients mb-0" id="mkClientsTable">
