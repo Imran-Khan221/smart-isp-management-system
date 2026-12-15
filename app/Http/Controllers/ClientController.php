@@ -244,74 +244,69 @@ class ClientController extends Controller
         return (string) $nextNumber;
     }
 
-    protected function getServerProfiles(?Server $server, ?User $actor = null): array
+    protected function extractProfileNames($raw): array
     {
-        $profiles = [];
-
-        if ($server) {
-            foreach (['ppp_profiles', 'profiles', 'mikrotik_profiles'] as $attr) {
-                $raw = $server->{$attr} ?? null;
-                if (is_array($raw)) {
-                    foreach ($raw as $item) {
-                        $name = is_array($item) ? ($item['name'] ?? '') : (string) $item;
-                        if (trim($name) !== '') {
-                            $profiles[] = trim($name);
-                        }
-                    }
-                } elseif (is_string($raw) and trim($raw) !== '') {
-                    $decoded = json_decode($raw, true);
-                    if (is_array($decoded)) {
-                        foreach ($decoded as $item) {
-                            $name = is_array($item) ? ($item['name'] ?? '') : (string) $item;
-                            if (trim($name) !== '') {
-                                $profiles[] = trim($name);
-                            }
-                        }
-                    } else {
-                        foreach (explode(',', $raw) as $part) {
-                            if (trim($part) !== '') {
-                                $profiles[] = trim($part);
-                            }
-                        }
-                    }
+        $found = [];
+        if (is_array($raw)) {
+            foreach ($raw as $item) {
+                if (is_array($item)) {
+                    $val = $item['name'] ?? ($item['profile'] ?? '');
+                } elseif (is_object($item)) {
+                    $val = $item->name ?? ($item->profile ?? '');
+                } else {
+                    $val = (string) $item;
+                }
+                if (trim((string) $val) !== '') {
+                    $found[] = trim((string) $val);
                 }
             }
-
-            try {
-                foreach (['getPppProfiles', 'getProfiles', 'listPppProfiles', 'fetchProfiles'] as $method) {
-                    if (method_exists($this->mikroTikService, $method)) {
-                        $remote = $this->mikroTikService->{$method}($server, $actor);
-                        if (is_array($remote)) {
-                            foreach ($remote as $item) {
-                                $name = is_array($item) ? ($item['name'] ?? '') : (string) $item;
-                                if (trim($name) !== '') {
-                                    $profiles[] = trim($name);
-                                }
-                            }
-                        }
-                        break;
-                    }
-                }
-            } catch (Throwable) {
-                // Fallback to DB packages if live query fails
+        } elseif (is_string($raw) and trim($raw) !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                return $this->extractProfileNames($decoded);
             }
-
-            if (Schema::hasColumn('packages', 'server_id')) {
-                $pkgProfiles = Package::where('server_id', $server->id)
-                    ->whereNotNull('mikrotik_profile')
-                    ->where('mikrotik_profile', '!=', '')
-                    ->pluck('mikrotik_profile')
-                    ->all();
-                $profiles = array_merge($profiles, $pkgProfiles);
+            foreach (explode(',', $raw) as $part) {
+                if (trim($part) !== '') {
+                    $found[] = trim($part);
+                }
             }
         }
 
-        if (empty($profiles)) {
-            $allPkgProfiles = Package::whereNotNull('mikrotik_profile')
-                ->where('mikrotik_profile', '!=', '')
-                ->pluck('mikrotik_profile')
-                ->all();
-            $profiles = array_merge($profiles, $allPkgProfiles);
+        return $found;
+    }
+
+    /**
+     * Fetch PPP profiles strictly from the selected server (never from packages).
+     */
+    protected function getServerProfiles(?Server $server, ?User $actor = null): array
+    {
+        if (! $server) {
+            return [];
+        }
+
+        $profiles = [];
+
+        foreach (['ppp_profiles', 'profiles', 'mikrotik_profiles', 'available_profiles'] as $attr) {
+            if (isset($server->{$attr})) {
+                $profiles = array_merge($profiles, $this->extractProfileNames($server->{$attr}));
+            }
+        }
+
+        try {
+            foreach (['getServerPppProfiles', 'getPppProfiles', 'getProfiles', 'listPppProfiles', 'fetchPppProfiles', 'fetchProfiles'] as $method) {
+                if (method_exists($this->mikroTikService, $method)) {
+                    $remote = $this->mikroTikService->{$method}($server, $actor);
+                    $profiles = array_merge($profiles, $this->extractProfileNames($remote));
+                    break;
+                }
+            }
+
+            if (empty($profiles) and method_exists($this->mikroTikService, 'runCommand')) {
+                $response = $this->mikroTikService->runCommand($server, '/ppp/profile/print', [], $actor);
+                $profiles = array_merge($profiles, $this->extractProfileNames($response));
+            }
+        } catch (Throwable) {
+            // Keep whatever server profiles were already found
         }
 
         return array_values(array_unique(array_filter(array_map('trim', $profiles))));
@@ -390,7 +385,7 @@ class ClientController extends Controller
             return ['ok' => false, 'exists' => true, 'reason' => 'User already exists in MikroTik Router'];
         }
 
-        $profile = trim((string) ($mikrotikProfile ?: ($package->mikrotik_profile ?: $package->name)));
+        $profile = trim((string) ($mikrotikProfile ?: ($server->default_profile ?? 'default')));
         $isActive = strtolower((string) $client->status) === 'active';
 
         $secretPayload = [
@@ -593,14 +588,20 @@ class ClientController extends Controller
         $employees = $this->getEmployeeOptions();
         $nextCustomerId = $this->generateNextCustomerCode();
 
-        $selectedServer = $servers->first();
+        $oldServerId = old('server_id');
+        $selectedServer = null;
+        if (! empty($oldServerId) and is_numeric($oldServerId)) {
+            $selectedServer = $servers->firstWhere('id', (int) $oldServerId);
+        }
+
         $serverProfilesById = [];
         foreach ($servers as $srv) {
             $serverProfilesById[$srv->id] = $this->getServerProfiles($srv, $request->user());
         }
+
         $mikrotikProfiles = $selectedServer
             ? ($serverProfilesById[$selectedServer->id] ?? [])
-            : $this->getServerProfiles(null, $request->user());
+            : [];
 
         $prefill = [
             'request_id' => $request->get('request_id'),
@@ -874,7 +875,7 @@ class ClientController extends Controller
                 $res = $this->pushPppoeSecretToMikroTik(
                     $client,
                     $client->package,
-                    $data['mikrotik_profile'] ?? ($client->package->mikrotik_profile ?: $client->package->name),
+                    $data['mikrotik_profile'] ?? ($client->server->default_profile ?? 'default'),
                     $data['remote_address'] ?? null,
                     $request->user()
                 );
