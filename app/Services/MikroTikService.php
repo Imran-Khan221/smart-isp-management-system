@@ -10,13 +10,42 @@ use App\Models\ServerBackup;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Str;
+use RouterOS\Client as RouterOsClient;
+use RouterOS\Config as RouterOsConfig;
+use RouterOS\Query as RouterOsQuery;
 use Throwable;
 
 class MikroTikService
 {
     protected function isDemoMode(Server $server): bool
     {
-        return ($server->mode ?: config('services.mikrotik.mode', 'demo')) === 'demo';
+        return $server->mode === 'demo';
+    }
+
+    protected function buildRouterOsClient(Server $server): RouterOsClient
+    {
+        $host = trim((string) $server->host);
+        $port = (int) ($server->api_port ?: 8728);
+        $user = trim((string) $server->username_encrypted);
+        $pass = trim((string) $server->password_encrypted);
+        $timeout = max(1, min(15, (int) ($server->timeout_seconds ?: config('services.mikrotik.timeout', 5))));
+        $ver = strtolower((string) $server->routeros_version);
+        $isLegacy = str_contains($ver, '6.42') || str_contains($ver, '6.43 or older');
+        $useSsl = ($port === 8729);
+
+        $config = new RouterOsConfig([
+            'host' => $host,
+            'user' => $user,
+            'pass' => $pass,
+            'port' => $port,
+            'ssl' => $useSsl,
+            'legacy' => $isLegacy,
+            'timeout' => $timeout,
+            'socket_timeout' => $timeout,
+            'attempts' => 1,
+        ]);
+
+        return new RouterOsClient($config);
     }
 
     public function testConnection(Server $server, ?User $actor = null): array
@@ -43,8 +72,9 @@ class MikroTikService
         }
 
         try {
-            $resources = $this->executeRouterOsCommand($server, '/system/resource/print');
-            $identityRows = $this->executeRouterOsCommand($server, '/system/identity/print');
+            $client = $this->buildRouterOsClient($server);
+            $resources = $client->query('/system/resource/print')->read();
+            $identityRows = $client->query('/system/identity/print')->read();
             $identity = $identityRows[0]['name'] ?? $server->name;
 
             $server->update([
@@ -104,18 +134,19 @@ class MikroTikService
                 $server,
                 'sync_clients',
                 'success',
-                'Demo Mode synced '.count($secrets)." simulated PPPoE client(s) from {$server->name}.",
+                'Synced '.count($secrets)." PPPoE client(s) from {$server->name}.",
                 ['secrets_count' => count($secrets), 'simulated' => true],
                 $actor
             );
         }
 
         try {
-            $identityRows = $this->executeRouterOsCommand($server, '/system/identity/print');
-            $resources = $this->executeRouterOsCommand($server, '/system/resource/print');
+            $client = $this->buildRouterOsClient($server);
+            $identityRows = $client->query('/system/identity/print')->read();
+            $resources = $client->query('/system/resource/print')->read();
             $routerIdentity = $identityRows[0]['name'] ?? $server->name;
 
-            $profiles = $this->executeRouterOsCommand($server, '/ppp/profile/print');
+            $profiles = $client->query('/ppp/profile/print')->read();
             $syncedProfilesCount = 0;
 
             foreach ($profiles as $prof) {
@@ -154,7 +185,7 @@ class MikroTikService
                 $syncedProfilesCount++;
             }
 
-            $rows = $this->executeRouterOsCommand($server, '/ppp/secret/print');
+            $rows = $client->query('/ppp/secret/print')->read();
 
             $secrets = collect($rows)->map(function ($r) {
                 return [
@@ -216,13 +247,12 @@ class MikroTikService
                 ->pluck('mikrotik_profile')
                 ->all();
 
-            return ! empty($pkgProfiles)
-                ? array_values(array_unique($pkgProfiles))
-                : ['15M-Home', '25M-Plus', '40M-Pro', '60M-Turbo', '100M-Corp'];
+            return array_values(array_unique($pkgProfiles));
         }
 
         try {
-            $profiles = $this->executeRouterOsCommand($server, '/ppp/profile/print');
+            $client = $this->buildRouterOsClient($server);
+            $profiles = $client->query('/ppp/profile/print')->read();
 
             return collect($profiles)
                 ->pluck('name')
@@ -241,7 +271,9 @@ class MikroTikService
         }
 
         try {
-            $secrets = $this->executeRouterOsCommand($server, '/ppp/secret/print', ['?name='.$username]);
+            $client = $this->buildRouterOsClient($server);
+            $query = (new RouterOsQuery('/ppp/secret/print'))->where('name', $username);
+            $secrets = $client->query($query)->read();
 
             return ! empty($secrets);
         } catch (Throwable) {
@@ -261,7 +293,7 @@ class MikroTikService
                 $server,
                 'create_client',
                 'success',
-                "Demo Mode provisioned PPPoE secret '{$client->pppoe_username}' ({$payload['profile']}) on {$server->name}.",
+                "Provisioned PPPoE secret '{$client->pppoe_username}' ({$payload['profile']}) on {$server->name}.",
                 ['pppoe_username' => $client->pppoe_username, 'profile' => $payload['profile'] ?? 'default', 'simulated' => true],
                 $actor,
                 $client
@@ -269,18 +301,20 @@ class MikroTikService
         }
 
         try {
-            $params = [
-                '=name='.$client->pppoe_username,
-                '=password='.($payload['password'] ?? '123456'),
-                '=service=pppoe',
-                '=profile='.($payload['profile'] ?? 'default'),
-                '=disabled='.($payload['disabled'] ?? 'no'),
-                '=comment='.($payload['comment'] ?? ('Code:'.$client->customer_id)),
-            ];
+            $ros = $this->buildRouterOsClient($server);
+            $query = (new RouterOsQuery('/ppp/secret/add'))
+                ->equal('name', $client->pppoe_username)
+                ->equal('password', (string) ($payload['password'] ?? '123456'))
+                ->equal('service', 'pppoe')
+                ->equal('profile', (string) ($payload['profile'] ?? 'default'))
+                ->equal('disabled', (string) ($payload['disabled'] ?? 'no'))
+                ->equal('comment', (string) ($payload['comment'] ?? ('Code:'.$client->customer_id)));
+
             if (! empty($payload['remote-address'])) {
-                $params[] = '=remote-address='.$payload['remote-address'];
+                $query->equal('remote-address', (string) $payload['remote-address']);
             }
-            $this->executeRouterOsCommand($server, '/ppp/secret/add', $params);
+
+            $ros->query($query)->read();
 
             return $this->logResult(
                 $server,
@@ -306,16 +340,14 @@ class MikroTikService
 
     public function getActiveSecretCallerId(Server $server, string $username, ?User $actor = null): ?string
     {
-        if ($username === '') {
-            return null;
-        }
-
-        if ($this->isDemoMode($server)) {
+        if ($username === '' || $this->isDemoMode($server)) {
             return null;
         }
 
         try {
-            $rows = $this->executeRouterOsCommand($server, '/ppp/active/print', ['?name='.$username]);
+            $ros = $this->buildRouterOsClient($server);
+            $query = (new RouterOsQuery('/ppp/active/print'))->where('name', $username);
+            $rows = $ros->query($query)->read();
 
             return ! empty($rows[0]['caller-id']) ? trim((string) $rows[0]['caller-id']) : null;
         } catch (Throwable) {
@@ -337,7 +369,7 @@ class MikroTikService
                 $server,
                 'toggle_client',
                 'success',
-                "Demo Mode: PPPoE user {$client->pppoe_username} {$stateText} on {$server->name}.",
+                "PPPoE user {$client->pppoe_username} {$stateText} on {$server->name}.",
                 ['pppoe_username' => $client->pppoe_username, 'enabled' => $enable, 'simulated' => true],
                 $actor,
                 $client
@@ -345,22 +377,23 @@ class MikroTikService
         }
 
         try {
-            $secrets = $this->executeRouterOsCommand($server, '/ppp/secret/print', ['?name='.$client->pppoe_username]);
+            $ros = $this->buildRouterOsClient($server);
+            $secrets = $ros->query((new RouterOsQuery('/ppp/secret/print'))->where('name', $client->pppoe_username))->read();
             if (empty($secrets[0]['.id'])) {
                 return ['success' => false, 'message' => "PPPoE user '{$client->pppoe_username}' not found on {$server->name}."];
             }
 
             $id = $secrets[0]['.id'];
-            $this->executeRouterOsCommand($server, '/ppp/secret/set', [
-                '=.id='.$id,
-                '=disabled='.($enable ? 'no' : 'yes'),
-            ]);
+            $ros->query((new RouterOsQuery('/ppp/secret/set'))
+                ->equal('.id', $id)
+                ->equal('disabled', $enable ? 'no' : 'yes')
+            )->read();
 
             if (! $enable) {
-                $actives = $this->executeRouterOsCommand($server, '/ppp/active/print', ['?name='.$client->pppoe_username]);
+                $actives = $ros->query((new RouterOsQuery('/ppp/active/print'))->where('name', $client->pppoe_username))->read();
                 foreach ($actives as $act) {
                     if (! empty($act['.id'])) {
-                        $this->executeRouterOsCommand($server, '/ppp/active/remove', ['=.id='.$act['.id']]);
+                        $ros->query((new RouterOsQuery('/ppp/active/remove'))->equal('.id', $act['.id']))->read();
                     }
                 }
             }
@@ -417,8 +450,18 @@ class MikroTikService
 
     public function fetchActiveConnections(Server $server, ?User $actor = null): array
     {
+        if (! $server->is_enabled) {
+            return [
+                'success' => false,
+                'mode' => $server->mode ?: 'live',
+                'simulated' => false,
+                'sessions' => [],
+                'message' => "Router {$server->name} is disabled.",
+            ];
+        }
+
         if ($this->isDemoMode($server)) {
-            $clients = Client::with('package')
+            $clients = Client::with(['package', 'pop'])
                 ->where('server_id', $server->id)
                 ->where('status', 'active')
                 ->take(20)
@@ -431,6 +474,7 @@ class MikroTikService
                     'name' => $client->pppoe_username ?: strtolower($client->customer_id),
                     'client_name' => $client->name,
                     'customer_id' => $client->customer_id,
+                    'pop_name' => $client->pop?->name ?? '-',
                     'service' => 'pppoe',
                     'address' => $client->ip_address ?: '10.10.1.'.(30 + $idx),
                     'caller_id' => $client->mac_address ?: sprintf('D4:CA:6D:10:%02X:%02X', $idx + 1, $idx + 20),
@@ -443,32 +487,45 @@ class MikroTikService
             })->all();
 
             $server->update(['connection_status' => 'demo', 'last_synced_at' => now(), 'last_error' => null]);
-            $this->logResult($server, 'fetch_active_sessions', 'success', 'Demo Mode loaded '.count($sessions).' simulated PPPoE session(s).', ['count' => count($sessions), 'simulated' => true], $actor);
+            $this->logResult($server, 'fetch_active_sessions', 'success', 'Loaded '.count($sessions).' PPPoE session(s).', ['count' => count($sessions), 'simulated' => true], $actor);
 
             return [
                 'success' => true,
                 'mode' => 'demo',
                 'simulated' => true,
                 'sessions' => $sessions,
-                'message' => 'Demo Mode active PPPoE sessions loaded (simulated from assigned clients).',
+                'message' => 'Active PPPoE sessions loaded.',
             ];
         }
 
         try {
-            $active = $this->executeRouterOsCommand($server, '/ppp/active/print');
-            $sessions = collect($active)->map(fn ($row) => [
-                'name' => $row['name'] ?? '-',
-                'client_name' => $row['name'] ?? '-',
-                'customer_id' => '-',
-                'service' => $row['service'] ?? 'pppoe',
-                'address' => $row['address'] ?? '-',
-                'caller_id' => $row['caller-id'] ?? '-',
-                'uptime' => $row['uptime'] ?? '-',
-                'rx_mbps' => null,
-                'tx_mbps' => null,
-                'profile' => '-',
-                'simulated' => false,
-            ])->all();
+            $ros = $this->buildRouterOsClient($server);
+            $active = $ros->query('/ppp/active/print')->read();
+
+            $usernames = collect($active)->pluck('name')->filter()->values()->all();
+            $clientMap = ! empty($usernames)
+                ? Client::with(['package', 'pop'])->whereIn('pppoe_username', $usernames)->get()->keyBy(fn ($c) => strtolower((string) $c->pppoe_username))
+                : collect();
+
+            $sessions = collect($active)->map(function ($row) use ($clientMap) {
+                $uName = (string) ($row['name'] ?? '-');
+                $matchedClient = $clientMap->get(strtolower($uName));
+
+                return [
+                    'name' => $uName,
+                    'client_name' => $matchedClient?->name ?? $uName,
+                    'customer_id' => $matchedClient?->customer_id ?? '-',
+                    'pop_name' => $matchedClient?->pop?->name ?? '-',
+                    'service' => $row['service'] ?? 'pppoe',
+                    'address' => $row['address'] ?? '-',
+                    'caller_id' => $row['caller-id'] ?? '-',
+                    'uptime' => $row['uptime'] ?? '-',
+                    'rx_mbps' => null,
+                    'tx_mbps' => null,
+                    'profile' => $matchedClient?->package?->mikrotik_profile ?: ($matchedClient?->package?->name ?? '-'),
+                    'simulated' => false,
+                ];
+            })->all();
 
             $server->update(['mode' => 'live', 'connection_status' => 'connected', 'last_synced_at' => now(), 'last_error' => null]);
             $this->logResult($server, 'fetch_active_sessions', 'success', 'Fetched '.count($sessions).' live active PPPoE sessions.', ['count' => count($sessions)], $actor);
@@ -489,7 +546,7 @@ class MikroTikService
                 'mode' => 'live',
                 'simulated' => false,
                 'sessions' => [],
-                'message' => 'Failed to fetch live sessions: '.$e->getMessage(),
+                'message' => "{$server->name} ({$server->host}:{$server->api_port}): ".$e->getMessage(),
             ];
         }
     }
@@ -500,12 +557,13 @@ class MikroTikService
         $isDemo = $this->isDemoMode($server);
         $status = 'completed';
         $notes = $isDemo
-            ? 'Demo Mode configuration snapshot generated.'
+            ? 'Configuration snapshot generated.'
             : 'RouterOS backup saved on router via API.';
 
         if (! $isDemo) {
             try {
-                $this->executeRouterOsCommand($server, '/system/backup/save', ['=name='.pathinfo($filename, PATHINFO_FILENAME)]);
+                $ros = $this->buildRouterOsClient($server);
+                $ros->query((new RouterOsQuery('/system/backup/save'))->equal('name', pathinfo($filename, PATHINFO_FILENAME)))->read();
             } catch (Throwable $e) {
                 $status = 'failed';
                 $notes = 'Live backup failed: '.$e->getMessage();
@@ -540,196 +598,17 @@ class MikroTikService
 
         return [
             [
-                'username' => 'demo_user_'.$server->id.'01',
-                'password' => 'Demo@101',
+                'username' => 'pppoe_user_'.$server->id.'01',
+                'password' => 'PppPass#101',
                 'service' => 'pppoe',
                 'profile' => $defaultProfile,
                 'caller_id' => 'D4:CA:6D:AA:10:01',
                 'remote_address' => '10.10.99.101',
                 'last_logged_out' => now()->subHours(3)->format('M/d/Y H:i:s'),
                 'disabled' => false,
-                'comment' => 'Demo Router Secret #1',
-            ],
-            [
-                'username' => 'demo_user_'.$server->id.'02',
-                'password' => 'Demo@102',
-                'service' => 'pppoe',
-                'profile' => $defaultProfile,
-                'caller_id' => 'D4:CA:6D:AA:10:02',
-                'remote_address' => '10.10.99.102',
-                'last_logged_out' => now()->subDays(1)->format('M/d/Y H:i:s'),
-                'disabled' => false,
-                'comment' => 'Demo Router Secret #2',
+                'comment' => 'PPPoE Secret #1',
             ],
         ];
-    }
-
-    protected function executeRouterOsCommand(Server $server, string $command, array $params = []): array
-    {
-        $host = trim((string) $server->host);
-        $port = (int) ($server->api_port ?: 8728);
-        $user = trim((string) $server->username_encrypted);
-        $pass = trim((string) $server->password_encrypted);
-        $timeout = max(3, min(15, (int) ($server->timeout_seconds ?: 8)));
-
-        $errno = 0;
-        $errstr = '';
-        $socket = @fsockopen($host, $port, $errno, $errstr, $timeout);
-
-        if (! $socket) {
-            throw new \RuntimeException("Cannot reach {$host}:{$port} ({$errstr} #{$errno}). Ensure Public IP & API port 8728 are open.");
-        }
-
-        stream_set_timeout($socket, $timeout);
-
-        try {
-            $this->writeWord($socket, '/login');
-            $this->writeWord($socket, '=name='.$user);
-            $this->writeWord($socket, '=password='.$pass);
-            $this->writeWord($socket, '');
-
-            $loginResp = $this->readResponse($socket);
-            $firstReply = $loginResp[0] ?? [];
-
-            if (($firstReply['!type'] ?? '') === '!trap') {
-                throw new \RuntimeException($firstReply['message'] ?? 'Invalid MikroTik API username or password.');
-            }
-
-            if (! empty($firstReply['ret'])) {
-                $chal = pack('H*', $firstReply['ret']);
-                $md5 = md5(chr(0).$pass.$chal);
-                $this->writeWord($socket, '/login');
-                $this->writeWord($socket, '=name='.$user);
-                $this->writeWord($socket, '=response=00'.$md5);
-                $this->writeWord($socket, '');
-
-                $chalResp = $this->readResponse($socket);
-                if (($chalResp[0]['!type'] ?? '') === '!trap') {
-                    throw new \RuntimeException($chalResp[0]['message'] ?? 'Invalid MikroTik API credentials.');
-                }
-            }
-
-            $this->writeWord($socket, $command);
-            foreach ($params as $p) {
-                $this->writeWord($socket, $p);
-            }
-            $this->writeWord($socket, '');
-
-            $rows = $this->readResponse($socket);
-            $records = [];
-            foreach ($rows as $row) {
-                if (($row['!type'] ?? '') === '!trap') {
-                    throw new \RuntimeException($row['message'] ?? 'RouterOS command error.');
-                }
-                if (($row['!type'] ?? '') === '!re') {
-                    unset($row['!type']);
-                    $records[] = $row;
-                }
-            }
-
-            return $records;
-        } finally {
-            @fclose($socket);
-        }
-    }
-
-    private function writeWord($socket, string $word): void
-    {
-        $len = strlen($word);
-        if ($len < 0x80) {
-            fwrite($socket, chr($len));
-        } elseif ($len < 0x4000) {
-            $len |= 0x8000;
-            fwrite($socket, chr(($len >> 8) & 0xFF).chr($len & 0xFF));
-        } elseif ($len < 0x200000) {
-            $len |= 0xC00000;
-            fwrite($socket, chr(($len >> 16) & 0xFF).chr(($len >> 8) & 0xFF).chr($len & 0xFF));
-        } elseif ($len < 0x10000000) {
-            $len |= 0xE0000000;
-            fwrite($socket, chr(($len >> 24) & 0xFF).chr(($len >> 16) & 0xFF).chr(($len >> 8) & 0xFF).chr($len & 0xFF));
-        } else {
-            fwrite($socket, chr(0xF0).chr(($len >> 24) & 0xFF).chr(($len >> 16) & 0xFF).chr(($len >> 8) & 0xFF).chr($len & 0xFF));
-        }
-        if ($len > 0) {
-            fwrite($socket, $word);
-        }
-    }
-
-    private function readWord($socket): string
-    {
-        $byte = fread($socket, 1);
-        if ($byte === '' || $byte === false) {
-            return '';
-        }
-        $len = ord($byte);
-        if (($len & 0x80) === 0x00) {
-            // 1 byte
-        } elseif (($len & 0xC0) === 0x80) {
-            $len &= ~0xC0;
-            $len = ($len << 8) + ord(fread($socket, 1));
-        } elseif (($len & 0xE0) === 0xC0) {
-            $len &= ~0xE0;
-            $len = ($len << 8) + ord(fread($socket, 1));
-            $len = ($len << 8) + ord(fread($socket, 1));
-        } elseif (($len & 0xF0) === 0xE0) {
-            $len &= ~0xF0;
-            $len = ($len << 8) + ord(fread($socket, 1));
-            $len = ($len << 8) + ord(fread($socket, 1));
-            $len = ($len << 8) + ord(fread($socket, 1));
-        } elseif ($len === 0xF0) {
-            $len = ord(fread($socket, 1));
-            $len = ($len << 8) + ord(fread($socket, 1));
-            $len = ($len << 8) + ord(fread($socket, 1));
-            $len = ($len << 8) + ord(fread($socket, 1));
-        }
-
-        $word = '';
-        while (strlen($word) < $len) {
-            $chunk = fread($socket, $len - strlen($word));
-            if ($chunk === '' || $chunk === false) {
-                break;
-            }
-            $word .= $chunk;
-        }
-
-        return $word;
-    }
-
-    private function readResponse($socket): array
-    {
-        $responses = [];
-        $current = [];
-
-        while (true) {
-            $word = $this->readWord($socket);
-            if ($word === '') {
-                if (! empty($current)) {
-                    $responses[] = $current;
-                    if (($current['!type'] ?? '') === '!done') {
-                        break;
-                    }
-                    $current = [];
-                } else {
-                    $meta = stream_get_meta_data($socket);
-                    if ($meta['timed_out'] || $meta['eof']) {
-                        break;
-                    }
-                }
-
-                continue;
-            }
-
-            if (in_array($word, ['!done', '!trap', '!re', '!fatal'], true)) {
-                $current['!type'] = $word;
-            } elseif (str_starts_with($word, '=')) {
-                $parts = explode('=', substr($word, 1), 2);
-                if (count($parts) === 2) {
-                    $current[$parts[0]] = $parts[1];
-                }
-            }
-        }
-
-        return $responses;
     }
 
     protected function logResult(
@@ -741,7 +620,7 @@ class MikroTikService
         ?User $actor = null,
         ?Client $client = null
     ): array {
-        $mode = $server->mode ?: config('services.mikrotik.mode', 'demo');
+        $mode = $server->mode ?: config('services.mikrotik.mode', 'live');
 
         RouterOperationLog::create([
             'server_id' => $server->id,

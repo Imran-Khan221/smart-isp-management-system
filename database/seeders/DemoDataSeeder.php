@@ -39,7 +39,7 @@ class DemoDataSeeder extends Seeder
             ['group' => 'company', 'key' => 'company_address', 'value' => 'House 42, Road 11, Banani, Dhaka-1213, Bangladesh', 'type' => 'string'],
             ['group' => 'billing', 'key' => 'currency_symbol', 'value' => '৳', 'type' => 'string'],
             ['group' => 'billing', 'key' => 'invoice_due_day', 'value' => '10', 'type' => 'integer'],
-            ['group' => 'mikrotik', 'key' => 'mikrotik_default_mode', 'value' => 'demo', 'type' => 'string'],
+            ['group' => 'mikrotik', 'key' => 'mikrotik_default_mode', 'value' => 'live', 'type' => 'string'],
         ];
         foreach ($settings as $s) {
             Setting::updateOrCreate(['key' => $s['key']], $s);
@@ -160,11 +160,11 @@ class DemoDataSeeder extends Seeder
             $employees->push($emp);
         }
 
-        // MikroTik Servers (Demo Mode by default)
+        // MikroTik Servers (Live Mode by default; update IP/credentials in MikroTik Server to connect your physical router)
         $serversData = [
-            ['pop_id' => $pops[0]->id, 'name' => 'Mirpur-Core-CCR1036', 'host' => '103.110.45.10', 'api_port' => 8728, 'username_encrypted' => 'api_admin_mirpur', 'password_encrypted' => 'DemoRouterPass#1', 'routeros_version' => 'v7.14.2', 'timeout_seconds' => 5, 'mode' => 'demo', 'is_enabled' => true, 'connection_status' => 'demo', 'last_synced_at' => now()->subMinutes(15)],
-            ['pop_id' => $pops[1]->id, 'name' => 'Uttara-Edge-RB4011', 'host' => '103.110.45.22', 'api_port' => 8728, 'username_encrypted' => 'api_admin_uttara', 'password_encrypted' => 'DemoRouterPass#2', 'routeros_version' => 'v7.13.5', 'timeout_seconds' => 5, 'mode' => 'demo', 'is_enabled' => true, 'connection_status' => 'demo', 'last_synced_at' => now()->subMinutes(28)],
-            ['pop_id' => $pops[2]->id, 'name' => 'Dhanmondi-Dist-RB5009', 'host' => '103.110.45.34', 'api_port' => 8728, 'username_encrypted' => 'api_admin_dhanmondi', 'password_encrypted' => 'DemoRouterPass#3', 'routeros_version' => 'v6.49.13', 'timeout_seconds' => 8, 'mode' => 'demo', 'is_enabled' => true, 'connection_status' => 'demo', 'last_synced_at' => now()->subHours(2)],
+            ['pop_id' => $pops[0]->id, 'name' => 'Mirpur-Core-CCR1036', 'host' => '103.110.45.10', 'api_port' => 8728, 'username_encrypted' => 'api_admin_mirpur', 'password_encrypted' => 'DemoRouterPass#1', 'routeros_version' => 'v7.14.2', 'timeout_seconds' => 1, 'mode' => 'live', 'is_enabled' => true, 'connection_status' => 'disconnected', 'last_synced_at' => null],
+            ['pop_id' => $pops[1]->id, 'name' => 'Uttara-Edge-RB4011', 'host' => '103.110.45.22', 'api_port' => 8728, 'username_encrypted' => 'api_admin_uttara', 'password_encrypted' => 'DemoRouterPass#2', 'routeros_version' => 'v7.13.5', 'timeout_seconds' => 1, 'mode' => 'live', 'is_enabled' => true, 'connection_status' => 'disconnected', 'last_synced_at' => null],
+            ['pop_id' => $pops[2]->id, 'name' => 'Dhanmondi-Dist-RB5009', 'host' => '103.110.45.34', 'api_port' => 8728, 'username_encrypted' => 'api_admin_dhanmondi', 'password_encrypted' => 'DemoRouterPass#3', 'routeros_version' => 'v6.49.13', 'timeout_seconds' => 1, 'mode' => 'live', 'is_enabled' => true, 'connection_status' => 'disconnected', 'last_synced_at' => null],
         ];
         $servers = collect($serversData)->map(fn ($srv) => Server::updateOrCreate(['name' => $srv['name']], $srv));
         $pops[0]->update(['server_id' => $servers[0]->id]);
@@ -497,9 +497,9 @@ class DemoDataSeeder extends Seeder
             ]);
         }
 
-        // Initial MikroTik demo logs + backup
-        $mikrotik = app(MikroTikService::class);
-        if ($servers->first() && $servers->first()->backups()->count() === 0) {
+        // Initial MikroTik setup note (skip unreachable live socket calls during seed)
+        if ($servers->first() && $servers->first()->mode === 'demo' && $servers->first()->backups()->count() === 0) {
+            $mikrotik = app(MikroTikService::class);
             $mikrotik->testConnection($servers[0], $usersByRole['admin']);
             $mikrotik->createBackup($servers[0], $usersByRole['admin']);
         }

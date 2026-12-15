@@ -86,8 +86,7 @@
             <div class="col-md-6">
                 <label class="form-label fw-semibold">Mode</label>
                 <select name="mode" class="form-select" required>
-                    <option value="live" @selected(old('mode', $server->mode) === 'live')>Live Mode (Real RouterOS API)</option>
-                    <option value="demo" @selected(old('mode', $server->mode) === 'demo')>Demo Mode (Simulated)</option>
+                    <option value="live" selected>Live Mode (Real RouterOS API)</option>
                 </select>
             </div>
         </div>

@@ -285,8 +285,7 @@
                 <div class="mb-2">
                     <label class="form-label">CONNECTION MODE</label>
                     <select name="mode" class="form-select">
-                        <option value="demo" selected>Demo Mode (Simulated - Safe without hardware)</option>
-                        <option value="live">Live Mode (Real RouterOS API)</option>
+                        <option value="live" selected>Live Mode (Real RouterOS API)</option>
                     </select>
                 </div>
             </div>

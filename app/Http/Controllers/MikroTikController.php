@@ -71,6 +71,7 @@ class MikroTikController extends Controller
             ? $data['name']
             : 'MikroTik-'.(Server::count() + 1).' ('.$data['host'].')';
 
+        $mode = $data['mode'] ?? config('services.mikrotik.mode', 'live');
         $server = Server::create([
             'pop_id' => $data['pop_id'] ?? null,
             'name' => $serverName,
@@ -80,9 +81,9 @@ class MikroTikController extends Controller
             'password_encrypted' => $data['password'],
             'routeros_version' => $data['routeros_version'],
             'timeout_seconds' => $data['timeout_seconds'],
-            'mode' => $data['mode'] ?? config('services.mikrotik.mode', 'demo'),
+            'mode' => $mode,
             'is_enabled' => (bool) ($data['is_enabled'] ?? true),
-            'connection_status' => ($data['mode'] ?? 'demo') === 'demo' ? 'demo' : 'disconnected',
+            'connection_status' => $mode === 'demo' ? 'demo' : 'disconnected',
             'notes' => $data['notes'] ?? null,
         ]);
 
@@ -210,14 +211,16 @@ class MikroTikController extends Controller
         $targetServers = $selectedServer ? collect([$selectedServer]) : $servers;
         $allSessions = [];
         $hasSimulated = false;
-        $modes = [];
+        $routerErrors = [];
 
         foreach ($targetServers as $srv) {
             $res = $this->mikroTikService->fetchActiveConnections($srv, $user);
             if (! empty($res['simulated'])) {
                 $hasSimulated = true;
             }
-            $modes[] = strtoupper($res['mode'] ?? 'demo');
+            if (empty($res['success']) && ! empty($res['message'])) {
+                $routerErrors[] = $res['message'];
+            }
             foreach ($res['sessions'] ?? [] as $s) {
                 $s['server_name'] = $srv->name;
                 $s['server_id'] = $srv->id;
@@ -226,7 +229,6 @@ class MikroTikController extends Controller
         }
 
         // In POP-scoped view, filter sessions to clients belonging to this POP
-        $popClientUsernames = null;
         if ($isPopUser) {
             $popClientUsernames = Client::where('pop_id', $activePop?->id ?? 0)
                 ->where('status', '!=', 'left')
@@ -238,39 +240,6 @@ class MikroTikController extends Controller
             $allSessions = array_values(array_filter($allSessions, function ($s) use ($popClientUsernames) {
                 return in_array(strtolower((string) ($s['name'] ?? '')), $popClientUsernames, true);
             }));
-        }
-
-        // Also include any active clients without a linked server in Demo/Monitoring view so all online users show
-        $existingNames = collect($allSessions)->pluck('name')->map(fn ($n) => strtolower((string) $n))->all();
-        $extraActiveClients = Client::with(['package', 'server', 'pop'])
-            ->where('status', 'active')
-            ->when($isPopUser, fn ($q) => $q->where('pop_id', $activePop?->id ?? 0))
-            ->when($selectedServer, fn ($q) => $q->where('server_id', $selectedServer->id))
-            ->get();
-
-        foreach ($extraActiveClients as $idx => $c) {
-            $uName = $c->pppoe_username ?: strtolower($c->customer_id);
-            if (in_array(strtolower($uName), $existingNames, true)) {
-                continue;
-            }
-            $speed = (int) ($c->package?->download_speed_mbps ?? 20);
-            $allSessions[] = [
-                'name' => $uName,
-                'client_name' => $c->name,
-                'customer_id' => $c->customer_id,
-                'service' => strtolower((string) ($c->connection_type ?: 'pppoe')),
-                'address' => $c->ip_address ?: '10.10.2.'.(20 + $idx),
-                'caller_id' => $c->mac_address ?: sprintf('D4:CA:6D:20:%02X:%02X', ($c->id % 200) + 1, ($c->id % 150) + 10),
-                'uptime' => (($c->id % 5) + 1).'d '.(($c->id * 3) % 24).'h',
-                'rx_mbps' => round(min($speed, max(1.5, $speed * 0.4)), 1),
-                'tx_mbps' => round(min($speed, max(0.5, $speed * 0.14)), 1),
-                'profile' => $c->package?->mikrotik_profile ?: ($c->package?->name ?? 'default'),
-                'server_name' => $c->server?->name ?? 'Core Router',
-                'server_id' => $c->server_id,
-                'pop_name' => $c->pop?->name ?? '-',
-                'simulated' => true,
-            ];
-            $existingNames[] = strtolower($uName);
         }
 
         if ($search = $request->string('search')->trim()->toString()) {
@@ -285,13 +254,14 @@ class MikroTikController extends Controller
         }
 
         $sessionData = [
-            'success' => true,
+            'success' => empty($routerErrors) || ! empty($allSessions),
             'mode' => $hasSimulated ? 'demo' : 'live',
             'simulated' => $hasSimulated,
             'sessions' => $allSessions,
+            'errors' => $routerErrors,
             'message' => $selectedServer
-                ? "Online users on {$selectedServer->name} (".count($allSessions).' online).'
-                : 'Showing all online users across '.max(1, $targetServers->count()).' router(s) ('.count($allSessions).' online).',
+                ? "Live sessions on {$selectedServer->name} (".count($allSessions).' online).'
+                : 'Monitoring '.max(1, $targetServers->count()).' live router(s) ('.count($allSessions).' online).',
         ];
 
         $pppoeClients = Client::with(['package', 'server', 'pop'])

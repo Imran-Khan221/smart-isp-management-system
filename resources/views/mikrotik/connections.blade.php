@@ -33,6 +33,18 @@
     </form>
 </div>
 
+@if(!empty($sessionData['errors']))
+    <div class="alert alert-warning border-0 shadow-sm small mb-3">
+        <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>RouterOS Live Connection Notice</div>
+        <ul class="mb-0 ps-3">
+            @foreach($sessionData['errors'] as $err)
+                <li>{{ $err }}</li>
+            @endforeach
+        </ul>
+        <div class="mt-1 text-muted">Update your router IP, API port (<code>8728</code>), and RouterOS credentials under <a href="{{ route('mikrotik.index') }}" class="fw-semibold">MikroTik Server</a> to pull live sessions.</div>
+    </div>
+@endif
+
 <div class="row g-3 mb-4">
     <div class="col-md-3 col-6">
         <div class="saas-card p-3 border-start border-4 border-success">
