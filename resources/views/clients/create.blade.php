@@ -243,11 +243,11 @@
             </div>
             <div class="col-md-4">
                 <label class="field-label-upper">PROTOCOL TYPE <span class="text-danger">*</span></label>
-                <select name="connection_type" id="protocolTypeSelect" class="form-select form-pill-select" required>
+                <select name="protocol" id="protocolTypeSelect" class="form-select form-pill-select" required>
                     <option value="">Select</option>
-                    <option value="PPPoE" @selected(old('connection_type', 'PPPoE') === 'PPPoE')>PPPoE</option>
-                    <option value="Static IP" @selected(old('connection_type') === 'Static IP')>Static IP</option>
-                    <option value="Hotspot" @selected(old('connection_type') === 'Hotspot')>Hotspot</option>
+                    <option value="PPPoE" @selected(old('protocol', 'PPPoE') === 'PPPoE')>PPPoE</option>
+                    <option value="Static IP" @selected(old('protocol') === 'Static IP')>Static IP</option>
+                    <option value="Hotspot" @selected(old('protocol') === 'Hotspot')>Hotspot</option>
                 </select>
             </div>
             <div class="col-md-4">
@@ -288,19 +288,21 @@
                     BOX
                     <a href="{{ route('pops.diagram') }}" target="_blank" class="badge-mini-plus">+ BOX</a>
                 </label>
-                <select class="form-select form-pill-select">
+                <select name="box" class="form-select form-pill-select">
                     <option value="">Select</option>
-                    <option value="TJ-Box-01">TJ-Box-01</option>
-                    <option value="Splitter-Box-02">Splitter-Box-02</option>
+                    <option value="TJ-Box-01" @selected(old('box') === 'TJ-Box-01')>TJ-Box-01</option>
+                    <option value="TJ-Box-02" @selected(old('box') === 'TJ-Box-02')>TJ-Box-02</option>
+                    <option value="TJ-Box-03" @selected(old('box') === 'TJ-Box-03')>TJ-Box-03</option>
+                    <option value="Splitter-Box-02" @selected(old('box') === 'Splitter-Box-02')>Splitter-Box-02</option>
                 </select>
             </div>
             <div class="col-md-4">
                 <label class="field-label-upper">CONNECTION TYPE <span class="text-danger">*</span></label>
-                <select class="form-select form-pill-select">
+                <select name="connection_type" class="form-select form-pill-select" required>
                     <option value="">Select</option>
-                    <option value="Optical Fiber" selected>Optical Fiber</option>
-                    <option value="UTP Cable">UTP Cable</option>
-                    <option value="Wireless">Wireless</option>
+                    <option value="Optical Fiber" @selected(old('connection_type', 'Optical Fiber') === 'Optical Fiber')>Optical Fiber</option>
+                    <option value="UTP Cable" @selected(old('connection_type') === 'UTP Cable')>UTP Cable</option>
+                    <option value="Wireless" @selected(old('connection_type') === 'Wireless')>Wireless</option>
                 </select>
             </div>
 

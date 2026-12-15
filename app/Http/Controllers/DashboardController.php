@@ -8,6 +8,7 @@ use App\Models\EmployeeTask;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Pop;
+use App\Models\Setting;
 use App\Models\SupportTicket;
 use App\Services\TariffService;
 use Illuminate\Http\Request;
@@ -54,14 +55,16 @@ class DashboardController extends Controller
         $partiallyPaid = $invoiceBase()->where('billing_month', $currentYm)->where('status', 'partial')->distinct('client_id')->count('client_id');
         $unpaidClients = $invoiceBase()->whereIn('status', ['unpaid', 'overdue'])->distinct('client_id')->count('client_id');
 
-        $onlineClients = $clientBase()->where('status', 'active')->count();
+        $onlineClients = $clientBase()->where('is_online', true)->count();
         $blockedClients = $clientBase()->where('status', 'suspended')->count();
         $billDateExpire = $invoiceBase()->where('status', 'overdue')->count();
         $unpaidExtension = $invoiceBase()->where('status', 'partial')->count();
 
         $totalPops = $isPopUser ? ($activePop ? 1 : 0) : Pop::count();
         $totalPopClients = $isPopUser ? $totalClients : Client::whereNotNull('pop_id')->count();
-        $enabledPopClients = $isPopUser ? $onlineClients : Client::whereNotNull('pop_id')->where('status', 'active')->count();
+        $enabledPopClients = $isPopUser
+            ? $clientBase()->where('status', 'active')->count()
+            : Client::whereNotNull('pop_id')->where('status', 'active')->count();
         $disabledPopClients = $isPopUser
             ? $clientBase()->where('status', '!=', 'active')->count()
             : Client::whereNotNull('pop_id')->where('status', '!=', 'active')->count();
@@ -85,18 +88,22 @@ class DashboardController extends Controller
 
         $popSummary = null;
         if ($isPopUser && $activePop) {
-            $split = $this->tariffService->calculateCommissionSplit($activePop, $collectedBill);
-            $allTimeSplit = $this->tariffService->calculateCommissionSplit($activePop, $cashOnHand);
+            $fundRow = Setting::where('key', 'pop_funding_history')->first();
+            $fundHistory = $fundRow && $fundRow->value ? (json_decode($fundRow->value, true) ?: []) : [];
+            $tariffBilled = collect($fundHistory)
+                ->filter(fn ($fh) => ((int) ($fh['pop_id'] ?? 0) === $activePop->id || ($fh['reseller_name'] ?? '') === $activePop->name) && (float) ($fh['fund_amount'] ?? 0) < 0)
+                ->sum(fn ($fh) => abs((float) ($fh['fund_amount'] ?? 0)));
+
             $popSummary = [
                 'pop' => $activePop,
                 'tariff' => $this->tariffService->findTariff($activePop->tariff_name),
-                'commission_percent' => $split['commission_percent'],
+                'commission_percent' => 0,
                 'monthly_collected' => $collectedBill,
-                'monthly_pop_share' => $split['pop_share'],
-                'monthly_admin_share' => $split['admin_share'],
+                'monthly_pop_share' => max(0, $collectedBill - $tariffBilled),
+                'monthly_admin_share' => $tariffBilled,
                 'total_collected' => $cashOnHand,
-                'total_pop_share' => $allTimeSplit['pop_share'],
-                'total_admin_share' => $allTimeSplit['admin_share'],
+                'total_pop_share' => max(0, $cashOnHand - $tariffBilled),
+                'total_admin_share' => $tariffBilled,
                 'wallet_balance' => (float) $activePop->wallet_balance,
             ];
         }

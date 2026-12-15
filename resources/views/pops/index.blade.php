@@ -215,18 +215,19 @@
     <div class="saas-card p-3">
         @if(!$isPopUser)
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <div class="text-muted small">Configure tariff rate cards per package. POP users and clients assigned a tariff will inherit these rates, profiles, and validity rules.</div>
+                <div class="text-muted small">Configure tariff rate cards per package. POP users assigned a tariff will be billed strictly by these tariff rates, validity days, and activation rules.</div>
                 <button type="button" class="btn-pill-navy" onclick="openAddTariffModal()"><i class="bi bi-plus-circle-fill text-info"></i> Add Tariff</button>
             </div>
         @endif
         <div class="table-responsive">
             <table class="table table-bordered table-hover table-pop-navy mb-0">
-                <thead><tr><th>S/N</th><th>Tariff Name</th><th>Assigned POPs</th><th>Packages &amp; Rates</th><th>Server</th><th>Profiles</th><th>CreatedOn</th><th>CreatedBy</th><th>Action</th></tr></thead>
+                <thead><tr><th>S/N</th><th>Tariff Name</th><th>Type</th><th>Assigned POPs</th><th>Packages &amp; Rates</th><th>Server</th><th>Profiles</th><th>CreatedOn</th><th>CreatedBy</th><th>Action</th></tr></thead>
                 <tbody>
                     @forelse($tariffs as $tIdx => $t)
                         <tr>
                             <td>{{ $tIdx + 1 }}</td>
                             <td class="fw-bold">{{ $t['name'] ?? '' }}</td>
+                            <td><span class="badge bg-info-subtle text-info-emphasis">{{ $t['tariff_type'] ?? 'Custom' }}</span></td>
                             <td>{{ $t['assigned_pops'] ?? '' }}</td>
                             <td style="white-space: normal;">{{ $t['packages_summary'] ?? '' }}</td>
                             <td>{{ $t['server_name'] ?? 'Main-Core' }}</td>
@@ -254,7 +255,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="9" class="py-4 text-muted">No tariffs configured yet.</td></tr>
+                        <tr><td colspan="10" class="py-4 text-muted">No tariffs configured yet.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -262,81 +263,128 @@
     </div>
 
     <div class="modal fade" id="tariffConfigModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-centered">
-            <form action="{{ route('pops.store') }}" method="POST" class="modal-content">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <form action="{{ route('pops.store') }}" method="POST" class="modal-content" id="tariffConfigForm">
                 @csrf
                 <input type="hidden" name="pop_action" value="save_tariff">
                 <input type="hidden" name="edit_tariff_index" id="editTariffIndexInput" value="">
-                <div class="modal-header bg-navy text-white" style="background-color: #16324f;">
-                    <h5 class="modal-title fw-bold" id="tariffModalTitle">Configure Tariff</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold" id="tariffModalTitle">Edit Tariff</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4 small">
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-5">
+                    <div class="mb-3">
+                        <label class="lbl-upper d-block mb-1">
+                            TARIFF TYPE <span class="text-danger">*</span>
+                            <i class="bi bi-info-circle-fill text-dark ms-1" title="Custom charges fixed rate per validity period; Date To Date prorates billing based on active days and minimum activation days."></i>
+                        </label>
+                        <div class="d-flex flex-column gap-1">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="tariff_type" id="tariffTypeCustom" value="Custom" checked>
+                                <label class="form-check-label fw-semibold" for="tariffTypeCustom"><i class="bi bi-arrow-right-circle-fill text-warning me-1"></i> Custom</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="tariff_type" id="tariffTypeDateToDate" value="Date To Date">
+                                <label class="form-check-label fw-semibold" for="tariffTypeDateToDate"><i class="bi bi-arrow-right-circle-fill text-warning me-1"></i> Date To Date</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-md-9">
                             <label class="lbl-upper">TARIFF NAME <span class="text-danger">*</span></label>
                             <input type="text" name="tariff_name" id="tariffNameInput" class="form-control form-control-sm" placeholder="e.g. CHAHAT" required>
                         </div>
-                        <div class="col-md-4">
-                            <label class="lbl-upper">SERVER</label>
-                            <select name="server_name" id="tariffServerInput" class="form-select form-select-sm">
-                                @foreach($servers as $srv)
-                                    <option value="{{ $srv->name }}">{{ $srv->name }}</option>
-                                @endforeach
-                                <option value="Main-Core">Main-Core</option>
-                            </select>
-                        </div>
                         <div class="col-md-3">
-                            <label class="lbl-upper">TARIFF TYPE</label>
-                            <select name="tariff_type" id="tariffTypeInput" class="form-select form-select-sm">
-                                <option value="Custom">Custom Rate</option>
-                                <option value="Percentage">Percentage Based</option>
-                            </select>
+                            <button type="button" class="btn btn-info text-white btn-sm w-100 fw-semibold" onclick="document.getElementById('tariffNameInput').focus()">
+                                <i class="bi bi-pencil-fill me-1"></i> Edit
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="border rounded p-3 bg-light-subtle mb-3">
+                        <input type="hidden" id="tbEditRowIndex" value="">
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="lbl-upper">PACKAGE NAME</label>
+                                <select id="tbPackageSelect" class="form-select form-select-sm">
+                                    <option value="">Select</option>
+                                    @foreach($packages as $pkg)
+                                        <option value="{{ $pkg->id }}"
+                                                data-name="{{ $pkg->name }}"
+                                                data-rate="{{ $pkg->monthly_price }}"
+                                                data-validity="{{ $pkg->validity_days ?: 30 }}"
+                                                data-profile="{{ $pkg->mikrotik_profile ?: Str::slug($pkg->name) }}">
+                                            {{ $pkg->name }} (৳{{ number_format((float) $pkg->monthly_price, 0) }} / {{ $pkg->download_speed_mbps }}M)
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="lbl-upper">PACKAGE RATE</label>
+                                <input type="number" step="0.01" min="0" id="tbRateInput" class="form-control form-control-sm" placeholder="Enter POP tariff rate">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="lbl-upper">PACKAGE VALIDITY DAYS</label>
+                                <input type="number" min="1" id="tbValidityInput" class="form-control form-control-sm" value="30">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="lbl-upper">PACKAGE MINIMUM ACTIVATION DAYS</label>
+                                <input type="number" min="0" id="tbMinDaysInput" class="form-control form-control-sm" value="1">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="lbl-upper">SERVER NAME</label>
+                                <select id="tbServerSelect" name="server_name" class="form-select form-select-sm">
+                                    <option value="">Select</option>
+                                    @foreach($servers as $srv)
+                                        <option value="{{ $srv->name }}">{{ $srv->name }}</option>
+                                    @endforeach
+                                    <option value="Main-Core">Main-Core</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="lbl-upper">PROTOCOL</label>
+                                <select id="tbProtocolSelect" class="form-select form-select-sm">
+                                    <option value="PPPOE">PPPOE</option>
+                                    <option value="HOTSPOT">HOTSPOT</option>
+                                    <option value="STATIC IP">STATIC IP</option>
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="lbl-upper">MIKROTIK PROFILE</label>
+                                <input type="text" id="tbProfileInput" class="form-control form-control-sm" placeholder="e.g. Chahat-500tk">
+                            </div>
+                            <div class="col-md-3 d-flex align-items-end">
+                                <button type="button" id="tbAddPackageBtn" class="btn btn-success btn-sm w-100 fw-semibold">Add Package</button>
+                            </div>
                         </div>
                     </div>
 
                     <div class="table-responsive">
-                        <table class="table table-bordered table-sm align-middle mb-0">
-                            <thead class="table-light">
+                        <table class="table table-bordered table-hover table-pop-navy mb-0" id="tariffItemsTable">
+                            <thead>
                                 <tr>
-                                    <th class="text-center" style="width: 6%;">Include</th>
+                                    <th>Sr. No.</th>
                                     <th>Package</th>
-                                    <th style="width: 15%;">Base Price</th>
-                                    <th style="width: 16%;">Tariff Rate (৳)</th>
-                                    <th style="width: 18%;">MikroTik Profile</th>
-                                    <th style="width: 14%;">Protocol</th>
-                                    <th style="width: 12%;">Validity (Days)</th>
+                                    <th>Server</th>
+                                    <th>Protocol</th>
+                                    <th>Profile</th>
+                                    <th>Rate</th>
+                                    <th>Validity Days</th>
+                                    <th>Minimum Activation Days</th>
+                                    <th>Action</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                @foreach($packages as $pIdx => $pkg)
-                                    <tr class="tariff-pkg-row" data-pkg-id="{{ $pkg->id }}" data-base-price="{{ $pkg->monthly_price }}" data-base-profile="{{ $pkg->mikrotik_profile ?: Str::slug($pkg->name) }}" data-base-validity="{{ $pkg->validity_days ?: 30 }}">
-                                        <td class="text-center">
-                                            <input type="checkbox" class="form-check-input tariff-pkg-check" name="pkg_enabled[]" value="{{ $pkg->id }}" checked>
-                                            <input type="hidden" name="pkg_ids[{{ $pIdx }}]" value="{{ $pkg->id }}">
-                                            <input type="hidden" name="pkg_names[{{ $pIdx }}]" value="{{ $pkg->name }}">
-                                        </td>
-                                        <td class="fw-semibold">{{ $pkg->name }} <span class="text-muted">({{ $pkg->download_speed_mbps }}M)</span></td>
-                                        <td>৳{{ number_format((float) $pkg->monthly_price, 0) }}</td>
-                                        <td><input type="number" step="0.01" min="0" name="pkg_rates[{{ $pIdx }}]" class="form-control form-control-sm tariff-rate-input" value="{{ $pkg->monthly_price }}"></td>
-                                        <td><input type="text" name="pkg_profiles[{{ $pIdx }}]" class="form-control form-control-sm tariff-profile-input" value="{{ $pkg->mikrotik_profile ?: Str::slug($pkg->name) }}"></td>
-                                        <td>
-                                            <select name="pkg_protocols[{{ $pIdx }}]" class="form-select form-select-sm tariff-protocol-input">
-                                                <option value="PPPoE">PPPoE</option>
-                                                <option value="Static IP">Static IP</option>
-                                                <option value="Hotspot">Hotspot</option>
-                                            </select>
-                                        </td>
-                                        <td><input type="number" min="1" name="pkg_validities[{{ $pIdx }}]" class="form-control form-control-sm tariff-validity-input" value="{{ $pkg->validity_days ?: 30 }}"></td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
+                            <tbody id="tariffItemsTbody"></tbody>
                         </table>
                     </div>
+                    <div id="tariffHiddenInputs"></div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-light btn-sm border" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary btn-sm px-4">Save Tariff</button>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-danger btn-sm px-5" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-outline-secondary btn-sm px-5 fw-semibold text-dark">
+                        <i class="bi bi-check-circle-fill text-success me-1"></i> Update
+                    </button>
                 </div>
             </form>
         </div>
@@ -363,16 +411,20 @@
                     <input type="text" name="phone" class="form-control form-control-sm" value="{{ old('phone') }}" required>
                 </div>
                 <div class="col-md-3">
-                    <label class="lbl-upper">COMPANY NAME</label>
-                    <input type="text" name="company_name" class="form-control form-control-sm" value="{{ old('company_name') }}" placeholder="e.g. Chahat Network">
+                    <label class="lbl-upper">PHONE NO.</label>
+                    <input type="text" name="phone_secondary" class="form-control form-control-sm" value="{{ old('phone_secondary') }}">
                 </div>
 
+                <div class="col-md-3">
+                    <label class="lbl-upper">NATIONAL ID</label>
+                    <input type="text" name="nid_number" class="form-control form-control-sm" value="{{ old('nid_number') }}">
+                </div>
                 <div class="col-md-3">
                     <label class="lbl-upper">DISTRICT <span class="text-danger">*</span></label>
                     <select name="district" class="form-select form-select-sm" required>
                         <option value="">Select</option>
                         @foreach($districts as $dist)
-                            <option value="{{ $dist['name'] }}">{{ $dist['name'] }}</option>
+                            <option value="{{ $dist['name'] }}" @selected(old('district') === $dist['name'])>{{ $dist['name'] }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -381,7 +433,7 @@
                     <select name="upazila" class="form-select form-select-sm" required>
                         <option value="">Select</option>
                         @foreach($upazilas as $upz)
-                            <option value="{{ $upz['name'] }}">{{ $upz['name'] }}</option>
+                            <option value="{{ $upz['name'] }}" @selected(old('upazila') === $upz['name'])>{{ $upz['name'] }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -390,16 +442,7 @@
                     <select name="area" class="form-select form-select-sm" required>
                         <option value="">Select</option>
                         @foreach($configZones as $cz)
-                            <option value="{{ $cz['name'] }}">{{ $cz['name'] }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label class="lbl-upper">MIKROTIK SERVER</label>
-                    <select name="server_id" class="form-select form-select-sm">
-                        <option value="">Select Server</option>
-                        @foreach($servers as $srv)
-                            <option value="{{ $srv->id }}">{{ $srv->name }}</option>
+                            <option value="{{ $cz['name'] }}" @selected(old('area') === $cz['name'])>{{ $cz['name'] }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -409,31 +452,51 @@
                     <input type="text" name="code" class="form-control form-control-sm bg-light fw-bold" value="{{ old('code', $nextPopCode) }}" required>
                 </div>
                 <div class="col-md-3">
-                    <label class="lbl-upper">POP PREFIX <span class="text-danger">*</span></label>
+                    <label class="lbl-upper">POP PREFIX <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark" title="Short prefix code for this POP (e.g. AB1)"></i></label>
                     <input type="text" name="pop_prefix" class="form-control form-control-sm" placeholder="Ex: AB1" value="{{ old('pop_prefix') }}" required>
                 </div>
                 <div class="col-md-3">
-                    <label class="lbl-upper">POP TYPE <span class="text-danger">*</span></label>
-                    <select name="pop_type" class="form-select form-select-sm" required>
-                        <option value="Prepaid" selected>Prepaid</option>
-                        <option value="Postpaid">Postpaid</option>
+                    <label class="lbl-upper">SET PREFIX IN MIKROTIK USERNAME? <i class="bi bi-info-circle-fill text-dark" title="If Yes, new PPPoE usernames for this POP are prefixed automatically."></i></label>
+                    <select name="set_prefix_in_username" class="form-select form-select-sm">
+                        <option value="0" @selected((string) old('set_prefix_in_username', '0') === '0')>No, I Don't</option>
+                        <option value="1" @selected((string) old('set_prefix_in_username') === '1')>Yes, I Do</option>
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="lbl-upper">MINIMUM RECHARGEABLE AMOUNT <span class="text-danger">*</span></label>
-                    <input type="number" name="min_recharge" class="form-control form-control-sm" value="5" required>
+                    <label class="lbl-upper">POP TYPE <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark" title="Prepaid deducts Tariff bill from POP fund; Postpaid invoices monthly."></i></label>
+                    <select name="pop_type" class="form-select form-select-sm" required>
+                        <option value="Prepaid" @selected(old('pop_type', 'Prepaid') === 'Prepaid')>Prepaid</option>
+                        <option value="Postpaid" @selected(old('pop_type') === 'Postpaid')>Postpaid</option>
+                    </select>
                 </div>
 
-                <div class="col-md-12">
+                <div class="col-md-3">
+                    <label class="lbl-upper">MINIMUM RECHARGEABLE AMOUNT <span class="text-danger">*</span> <i class="bi bi-info-circle-fill text-dark" title="Minimum recharge allowed for POP fund."></i></label>
+                    <input type="number" name="min_recharge" class="form-control form-control-sm" value="{{ old('min_recharge', 5) }}" required>
+                </div>
+                <div class="col-md-3">
                     <label class="lbl-upper">ADDRESS <span class="text-danger">*</span></label>
                     <textarea name="address" rows="1" class="form-control form-control-sm" required>{{ old('address') }}</textarea>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">POP LOGO</label>
+                    <input type="file" name="pop_logo" class="form-control form-control-sm" accept="image/*">
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">MIKROTIK SERVER</label>
+                    <select name="server_id" class="form-select form-select-sm">
+                        <option value="">Select Server</option>
+                        @foreach($servers as $srv)
+                            <option value="{{ $srv->id }}" @selected((string) old('server_id') === (string) $srv->id)>{{ $srv->name }}</option>
+                        @endforeach
+                    </select>
                 </div>
             </div>
         </div>
 
-        {{-- Card 2: Business, User Percentage & Login Information --}}
+        {{-- Card 2: Business & Login Information --}}
         <div class="saas-card p-4 mb-4">
-            <div class="form-sec-title"><i class="bi bi-briefcase-fill fs-5"></i> Business, Percentage &amp; Login Information</div>
+            <div class="form-sec-title"><i class="bi bi-briefcase-fill fs-5"></i> Business &amp; Login Information</div>
             <div class="row g-3 small">
                 <div class="col-md-3">
                     <label class="lbl-upper">POP / BUSINESS NAME <span class="text-danger">*</span></label>
@@ -441,20 +504,29 @@
                 </div>
                 <div class="col-md-3">
                     <label class="lbl-upper">TARIFF NAME <span class="text-danger">*</span></label>
-                    <select name="tariff_name" class="form-select form-select-sm" required>
+                    <select name="tariff_name" id="addPopTariffSelect" class="form-select form-select-sm fw-bold" required>
                         <option value="">Select</option>
                         @foreach($tariffs as $t)
-                            <option value="{{ $t['name'] }}" @selected(old('tariff_name') === $t['name'])>{{ $t['name'] }}</option>
+                            <option value="{{ $t['name'] }}"
+                                    data-summary="{{ $t['packages_summary'] ?? 'Configured packages' }}"
+                                    data-type="{{ $t['tariff_type'] ?? 'Custom' }}"
+                                    @selected(old('tariff_name') === $t['name'])>
+                                {{ $t['name'] }} ({{ $t['tariff_type'] ?? 'Custom' }})
+                            </option>
                         @endforeach
+                    </select>
+                    <div id="addPopTariffPreview" class="text-primary mt-1" style="font-size: 11px;"></div>
+                </div>
+                <div class="col-md-3">
+                    <label class="lbl-upper">WANT TO DISABLED CLIENTS? <i class="bi bi-info-circle-fill text-dark" title="Allow POP operator to disable clients"></i></label>
+                    <select name="can_disable_clients" class="form-select form-select-sm">
+                        <option value="1" @selected((string) old('can_disable_clients', '1') === '1')>Yes, I Want</option>
+                        <option value="0" @selected((string) old('can_disable_clients') === '0')>No, I Don't</option>
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="lbl-upper">USER PERCENTAGE (%) <span class="text-danger">*</span></label>
-                    <input type="number" step="0.01" min="0" max="100" name="commission_percent" class="form-control form-control-sm fw-bold" value="{{ old('commission_percent', 20) }}" required>
-                </div>
-                <div class="col-md-3">
-                    <label class="lbl-upper">INITIAL FUND (৳)</label>
-                    <input type="number" step="0.01" min="0" name="wallet_balance" class="form-control form-control-sm" value="{{ old('wallet_balance', 0) }}">
+                    <label class="lbl-upper">MINIMUM BALANCE</label>
+                    <input type="number" step="0.01" min="0" name="min_balance" class="form-control form-control-sm bg-light" value="{{ old('min_balance', 0) }}">
                 </div>
 
                 <div class="col-md-4">
@@ -463,11 +535,17 @@
                 </div>
                 <div class="col-md-4">
                     <label class="lbl-upper">PASSWORD <span class="text-danger">*</span></label>
-                    <input type="password" name="pop_password" class="form-control form-control-sm" autocomplete="new-password" required>
+                    <div class="input-group input-group-sm">
+                        <input type="password" name="pop_password" id="addPopPw" class="form-control" minlength="6" autocomplete="new-password" placeholder="Min 6 characters" required>
+                        <button type="button" class="btn btn-outline-secondary" onclick="const i=document.getElementById('addPopPw'); i.type=i.type==='password'?'text':'password';" title="Show/Hide Password"><i class="bi bi-eye"></i></button>
+                    </div>
                 </div>
                 <div class="col-md-4">
                     <label class="lbl-upper">CONFIRM PASSWORD <span class="text-danger">*</span></label>
-                    <input type="password" name="pop_password_confirmation" class="form-control form-control-sm" autocomplete="new-password" required>
+                    <div class="input-group input-group-sm">
+                        <input type="password" name="pop_password_confirmation" id="addPopPwConfirm" class="form-control" minlength="6" autocomplete="new-password" placeholder="Repeat password" required>
+                        <button type="button" class="btn btn-outline-secondary" onclick="const i=document.getElementById('addPopPwConfirm'); i.type=i.type==='password'?'text':'password';" title="Show/Hide Password"><i class="bi bi-eye"></i></button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -478,7 +556,7 @@
             <div class="d-flex flex-column gap-3 small">
                 <div class="p-2 rounded bg-primary-subtle border border-primary-subtle">
                     <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" name="full_permission" value="1" id="fullPermissionCheck">
+                        <input class="form-check-input" type="checkbox" name="full_permission" value="1" id="fullPermissionCheck" @checked(old('full_permission'))>
                         <label class="form-check-label fw-bold text-primary-emphasis" for="fullPermissionCheck">
                             FULL PERMISSION (Give access to ALL operational modules &amp; pages for this POP)
                         </label>
@@ -489,10 +567,11 @@
                     <label class="form-check-label fw-bold text-muted" for="selectAllPopMenus">SELECT ALL MENUS</label>
                 </div>
                 <div class="row g-2">
+                    @php $oldMenus = (array) old('pop_menus', []); @endphp
                     @foreach(\App\Models\Pop::MENU_LIST as $idx => $mLabel)
                         <div class="col-md-4 col-6">
                             <div class="form-check">
-                                <input class="form-check-input pop-menu-cb" type="checkbox" name="pop_menus[]" value="{{ $mLabel }}" id="pm_{{ $idx }}">
+                                <input class="form-check-input pop-menu-cb" type="checkbox" name="pop_menus[]" value="{{ $mLabel }}" id="pm_{{ $idx }}" @checked(in_array($mLabel, $oldMenus, true))>
                                 <label class="form-check-label fw-semibold text-muted" for="pm_{{ $idx }}">{{ $mLabel }}</label>
                             </div>
                         </div>
@@ -579,7 +658,6 @@
                         <th>Server Name</th>
                         <th>Mobile</th>
                         <th>Company Name</th>
-                        <th>User %</th>
                         <th>TarifName</th>
                         <th>Clients(Running)</th>
                         <th>Clients(Enabled)</th>
@@ -627,9 +705,8 @@
                             <td>{{ $pop->server?->name ?? 'Main' }}</td>
                             <td>{{ $pop->phone ?: '-' }}</td>
                             <td>{{ $pop->company_name ?: $pop->name }}</td>
-                            <td><span class="badge bg-primary-subtle text-primary fw-bold">{{ number_format((float) $pop->commission_percent, 0) }}%</span></td>
                             <td>
-                                <span class="fw-semibold">{{ $tName }}</span>
+                                <span class="badge bg-primary-subtle text-primary fw-bold">{{ $tName }}</span>
                                 @if($pop->full_permission)
                                     <div><span class="badge bg-success" style="font-size: 9.5px;">Full Perm</span></div>
                                 @else
@@ -682,7 +759,7 @@
                                         </form>
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-success py-0 px-1 edit-pop-perm-btn"
-                                                title="Edit POP, Permissions & User Percentage"
+                                                title="Edit POP, Tariff & Permissions"
                                                 data-url="{{ route('pops.update', $pop) }}"
                                                 data-pop='@json($pop)'
                                                 data-username="{{ $pop->user?->username ?? '' }}">
@@ -727,13 +804,13 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="18" class="py-4 text-muted">No POPs found.</td></tr>
+                        <tr><td colspan="17" class="py-4 text-muted">No POPs found.</td></tr>
                     @endforelse
                 </tbody>
                 @if($pops->count() > 0)
                     <tfoot class="table-light fw-bold">
                         <tr>
-                            <td colspan="9" class="text-end">Total</td>
+                            <td colspan="8" class="text-end">Total</td>
                             <td>{{ $sumRunning }}</td>
                             <td class="text-success">{{ $sumEnabled }}</td>
                             <td class="text-warning">{{ $sumDisabled }}</td>
@@ -748,7 +825,7 @@
         <div class="mt-3"><x-pagination :paginator="$pops" /></div>
     </div>
 
-    {{-- Edit POP, User Percentage & Permissions Modal --}}
+    {{-- Edit POP, Tariff & Permissions Modal --}}
     @if(!$isPopUser)
     <div class="modal fade" id="editPopPermModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -756,7 +833,7 @@
                 @csrf @method('PUT')
                 <input type="hidden" name="permissions_form" value="1">
                 <div class="modal-header text-white" style="background-color: #16324f;">
-                    <h5 class="modal-title fw-bold">Edit POP, User Percentage &amp; Permissions</h5>
+                    <h5 class="modal-title fw-bold">Edit POP, Tariff &amp; Permissions</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4 small">
@@ -786,14 +863,14 @@
                             <input type="text" name="phone" id="epPhone" class="form-control form-control-sm">
                         </div>
 
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label class="lbl-upper">POP TYPE</label>
                             <select name="pop_type" id="epType" class="form-select form-select-sm">
                                 <option value="Prepaid">Prepaid</option>
                                 <option value="Postpaid">Postpaid</option>
                             </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label class="lbl-upper">TARIFF NAME</label>
                             <select name="tariff_name" id="epTariff" class="form-select form-select-sm">
                                 @foreach($tariffs as $t)
@@ -801,11 +878,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-3">
-                            <label class="lbl-upper">USER PERCENTAGE (%)</label>
-                            <input type="number" step="0.01" min="0" max="100" name="commission_percent" id="epPercent" class="form-control form-control-sm fw-bold">
-                        </div>
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label class="lbl-upper">STATUS</label>
                             <select name="status" id="epStatus" class="form-select form-select-sm">
                                 <option value="active">Active</option>
@@ -928,18 +1001,17 @@
 @elseif($activeTab === 'pgw-settlement')
     <div class="saas-card p-3">
         <table class="table table-bordered table-pop-navy mb-0">
-            <thead><tr><th>Code</th><th>POP Name</th><th>Tariff</th><th>Total Collection</th><th>User %</th><th>POP Share</th><th>Admin Share</th><th>RemainingFund</th><th>Status</th></tr></thead>
+            <thead><tr><th>Code</th><th>POP Name</th><th>Tariff Name</th><th>Client Collection</th><th>Tariff Billed</th><th>POP Net Margin</th><th>RemainingFund</th><th>Status</th></tr></thead>
             <tbody>
                 @foreach($allPops as $p)
-                    @php $set = $popSettlements[$p->id] ?? ['collected' => 0, 'commission_percent' => 20, 'pop_share' => 0, 'admin_share' => 0, 'wallet_balance' => 0]; @endphp
+                    @php $set = $popSettlements[$p->id] ?? ['collected' => 0, 'tariff_name' => $p->tariff_name ?: 'Default', 'tariff_billed' => 0, 'pop_share' => 0, 'admin_share' => 0, 'wallet_balance' => 0]; @endphp
                     <tr>
                         <td class="fw-bold">{{ $p->code }}</td>
                         <td class="fw-semibold">{{ $p->name }}</td>
-                        <td>{{ $p->tariff_name ?: 'Default' }}</td>
+                        <td><span class="badge bg-info text-dark">{{ $set['tariff_name'] ?? ($p->tariff_name ?: 'Default') }}</span></td>
                         <td class="fw-semibold">৳{{ number_format($set['collected'], 2) }}</td>
-                        <td><span class="badge bg-info text-dark">{{ number_format($set['commission_percent'], 1) }}%</span></td>
-                        <td class="fw-bold text-success">৳{{ number_format($set['pop_share'], 2) }}</td>
                         <td class="fw-bold text-primary">৳{{ number_format($set['admin_share'], 2) }}</td>
+                        <td class="fw-bold text-success">৳{{ number_format($set['pop_share'], 2) }}</td>
                         <td class="fw-bold">৳{{ number_format($set['wallet_balance'], 2) }}</td>
                         <td><span class="badge {{ $p->is_locked ? 'bg-danger' : 'bg-success' }}">{{ $p->is_locked ? 'Locked' : 'Active' }}</span></td>
                     </tr>
@@ -1000,7 +1072,6 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('epPhone').value = pop.phone || '';
             document.getElementById('epType').value = pop.pop_type || 'Prepaid';
             document.getElementById('epTariff').value = pop.tariff_name || 'CHAHAT';
-            document.getElementById('epPercent').value = pop.commission_percent ?? 20;
             document.getElementById('epStatus').value = pop.status || 'active';
             document.getElementById('epServer').value = pop.server_id || '';
             document.getElementById('epUsername').value = this.dataset.username || '';
@@ -1018,34 +1089,165 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
+    const addPopTariffSelect = document.getElementById('addPopTariffSelect');
+    const addPopTariffPreview = document.getElementById('addPopTariffPreview');
+    function updateAddPopTariffPreview() {
+        if (!addPopTariffSelect || !addPopTariffPreview) return;
+        const opt = addPopTariffSelect.options[addPopTariffSelect.selectedIndex];
+        addPopTariffPreview.textContent = (opt && opt.value) ? ((opt.dataset.type || 'Custom') + ': ' + (opt.dataset.summary || '')) : '';
+    }
+    addPopTariffSelect?.addEventListener('change', updateAddPopTariffPreview);
+    updateAddPopTariffPreview();
+
+    window.currentTariffItems = [];
+    const escHtml = (str) => String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+
+    window.renderTariffItemsTable = function () {
+        const tbody = document.getElementById('tariffItemsTbody');
+        const hiddenBox = document.getElementById('tariffHiddenInputs');
+        if (!tbody || !hiddenBox) return;
+
+        if (window.currentTariffItems.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-3">No packages added yet. Select a package above and click Add Package.</td></tr>';
+            hiddenBox.innerHTML = '';
+            return;
+        }
+
+        tbody.innerHTML = window.currentTariffItems.map((item, idx) => `
+            <tr>
+                <td>${idx + 1}</td>
+                <td class="fw-semibold">${escHtml(item.package)}</td>
+                <td>${escHtml(item.server || 'Main-Core')}</td>
+                <td>${escHtml(item.protocol || 'PPPOE')}</td>
+                <td>${escHtml(item.profile || 'default')}</td>
+                <td class="fw-bold">${Number(item.rate ?? 0)}</td>
+                <td>${Number(item.validity ?? 30)}</td>
+                <td>${Number(item.min_days ?? 1)}</td>
+                <td class="text-nowrap">
+                    <button type="button" class="btn btn-link p-0 text-primary me-2" onclick="editTariffItemRow(${idx})" title="Edit Package"><i class="bi bi-pencil-square"></i></button>
+                    <button type="button" class="btn btn-link p-0 text-danger" onclick="removeTariffItemRow(${idx})" title="Delete Package"><i class="bi bi-trash-fill"></i></button>
+                </td>
+            </tr>
+        `).join('');
+
+        hiddenBox.innerHTML = window.currentTariffItems.map((item, idx) => `
+            <input type="hidden" name="pkg_ids[${idx}]" value="${escHtml(item.package_id ?? '')}">
+            <input type="hidden" name="pkg_names[${idx}]" value="${escHtml(item.package ?? '')}">
+            <input type="hidden" name="pkg_servers[${idx}]" value="${escHtml(item.server ?? 'Main-Core')}">
+            <input type="hidden" name="pkg_protocols[${idx}]" value="${escHtml(item.protocol ?? 'PPPOE')}">
+            <input type="hidden" name="pkg_profiles[${idx}]" value="${escHtml(item.profile ?? '')}">
+            <input type="hidden" name="pkg_rates[${idx}]" value="${escHtml(item.rate ?? 0)}">
+            <input type="hidden" name="pkg_validities[${idx}]" value="${escHtml(item.validity ?? 30)}">
+            <input type="hidden" name="pkg_min_days[${idx}]" value="${escHtml(item.min_days ?? 1)}">
+        `).join('');
+    };
+
+    window.editTariffItemRow = function (idx) {
+        const item = window.currentTariffItems[idx];
+        if (!item) return;
+        document.getElementById('tbEditRowIndex').value = idx;
+        const pkgSel = document.getElementById('tbPackageSelect');
+        if (pkgSel) {
+            pkgSel.value = item.package_id ? String(item.package_id) : '';
+            if (!pkgSel.value && item.package) {
+                const opt = Array.from(pkgSel.options).find(o => (o.dataset.name || '').toLowerCase() === item.package.toLowerCase());
+                if (opt) pkgSel.value = opt.value;
+            }
+        }
+        document.getElementById('tbRateInput').value = item.rate ?? 0;
+        document.getElementById('tbValidityInput').value = item.validity ?? 30;
+        document.getElementById('tbMinDaysInput').value = item.min_days ?? 1;
+        document.getElementById('tbServerSelect').value = item.server || '';
+        document.getElementById('tbProtocolSelect').value = String(item.protocol || 'PPPOE').toUpperCase();
+        document.getElementById('tbProfileInput').value = item.profile || '';
+        document.getElementById('tbAddPackageBtn').textContent = 'Update Package';
+    };
+
+    window.removeTariffItemRow = function (idx) {
+        window.currentTariffItems.splice(idx, 1);
+        document.getElementById('tbEditRowIndex').value = '';
+        document.getElementById('tbAddPackageBtn').textContent = 'Add Package';
+        window.renderTariffItemsTable();
+    };
+
+    document.getElementById('tbPackageSelect')?.addEventListener('change', function () {
+        const opt = this.options[this.selectedIndex];
+        if (!opt || !opt.value) return;
+        if (!document.getElementById('tbRateInput').value) {
+            document.getElementById('tbRateInput').value = opt.dataset.rate || 0;
+        }
+        document.getElementById('tbValidityInput').value = opt.dataset.validity || 30;
+        const tName = (document.getElementById('tariffNameInput').value || '').trim();
+        const rate = document.getElementById('tbRateInput').value || opt.dataset.rate || 0;
+        if (!document.getElementById('tbProfileInput').value) {
+            document.getElementById('tbProfileInput').value = tName ? (tName + '-' + parseInt(rate, 10) + 'tk') : (opt.dataset.profile || '');
+        }
+    });
+
+    document.getElementById('tbAddPackageBtn')?.addEventListener('click', function () {
+        const pkgSel = document.getElementById('tbPackageSelect');
+        const opt = pkgSel?.options[pkgSel.selectedIndex];
+        const pkgName = opt && opt.value ? (opt.dataset.name || opt.textContent.trim()) : '';
+        if (!pkgName) {
+            alert('Please select a package first.');
+            return;
+        }
+        const rateVal = document.getElementById('tbRateInput').value;
+        const rate = rateVal !== '' ? parseFloat(rateVal) : parseFloat(opt.dataset.rate || 0);
+        const validity = parseInt(document.getElementById('tbValidityInput').value || '30', 10);
+        const minDays = parseInt(document.getElementById('tbMinDaysInput').value || '1', 10);
+        const server = document.getElementById('tbServerSelect').value || 'Main-Core';
+        const protocol = document.getElementById('tbProtocolSelect').value || 'PPPOE';
+        const profile = document.getElementById('tbProfileInput').value.trim() || (opt.dataset.profile || pkgName);
+
+        const rowObj = {
+            package_id: parseInt(opt.value, 10) || null,
+            package: pkgName,
+            server: server,
+            protocol: protocol,
+            profile: profile,
+            rate: isNaN(rate) ? 0 : rate,
+            validity: isNaN(validity) ? 30 : validity,
+            min_days: isNaN(minDays) ? 1 : minDays,
+        };
+
+        const editIdx = document.getElementById('tbEditRowIndex').value;
+        if (editIdx !== '' && window.currentTariffItems[parseInt(editIdx, 10)]) {
+            window.currentTariffItems[parseInt(editIdx, 10)] = rowObj;
+        } else {
+            const existingIdx = window.currentTariffItems.findIndex(i => Number(i.package_id) === Number(rowObj.package_id));
+            if (existingIdx >= 0) {
+                window.currentTariffItems[existingIdx] = rowObj;
+            } else {
+                window.currentTariffItems.push(rowObj);
+            }
+        }
+
+        document.getElementById('tbEditRowIndex').value = '';
+        this.textContent = 'Add Package';
+        pkgSel.value = '';
+        document.getElementById('tbRateInput').value = '';
+        document.getElementById('tbValidityInput').value = '30';
+        document.getElementById('tbMinDaysInput').value = '1';
+        document.getElementById('tbProfileInput').value = '';
+        window.renderTariffItemsTable();
+    });
+
     document.querySelectorAll('.edit-tariff-btn').forEach(btn => {
         btn.addEventListener('click', function () {
             const t = JSON.parse(this.dataset.tariff || '{}');
-            document.getElementById('tariffModalTitle').textContent = 'Edit Tariff: ' + (t.name || '');
+            document.getElementById('tariffModalTitle').textContent = 'Edit Tariff';
             document.getElementById('editTariffIndexInput').value = this.dataset.idx;
             document.getElementById('tariffNameInput').value = t.name || '';
-            document.getElementById('tariffServerInput').value = t.server_name || 'Main-Core';
-            document.getElementById('tariffTypeInput').value = t.tariff_type || 'Custom';
 
-            const items = Array.isArray(t.items) ? t.items : [];
-            document.querySelectorAll('.tariff-pkg-row').forEach(row => {
-                const pkgId = parseInt(row.dataset.pkgId, 10);
-                const match = items.find(i => parseInt(i.package_id, 10) === pkgId);
-                const check = row.querySelector('.tariff-pkg-check');
-                if (match) {
-                    check.checked = true;
-                    row.querySelector('.tariff-rate-input').value = match.rate ?? row.dataset.basePrice;
-                    row.querySelector('.tariff-profile-input').value = match.profile ?? row.dataset.baseProfile;
-                    row.querySelector('.tariff-protocol-input').value = match.protocol ?? 'PPPoE';
-                    row.querySelector('.tariff-validity-input').value = match.validity ?? row.dataset.baseValidity;
-                } else {
-                    check.checked = items.length === 0;
-                    row.querySelector('.tariff-rate-input').value = row.dataset.basePrice;
-                    row.querySelector('.tariff-profile-input').value = row.dataset.baseProfile;
-                    row.querySelector('.tariff-protocol-input').value = 'PPPoE';
-                    row.querySelector('.tariff-validity-input').value = row.dataset.baseValidity;
-                }
-            });
+            const isDateToDate = String(t.tariff_type || '').toLowerCase() === 'date to date';
+            document.getElementById('tariffTypeCustom').checked = !isDateToDate;
+            document.getElementById('tariffTypeDateToDate').checked = isDateToDate;
+
+            document.getElementById('tbEditRowIndex').value = '';
+            document.getElementById('tbAddPackageBtn').textContent = 'Add Package';
+            window.currentTariffItems = Array.isArray(t.items) ? t.items.map(i => ({ ...i })) : [];
+            window.renderTariffItemsTable();
 
             new bootstrap.Modal(document.getElementById('tariffConfigModal')).show();
         });
@@ -1074,16 +1276,17 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 function openAddTariffModal() {
-    document.getElementById('tariffModalTitle').textContent = 'Configure New Tariff';
+    document.getElementById('tariffModalTitle').textContent = 'Add Tariff';
     document.getElementById('editTariffIndexInput').value = '';
     document.getElementById('tariffNameInput').value = '';
-    document.querySelectorAll('.tariff-pkg-row').forEach(row => {
-        row.querySelector('.tariff-pkg-check').checked = true;
-        row.querySelector('.tariff-rate-input').value = row.dataset.basePrice;
-        row.querySelector('.tariff-profile-input').value = row.dataset.baseProfile;
-        row.querySelector('.tariff-protocol-input').value = 'PPPoE';
-        row.querySelector('.tariff-validity-input').value = row.dataset.baseValidity;
-    });
+    document.getElementById('tariffTypeCustom').checked = true;
+    document.getElementById('tariffTypeDateToDate').checked = false;
+    document.getElementById('tbEditRowIndex').value = '';
+    document.getElementById('tbAddPackageBtn').textContent = 'Add Package';
+    window.currentTariffItems = [];
+    if (typeof window.renderTariffItemsTable === 'function') {
+        window.renderTariffItemsTable();
+    }
     new bootstrap.Modal(document.getElementById('tariffConfigModal')).show();
 }
 

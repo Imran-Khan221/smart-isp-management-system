@@ -38,6 +38,13 @@ class SubscriptionService
 
             $startDate = Carbon::parse($data['start_date'] ?? now());
             $cycle = $data['billing_cycle'] ?? 'monthly';
+            $customDays = ! empty($data['expiry_date'])
+                ? max(1, $startDate->diffInDays(Carbon::parse($data['expiry_date'])))
+                : null;
+            if ($customDays !== null) {
+                $tariffTerms = $this->tariffService->resolvePackageForPop($pop, $package, $customDays);
+            }
+
             $days = match ($cycle) {
                 'quarterly' => 90,
                 'yearly' => 365,
@@ -78,28 +85,9 @@ class SubscriptionService
                 $actor
             );
 
-            // Prepaid POP fund deduction based on user commission percentage when POP user activates/assigns
+            // Prepaid POP billing strictly by assigned Tariff rate (or legacy percentage only if no tariff rules apply)
             if ($pop && $actor?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $agreedPrice > 0) {
-                $split = $this->tariffService->calculateCommissionSplit($pop, $agreedPrice);
-                $deduction = $split['admin_share'];
-                if ($deduction > 0) {
-                    $pop->decrement('wallet_balance', $deduction);
-                    $row = Setting::where('key', 'pop_funding_history')->first();
-                    $funds = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
-                    array_unshift($funds, [
-                        'pop_id' => $pop->id,
-                        'reseller_name' => $pop->name,
-                        'invoice_no' => 'SUB-'.$subscription->id,
-                        'fund_amount' => -$deduction,
-                        'payment' => $agreedPrice,
-                        'commission_percent' => $split['commission_percent'],
-                        'pop_share' => $split['pop_share'],
-                        'funding_date' => now()->format('d/m/Y'),
-                        'given_by' => $actor->username,
-                        'received_by' => "Package: {$package->name} ({$client->customer_id})",
-                    ]);
-                    Setting::updateOrCreate(['key' => 'pop_funding_history'], ['group' => 'pop', 'value' => json_encode($funds)]);
-                }
+                $this->deductPrepaidPopWallet($pop, $package, $client, $agreedPrice, 'SUB-'.$subscription->id, ! empty($tariffTerms['uses_tariff']), $actor);
             }
 
             return $subscription;
@@ -110,23 +98,34 @@ class SubscriptionService
     {
         return DB::transaction(function () use ($subscription, $actor) {
             $package = $subscription->package;
+            $client = $subscription->client;
+            $pop = $client?->pop;
+            $tariffTerms = ($package && $pop) ? $this->tariffService->resolvePackageForPop($pop, $package) : null;
+
             $baseDate = $subscription->expiry_date->isFuture() ? $subscription->expiry_date : now();
             $days = match ($subscription->billing_cycle) {
                 'quarterly' => 90,
                 'yearly' => 365,
-                default => $package?->validity_days ?: 30,
+                default => $tariffTerms['validity_days'] ?? ($package?->validity_days ?: 30),
             };
+
+            $agreedPrice = $tariffTerms ? (float) $tariffTerms['price'] : (float) $subscription->agreed_price;
 
             $subscription->update([
                 'expiry_date' => Carbon::parse($baseDate)->addDays($days)->toDateString(),
+                'agreed_price' => $agreedPrice,
                 'status' => 'active',
             ]);
 
-            $subscription->client?->update(['status' => 'active']);
+            $client?->update(['status' => 'active', 'monthly_fee' => $agreedPrice]);
+
+            if ($pop && $package && $client && $actor?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $agreedPrice > 0) {
+                $this->deductPrepaidPopWallet($pop, $package, $client, $agreedPrice, 'RNW-'.$subscription->id, ! empty($tariffTerms['uses_tariff']), $actor);
+            }
 
             ActivityLogger::log(
                 'subscription.renewed',
-                "Renewed subscription #{$subscription->id} for {$subscription->client?->customer_id} until {$subscription->expiry_date->format('Y-m-d')}",
+                "Renewed subscription #{$subscription->id} for {$client?->customer_id} until {$subscription->expiry_date->format('Y-m-d')}",
                 $subscription,
                 [],
                 $actor
@@ -134,5 +133,44 @@ class SubscriptionService
 
             return $subscription;
         });
+    }
+
+    /**
+     * Deduct Prepaid POP wallet balance using the assigned Tariff rate (or legacy percentage fallback).
+     */
+    public function deductPrepaidPopWallet(
+        \App\Models\Pop $pop,
+        Package $package,
+        Client $client,
+        float $agreedPrice,
+        string $invoiceRef,
+        bool $usesTariff,
+        User $actor
+    ): void {
+        $deduction = $usesTariff
+            ? round($agreedPrice, 2)
+            : $this->tariffService->calculateCommissionSplit($pop, $agreedPrice)['admin_share'];
+
+        if ($deduction <= 0) {
+            return;
+        }
+
+        $pop->decrement('wallet_balance', $deduction);
+        $row = Setting::where('key', 'pop_funding_history')->first();
+        $funds = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
+        array_unshift($funds, [
+            'pop_id' => $pop->id,
+            'reseller_name' => $pop->name,
+            'invoice_no' => $invoiceRef,
+            'fund_amount' => -$deduction,
+            'payment' => $agreedPrice,
+            'tariff_name' => $pop->tariff_name,
+            'commission_percent' => $usesTariff ? 0 : $pop->effectiveCommissionPercent(),
+            'pop_share' => 0,
+            'funding_date' => now()->format('d/m/Y'),
+            'given_by' => $actor->username,
+            'received_by' => "Package: {$package->name} ({$client->customer_id})".($pop->tariff_name ? " [Tariff: {$pop->tariff_name}]" : ''),
+        ]);
+        Setting::updateOrCreate(['key' => 'pop_funding_history'], ['group' => 'pop', 'value' => json_encode($funds)]);
     }
 }

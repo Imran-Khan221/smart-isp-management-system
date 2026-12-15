@@ -195,10 +195,12 @@ class MikroTikController extends Controller
 
         $servers = Server::where('is_enabled', true)
             ->when($isPopUser, function ($q) use ($activePop) {
-                $q->where('pop_id', $activePop?->id ?? 0);
-                if ($activePop?->server_id) {
-                    $q->orWhere('id', $activePop->server_id);
-                }
+                $q->where(function ($sq) use ($activePop) {
+                    $sq->where('pop_id', $activePop?->id ?? 0);
+                    if ($activePop?->server_id) {
+                        $sq->orWhere('id', $activePop->server_id);
+                    }
+                });
             })
             ->orderBy('name')
             ->get();
@@ -212,6 +214,7 @@ class MikroTikController extends Controller
         $allSessions = [];
         $hasSimulated = false;
         $routerErrors = [];
+        $syncedSecretsByServer = [];
 
         foreach ($targetServers as $srv) {
             $res = $this->mikroTikService->fetchActiveConnections($srv, $user);
@@ -226,32 +229,127 @@ class MikroTikController extends Controller
                 $s['server_id'] = $srv->id;
                 $allSessions[] = $s;
             }
+
+            $cached = Setting::where('key', "mikrotik_synced_secrets_{$srv->id}")->first();
+            $secretList = $cached && $cached->value ? (json_decode($cached->value, true) ?: []) : [];
+            $syncedSecretsByServer[$srv->id] = collect($secretList)
+                ->filter(fn ($item) => ! empty($item['username']))
+                ->keyBy(fn ($item) => strtolower(trim((string) $item['username'])));
         }
 
-        // In POP-scoped view, filter sessions to clients belonging to this POP
-        if ($isPopUser) {
-            $popClientUsernames = Client::where('pop_id', $activePop?->id ?? 0)
-                ->where('status', '!=', 'left')
-                ->pluck('pppoe_username')
-                ->filter()
-                ->map(fn ($u) => strtolower((string) $u))
-                ->all();
+        $scopedBase = Client::with(['package', 'server', 'pop'])
+            ->where('status', '!=', 'left')
+            ->when($isPopUser, fn ($q) => $q->where('pop_id', $activePop?->id ?? 0));
 
-            $allSessions = array_values(array_filter($allSessions, function ($s) use ($popClientUsernames) {
-                return in_array(strtolower((string) ($s['name'] ?? '')), $popClientUsernames, true);
-            }));
+        // Dynamic dropdown filter options
+        $allScopedClients = (clone $scopedBase)->get();
+        $filterOptions = [
+            'protocols' => $allScopedClients->pluck('protocol')->filter()->merge(['PPPoE', 'Hotspot', 'Static IP'])->unique()->sort()->values(),
+            'zones' => $allScopedClients->pluck('zone')->merge($allScopedClients->pluck('area'))->filter()->unique()->sort()->values(),
+            'sub_zones' => $allScopedClients->pluck('sub_zone')->filter()->unique()->sort()->values(),
+            'boxes' => $allScopedClients->pluck('box')->filter()->unique()->sort()->values(),
+            'connection_types' => $allScopedClients->pluck('connection_type')->filter()->merge(['Optical Fiber', 'UTP Cable', 'Wireless'])->unique()->sort()->values(),
+            'olts' => $allScopedClients->pluck('olt')->filter()->unique()->sort()->values(),
+        ];
+
+        $statsQuery = (clone $scopedBase)->when($selectedServer, fn ($q) => $q->where('server_id', $selectedServer->id));
+        $monitorStats = [
+            'total_users' => (clone $statsQuery)->count(),
+            'online_users' => (clone $statsQuery)->where('is_online', true)->count(),
+            'offline_users' => (clone $statsQuery)->where('is_online', false)->count(),
+        ];
+
+        // Apply selected dropdown filters
+        $filteredQuery = (clone $scopedBase);
+        if ($selectedServer) {
+            $filteredQuery->where('server_id', $selectedServer->id);
         }
-
+        if ($protocol = $request->string('protocol')->trim()->toString()) {
+            $filteredQuery->whereRaw('LOWER(protocol) = ?', [strtolower($protocol)]);
+        }
+        $monitorStatus = $request->string('monitor_status')->trim()->toString();
+        if ($monitorStatus === 'connected' || $monitorStatus === 'online') {
+            $filteredQuery->where('is_online', true);
+        } elseif ($monitorStatus === 'offline') {
+            $filteredQuery->where('is_online', false);
+        }
+        if ($zone = $request->string('zone')->trim()->toString()) {
+            $filteredQuery->where(function ($q) use ($zone) {
+                $q->where('zone', $zone)->orWhere('area', $zone);
+            });
+        }
+        if ($subZone = $request->string('sub_zone')->trim()->toString()) {
+            $filteredQuery->where('sub_zone', $subZone);
+        }
+        if ($box = $request->string('box')->trim()->toString()) {
+            $filteredQuery->where('box', $box);
+        }
+        if ($connType = $request->string('connection_type')->trim()->toString()) {
+            $filteredQuery->whereRaw('LOWER(connection_type) = ?', [strtolower($connType)]);
+        }
+        if ($olt = $request->string('olt')->trim()->toString()) {
+            $filteredQuery->where('olt', $olt);
+        }
         if ($search = $request->string('search')->trim()->toString()) {
-            $needle = strtolower($search);
-            $allSessions = array_values(array_filter($allSessions, function ($s) use ($needle) {
-                return str_contains(strtolower((string) ($s['name'] ?? '')), $needle)
-                    || str_contains(strtolower((string) ($s['client_name'] ?? '')), $needle)
-                    || str_contains(strtolower((string) ($s['customer_id'] ?? '')), $needle)
-                    || str_contains(strtolower((string) ($s['address'] ?? '')), $needle)
-                    || str_contains(strtolower((string) ($s['caller_id'] ?? '')), $needle);
-            }));
+            $filteredQuery->where(function ($q) use ($search) {
+                $q->where('customer_id', 'like', "%{$search}%")
+                    ->orWhere('pppoe_username', 'like', "%{$search}%")
+                    ->orWhere('name', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhere('ip_address', 'like', "%{$search}%")
+                    ->orWhere('mac_address', 'like', "%{$search}%");
+            });
         }
+
+        $activeView = $request->string('view')->toString() ?: 'online';
+        $tariffService = app(\App\Services\TariffService::class);
+        $matchedCollection = $filteredQuery->orderByDesc('is_online')->orderBy('customer_id')->get()->map(function (Client $c) use ($syncedSecretsByServer, $tariffService) {
+            $uname = strtolower(trim((string) $c->pppoe_username));
+            $secret = ($c->server_id && isset($syncedSecretsByServer[$c->server_id]))
+                ? $syncedSecretsByServer[$c->server_id]->get($uname)
+                : null;
+            $expectedProfile = $c->package
+                ? ($c->pop ? $tariffService->resolvePackageForPop($c->pop, $c->package)['mikrotik_profile'] : ($c->package->mikrotik_profile ?: $c->package->name))
+                : 'default';
+
+            $c->setAttribute('mikrotik_secret', $secret);
+            $c->setAttribute('expected_profile', $expectedProfile);
+
+            return $c;
+        });
+
+        if ($activeView === 'disabled_system_enabled_mikrotik') {
+            $matchedCollection = $matchedCollection->filter(function (Client $c) {
+                $secret = $c->getAttribute('mikrotik_secret');
+
+                return $c->status !== 'active' && is_array($secret) && empty($secret['disabled']);
+            })->values();
+        } elseif ($activeView === 'enabled_system_disabled_mikrotik') {
+            $matchedCollection = $matchedCollection->filter(function (Client $c) {
+                $secret = $c->getAttribute('mikrotik_secret');
+
+                return $c->status === 'active' && is_array($secret) && ! empty($secret['disabled']);
+            })->values();
+        } elseif ($activeView === 'profile_mismatch') {
+            $matchedCollection = $matchedCollection->filter(function (Client $c) {
+                $secret = $c->getAttribute('mikrotik_secret');
+                $routerProf = strtolower(trim((string) ($secret['profile'] ?? '')));
+                $expectedProf = strtolower(trim((string) $c->getAttribute('expected_profile')));
+
+                return is_array($secret) && $routerProf !== '' && $routerProf !== $expectedProf;
+            })->values();
+        }
+
+        $perPage = in_array((int) $request->get('per_page'), [10, 25, 50, 100], true) ? (int) $request->get('per_page') : 100;
+        $currentPage = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+        $pagedItems = $matchedCollection->forPage($currentPage, $perPage)->values();
+        $pppoeClients = new \Illuminate\Pagination\LengthAwarePaginator(
+            $pagedItems,
+            $matchedCollection->count(),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
 
         $sessionData = [
             'success' => empty($routerErrors) || ! empty($allSessions),
@@ -260,17 +358,58 @@ class MikroTikController extends Controller
             'sessions' => $allSessions,
             'errors' => $routerErrors,
             'message' => $selectedServer
-                ? "Live sessions on {$selectedServer->name} (".count($allSessions).' online).'
-                : 'Monitoring '.max(1, $targetServers->count()).' live router(s) ('.count($allSessions).' online).',
+                ? "Live sessions on {$selectedServer->name} ({$monitorStats['online_users']} online)."
+                : 'Monitoring '.max(1, $targetServers->count())." live router(s) ({$monitorStats['online_users']} online).",
         ];
 
-        $pppoeClients = Client::with(['package', 'server', 'pop'])
-            ->where('status', '!=', 'left')
-            ->when($isPopUser, fn ($q) => $q->where('pop_id', $activePop?->id ?? 0))
-            ->when($selectedServer, fn ($q) => $q->where('server_id', $selectedServer->id))
-            ->paginate(25)->withQueryString();
+        return view('mikrotik.connections', compact(
+            'servers',
+            'selectedServer',
+            'sessionData',
+            'pppoeClients',
+            'monitorStats',
+            'filterOptions',
+            'activeView',
+            'perPage'
+        ));
+    }
 
-        return view('mikrotik.connections', compact('servers', 'selectedServer', 'sessionData', 'pppoeClients'));
+    public function syncAllMonitoring(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+
+        $servers = Server::where('is_enabled', true)
+            ->when($isPopUser, function ($q) use ($activePop) {
+                $q->where(function ($sq) use ($activePop) {
+                    $sq->where('pop_id', $activePop?->id ?? 0);
+                    if ($activePop?->server_id) {
+                        $sq->orWhere('id', $activePop->server_id);
+                    }
+                });
+            })
+            ->get();
+
+        $okCount = 0;
+        $errors = [];
+        foreach ($servers as $srv) {
+            $res = $this->mikroTikService->syncServer($srv, $user);
+            if (! empty($res['success'])) {
+                $okCount++;
+            } elseif (! empty($res['message'])) {
+                $errors[] = $srv->name.': '.$res['message'];
+            }
+        }
+
+        if ($okCount > 0 && empty($errors)) {
+            return redirect()->route('mikrotik.connections')->with('success', "Synced clients & live sessions across {$okCount} MikroTik server(s).");
+        }
+        if ($okCount > 0) {
+            return redirect()->route('mikrotik.connections')->with('success', "Synced {$okCount} server(s). Some routers failed: ".implode(' | ', $errors));
+        }
+
+        return redirect()->route('mikrotik.connections')->with('error', ! empty($errors) ? implode(' | ', $errors) : 'No enabled MikroTik servers to sync.');
     }
 
     public function backups(Request $request): View

@@ -5,7 +5,7 @@
     $isPopUser = $user && $user->isPopUser();
     $activePop = $isPopUser ? $user->activePop() : null;
     $onlineMonitoringCount = ($user && $user->isStaff() && $user->hasPermission('mikrotik.view'))
-        ? \App\Models\Client::where('status', 'active')
+        ? \App\Models\Client::where('is_online', true)
             ->when($isPopUser, fn ($q) => $q->where('pop_id', $activePop?->id ?? 0))
             ->count()
         : 0;
@@ -30,7 +30,7 @@
     <div class="d-flex align-items-center gap-2">
         @if($isPopUser && $activePop)
             <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle d-none d-md-inline-flex align-items-center gap-1 px-2 py-1">
-                <i class="bi bi-diagram-3-fill"></i> POP: {{ $activePop->name }} ({{ number_format((float) $activePop->commission_percent, 0) }}%)
+                <i class="bi bi-diagram-3-fill"></i> POP: {{ $activePop->name }} (Tariff: {{ $activePop->tariff_name ?: 'Default' }})
             </span>
         @endif
 

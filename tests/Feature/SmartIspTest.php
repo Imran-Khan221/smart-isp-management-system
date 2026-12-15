@@ -731,8 +731,8 @@ class SmartIspTest extends TestCase
         $this->actingAs($uttaraUser)->get('/reports')->assertOk();
         $this->actingAs($uttaraUser)->get('/packages')->assertOk()->assertSee('500'); // CHAHAT tariff rate for Starter 15 Mbps is 500 (base 600)
 
-        // 6. Tariff rate + User Percentage fund deduction on subscription assignment
-        $startBalance = (float) $mirpurPop->wallet_balance; // 5000, commission_percent = 25% -> admin share 75%
+        // 6. Pure Tariff billing deducts exact Tariff Rate from Prepaid POP wallet (no Percentage)
+        $startBalance = (float) $mirpurPop->wallet_balance; // 5000
         $mirpurClient = Client::where('pop_id', $mirpurPop->id)->firstOrFail();
         $starterPkg = Package::where('code', 'PKG-15M')->firstOrFail(); // CHAHAT tariff rate = 500
 
@@ -746,12 +746,78 @@ class SmartIspTest extends TestCase
         $mirpurClient->refresh();
         $mirpurPop->refresh();
         $this->assertEquals(500.00, (float) $mirpurClient->monthly_fee);
-        // 75% of 500 = 375 deducted from 5000 => 4625.00
-        $this->assertEquals($startBalance - 375.00, (float) $mirpurPop->wallet_balance);
+        // Exact CHAHAT Tariff rate 500 deducted from 5000 => 4500.00
+        $this->assertEquals($startBalance - 500.00, (float) $mirpurPop->wallet_balance);
 
         // 7. Locking a POP blocks its user login
         $this->actingAs($superAdmin)->post("/pops/{$mirpurPop->id}/toggle-flag", ['flag' => 'is_locked'])->assertRedirect();
         $this->assertTrue((bool) $mirpurPop->fresh()->is_locked);
         $this->actingAs($superAdmin)->post("/pops/{$mirpurPop->id}/login-as")->assertSessionHas('error');
+
+        // 8. Admin can add POP with new Screenshot-B fields (without Percentage), and POP login auto-recovers even if role wasn't seeded
+        $this->actingAs($superAdmin)->post('/pops', [
+            'contact_person' => 'Bony Amin',
+            'email' => 'bony.new@example.com',
+            'phone' => '01756272363',
+            'phone_secondary' => '01811223344',
+            'nid_number' => '1990123456789',
+            'district' => 'DHAKA',
+            'upazila' => 'Mirpur',
+            'area' => 'DARUSALAM',
+            'pop_prefix' => 'BN1',
+            'set_prefix_in_username' => '1',
+            'pop_type' => 'Prepaid',
+            'min_recharge' => 5,
+            'min_balance' => 100,
+            'can_disable_clients' => '1',
+            'address' => 'Mirpur 10',
+            'name' => 'Bony POP',
+            'tariff_name' => 'CHAHAT',
+            'pop_username' => 'bony_pop',
+            'pop_password' => 'Secret@123',
+            'pop_password_confirmation' => 'Secret@123',
+        ])->assertRedirect(route('pops.index', ['tab' => 'pop-list']));
+        $this->assertDatabaseHas('pops', ['name' => 'Bony POP', 'tariff_name' => 'CHAHAT', 'set_prefix_in_username' => 1]);
+
+        $bonyPop = Pop::where('name', 'Bony POP')->firstOrFail();
+        $this->actingAs($superAdmin)->post("/pops/{$bonyPop->id}/login-as")
+            ->assertRedirect(route('dashboard'));
+        $this->post('/pops/leave-impersonation')->assertRedirect();
+
+        // 9. New client does NOT get a fake MAC or online status until PPPoE actually connects
+        $server = Server::firstOrFail();
+        $this->actingAs($superAdmin)->post('/clients', [
+            'name' => 'Pending PPPoE User',
+            'phone' => '01799887766',
+            'area' => 'Mirpur',
+            'address' => 'Mirpur 2',
+            'server_id' => $server->id,
+            'pop_id' => $mirpurPop->id,
+            'package_id' => $starterPkg->id,
+            'connection_type' => 'Optical Fiber',
+            'protocol' => 'PPPoE',
+            'box' => 'TJ-Box-01',
+            'status' => 'active',
+            'pppoe_username' => 'pending_pppoe_user',
+            'pppoe_password' => 'Pass@1234',
+        ])->assertRedirect(route('clients.index'));
+
+        $pendingClient = Client::where('pppoe_username', 'pending_pppoe_user')->firstOrFail();
+        $this->assertFalse((bool) $pendingClient->is_online);
+        $this->assertNull($pendingClient->mac_address);
+
+        // When MikroTik reports active PPPoE session, app marks user online with real caller-id MAC
+        app(\App\Services\MikroTikService::class)->applyLiveSessionsToClients($server, [
+            ['name' => 'pending_pppoe_user', 'address' => '10.67.0.99', 'caller_id' => 'AA:BB:CC:11:22:33', 'uptime' => '0d:01h:15m:00s'],
+        ]);
+        $pendingClient->refresh();
+        $this->assertTrue((bool) $pendingClient->is_online);
+        $this->assertEquals('AA:BB:CC:11:22:33', $pendingClient->mac_address);
+
+        // 10. Online Client Monitoring dropdown filters filter cleanly
+        $this->actingAs($superAdmin)->get('/mikrotik/connections?monitor_status=connected&box=TJ-Box-01')
+            ->assertOk()
+            ->assertSee('pending_pppoe_user')
+            ->assertSee('AA:BB:CC:11:22:33');
     }
 }

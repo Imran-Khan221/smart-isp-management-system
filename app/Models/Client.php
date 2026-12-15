@@ -26,7 +26,11 @@ class Client extends Model
         'address',
         'area',
         'zone',
+        'sub_zone',
+        'box',
+        'olt',
         'connection_type',
+        'protocol',
         'pppoe_username',
         'pppoe_password_encrypted',
         'ip_address',
@@ -36,6 +40,11 @@ class Client extends Model
         'monthly_fee',
         'is_waiver',
         'status',
+        'is_online',
+        'online_status',
+        'mikrotik_status',
+        'session_uptime',
+        'last_logout_at',
         'left_at',
         'left_reason',
         'notes',
@@ -54,6 +63,7 @@ class Client extends Model
             'left_at' => 'date',
             'monthly_fee' => 'decimal:2',
             'is_waiver' => 'boolean',
+            'is_online' => 'boolean',
         ];
     }
 

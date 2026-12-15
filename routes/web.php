@@ -59,6 +59,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/create', [ClientController::class, 'create'])->middleware('permission:clients.manage')->name('create');
             Route::post('/', [ClientController::class, 'store'])->middleware('permission:clients.manage')->name('store');
             Route::get('/servers/{server}/profiles', [ClientController::class, 'serverProfiles'])->middleware('permission:clients.view')->name('serverProfiles');
+            Route::post('/{client}/sync-mikrotik', [ClientController::class, 'syncMikrotikState'])->middleware('permission:clients.manage')->name('syncMikrotik');
             Route::get('/{client}', [ClientController::class, 'show'])->middleware('permission:clients.view')->name('show');
             Route::get('/{client}/edit', [ClientController::class, 'edit'])->middleware('permission:clients.manage')->name('edit');
             Route::put('/{client}', [ClientController::class, 'update'])->middleware('permission:clients.manage')->name('update');
@@ -112,6 +113,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/servers/{server}/sync', [MikroTikController::class, 'sync'])->middleware('permission:mikrotik.manage')->name('sync');
 
             Route::get('/connections', [MikroTikController::class, 'activeConnections'])->middleware('permission:mikrotik.view')->name('connections');
+            Route::post('/sync-all', [MikroTikController::class, 'syncAllMonitoring'])->middleware('permission:mikrotik.view')->name('syncAll');
             Route::get('/backups', [MikroTikController::class, 'backups'])->middleware('permission:mikrotik.manage')->name('backups');
             Route::post('/servers/{server}/backup', [MikroTikController::class, 'createBackup'])->middleware('permission:mikrotik.manage')->name('backup.create');
             Route::get('/import', [MikroTikController::class, 'importForm'])->middleware('permission:mikrotik.manage')->name('import');

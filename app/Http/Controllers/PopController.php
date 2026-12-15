@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\Package;
 use App\Models\Payment;
+use App\Models\Permission;
 use App\Models\Pop;
 use App\Models\Role;
 use App\Models\Server;
@@ -113,7 +114,11 @@ class PopController extends Controller
             ['name' => 'Starter P1 (500)', 'bandwidth_mb' => 5, 'details' => '2AM-8PM- 5Mbps Internet 10Mbps Facebook 50Mbps YouTube BDIX-50Mbps'],
         ];
 
-        $nextPopCode = str_pad((string) ((Pop::max('id') ?? 0) + 1), 4, '0', STR_PAD_LEFT);
+        $nextNum = (int) (Pop::max('id') ?? 0) + 1;
+        do {
+            $nextPopCode = str_pad((string) $nextNum, 4, '0', STR_PAD_LEFT);
+            $nextNum++;
+        } while (Pop::where('code', $nextPopCode)->exists());
 
         $distRow = Setting::where('key', 'config_list_district')->first();
         $districts = $distRow && $distRow->value ? (json_decode($distRow->value, true) ?: []) : [
@@ -179,16 +184,20 @@ class PopController extends Controller
         }
         $pgwPayments = $pgwQuery->take(50)->get();
 
-        // Real commission/settlement breakdown per POP based on User Percentage
-        $popSettlements = $allPops->mapWithKeys(function (Pop $p) {
+        // Billing & Settlement summary per POP driven by assigned Tariff
+        $popSettlements = $allPops->mapWithKeys(function (Pop $p) use ($fundHistory) {
             $collected = (float) Payment::whereHas('client', fn ($q) => $q->where('pop_id', $p->id))->sum('amount');
-            $split = $this->tariffService->calculateCommissionSplit($p, $collected);
+            $tariffBilled = collect($fundHistory)
+                ->filter(fn ($fh) => ((int) ($fh['pop_id'] ?? 0) === $p->id || ($fh['reseller_name'] ?? '') === $p->name) && (float) ($fh['fund_amount'] ?? 0) < 0)
+                ->sum(fn ($fh) => abs((float) ($fh['fund_amount'] ?? 0)));
 
             return [$p->id => [
                 'collected' => $collected,
-                'commission_percent' => $split['commission_percent'],
-                'pop_share' => $split['pop_share'],
-                'admin_share' => $split['admin_share'],
+                'tariff_name' => $p->tariff_name ?: 'Default',
+                'tariff_billed' => $tariffBilled,
+                'commission_percent' => 0,
+                'pop_share' => max(0, $collected - $tariffBilled),
+                'admin_share' => $tariffBilled,
                 'wallet_balance' => (float) $p->wallet_balance,
             ]];
         });
@@ -351,24 +360,27 @@ class PopController extends Controller
             return redirect()->route('pops.index', ['tab' => 'pop-package'])->with('success', 'POP Package deleted.');
         }
 
-        // D. POP -> Tariff Config (Supports package selection, custom rates, validity, profile, and editing)
+        // D. POP -> Tariff Config (Custom / Date To Date, Package Rate, Validity Days, Min Activation Days, Server)
         if ($request->input('pop_action') === 'save_tariff') {
             abort_if($isPopUser, 403, 'Only Admin can modify Tariff configurations.');
             $tariffs = $this->tariffService->getTariffs();
             $tName = strtoupper(trim((string) $request->input('tariff_name', 'NEW TARIFF')));
-            $serverName = trim((string) $request->input('server_name', 'Main-Core'));
+            $defaultServerName = trim((string) $request->input('server_name', 'Main-Core')) ?: 'Main-Core';
 
             $pkgIds = $request->input('pkg_ids', []);
             $pkgEnabled = $request->input('pkg_enabled', []);
             $pkgNames = $request->input('pkg_names', []);
+            $pkgServers = $request->input('pkg_servers', []);
             $pkgRates = $request->input('pkg_rates', []);
             $pkgProfiles = $request->input('pkg_profiles', []);
             $pkgProtocols = $request->input('pkg_protocols', []);
             $pkgValidities = $request->input('pkg_validities', []);
+            $pkgMinDays = $request->input('pkg_min_days', []);
 
             $items = [];
             $pkgSummary = [];
             $profSummary = [];
+            $serverNamesUsed = [];
             $hasExplicitToggle = ! empty($pkgEnabled);
 
             foreach ($pkgNames as $idx => $pName) {
@@ -380,25 +392,30 @@ class PopController extends Controller
                     continue;
                 }
 
-                $rate = (float) ($pkgRates[$idx] ?? 0);
+                $rate = isset($pkgRates[$idx]) && is_numeric($pkgRates[$idx]) ? (float) $pkgRates[$idx] : 0.0;
+                $itemServer = trim((string) ($pkgServers[$idx] ?? '')) ?: $defaultServerName;
                 $prof = trim((string) ($pkgProfiles[$idx] ?? '')) ?: (strtolower(Str::slug($tName)).'-'.(int) $rate.'tk');
-                $protocol = trim((string) ($pkgProtocols[$idx] ?? 'PPPoE')) ?: 'PPPoE';
+                $protocol = strtoupper(trim((string) ($pkgProtocols[$idx] ?? 'PPPOE'))) ?: 'PPPOE';
                 $validity = max(1, (int) ($pkgValidities[$idx] ?? 30));
+                $minDays = isset($pkgMinDays[$idx]) && is_numeric($pkgMinDays[$idx]) ? max(0, (int) $pkgMinDays[$idx]) : 1;
 
                 $items[] = [
                     'package_id' => $pkgId,
                     'package' => $pName,
-                    'server' => $serverName,
+                    'server' => $itemServer,
                     'protocol' => $protocol,
                     'profile' => $prof,
                     'rate' => $rate,
                     'validity' => $validity,
-                    'min_days' => 1,
+                    'min_days' => $minDays,
                 ];
                 $pkgSummary[] = $pName.' (৳'.number_format($rate, 0).')';
                 $profSummary[] = $prof;
+                $serverNamesUsed[] = $itemServer;
             }
 
+            $uniqueServers = array_values(array_unique(array_filter($serverNamesUsed)));
+            $serverSummary = ! empty($uniqueServers) ? implode(', ', $uniqueServers) : $defaultServerName;
             $assignedPops = Pop::where('tariff_name', $tName)->pluck('name')->implode(', ') ?: 'Available for POPs';
             $editIdx = $request->input('edit_tariff_index');
 
@@ -409,7 +426,7 @@ class PopController extends Controller
                 'name' => $tName,
                 'assigned_pops' => $assignedPops,
                 'packages_summary' => implode(', ', $pkgSummary),
-                'server_name' => $serverName,
+                'server_name' => $serverSummary,
                 'profiles_summary' => implode(', ', $profSummary),
                 'created_on' => now()->format('d M Y'),
                 'created_by' => $user?->name ?? 'admin',
@@ -509,14 +526,20 @@ class PopController extends Controller
             'address' => ['nullable', 'string', 'max:255'],
             'contact_person' => ['nullable', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:30'],
+            'phone_secondary' => ['nullable', 'string', 'max:30'],
+            'nid_number' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
             'server_id' => ['nullable', 'exists:servers,id'],
             'pop_prefix' => ['nullable', 'string', 'max:30'],
+            'set_prefix_in_username' => ['nullable', 'boolean'],
             'pop_type' => ['nullable', Rule::in(['Prepaid', 'Postpaid'])],
             'tariff_name' => ['nullable', 'string', 'max:100'],
             'commission_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'wallet_balance' => ['nullable', 'numeric', 'min:0'],
             'min_recharge' => ['nullable', 'numeric', 'min:0'],
+            'min_balance' => ['nullable', 'numeric', 'min:0'],
+            'can_disable_clients' => ['nullable', 'boolean'],
+            'pop_logo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'capacity_gbps' => ['nullable', 'numeric', 'min:0'],
             'status' => ['nullable', Rule::in(['active', 'maintenance', 'inactive'])],
             'pop_username' => ['nullable', 'string', 'max:80', 'unique:users,username'],
@@ -531,67 +554,74 @@ class PopController extends Controller
         $area = trim((string) ($validated['area'] ?? ($validated['upazila'] ?? ''))) ?: 'Dhaka';
         $fullPerm = $request->boolean('full_permission');
         $menus = $fullPerm ? Pop::MENU_LIST : array_values(array_unique($validated['pop_menus'] ?? []));
+        $logoPath = $request->hasFile('pop_logo')
+            ? $request->file('pop_logo')->store('pop_logos', 'public')
+            : null;
 
-        $pop = DB::transaction(function () use ($validated, $request, $code, $name, $area, $fullPerm, $menus) {
+        $pop = DB::transaction(function () use ($validated, $request, $code, $name, $area, $fullPerm, $menus, $logoPath) {
+            $tariffName = $validated['tariff_name'] ?? 'CHAHAT';
             $pop = Pop::create([
                 'server_id' => $validated['server_id'] ?? null,
                 'code' => $code,
                 'pop_prefix' => $validated['pop_prefix'] ?? null,
+                'set_prefix_in_username' => $request->boolean('set_prefix_in_username'),
                 'pop_type' => $validated['pop_type'] ?? 'Prepaid',
-                'tariff_name' => $validated['tariff_name'] ?? 'CHAHAT',
-                'commission_percent' => (float) ($validated['commission_percent'] ?? 20),
+                'tariff_name' => $tariffName,
+                'commission_percent' => (float) ($validated['commission_percent'] ?? 0),
                 'wallet_balance' => (float) ($validated['wallet_balance'] ?? 0),
                 'min_recharge' => (float) ($validated['min_recharge'] ?? 5),
+                'min_balance' => (float) ($validated['min_balance'] ?? 0),
                 'name' => $name,
                 'company_name' => $validated['company_name'] ?? $name,
                 'area' => $area,
                 'district' => $validated['district'] ?? null,
                 'upazila' => $validated['upazila'] ?? null,
                 'address' => $validated['address'] ?? null,
+                'logo_path' => $logoPath,
                 'contact_person' => $validated['contact_person'] ?? null,
                 'phone' => $validated['phone'] ?? null,
+                'phone_secondary' => $validated['phone_secondary'] ?? null,
+                'nid_number' => $validated['nid_number'] ?? null,
                 'email' => $validated['email'] ?? null,
                 'upstream_provider' => $request->input('upstream_provider', 'Main ISP Core'),
                 'capacity_gbps' => (float) ($validated['capacity_gbps'] ?? 10),
                 'status' => $validated['status'] ?? 'active',
                 'client_enabled' => true,
+                'can_disable_clients' => $request->has('can_disable_clients') ? $request->boolean('can_disable_clients') : true,
                 'fund_start' => true,
                 'is_locked' => false,
                 'full_permission' => $fullPerm,
                 'pop_menus' => $menus,
                 'notes' => json_encode([
                     'pop_type' => $validated['pop_type'] ?? 'Prepaid',
-                    'tariff_name' => $validated['tariff_name'] ?? 'CHAHAT',
-                    'commission_percent' => (float) ($validated['commission_percent'] ?? 20),
+                    'tariff_name' => $tariffName,
                 ]),
             ]);
 
             if (! empty($validated['pop_username']) || ! empty($validated['email'])) {
-                $popRoleId = Role::where('name', 'pop_user')->value('id');
-                if ($popRoleId) {
-                    $username = ! empty($validated['pop_username'])
-                        ? $validated['pop_username']
-                        : Str::slug($name, '_').'_'.$pop->id;
-                    $email = ! empty($validated['email'])
-                        ? $validated['email']
-                        : $username.'@pop.smartisp.local';
+                $popRoleId = $this->ensurePopUserRoleId();
+                $username = ! empty($validated['pop_username'])
+                    ? $validated['pop_username']
+                    : Str::slug($name, '_').'_'.$pop->id;
+                $email = ! empty($validated['email'])
+                    ? $validated['email']
+                    : $username.'@pop.smartisp.local';
 
-                    $popUser = User::create([
-                        'role_id' => $popRoleId,
-                        'pop_id' => $pop->id,
-                        'name' => $validated['contact_person'] ?? $name,
-                        'username' => $username,
-                        'email' => $email,
-                        'phone' => $validated['phone'] ?? '01700000000',
-                        'status' => 'active',
-                        'password' => Hash::make($validated['pop_password'] ?? 'SmartISP@2026'),
-                    ]);
+                $popUser = User::create([
+                    'role_id' => $popRoleId,
+                    'pop_id' => $pop->id,
+                    'name' => $validated['contact_person'] ?? $name,
+                    'username' => $username,
+                    'email' => $email,
+                    'phone' => $validated['phone'] ?? '01700000000',
+                    'status' => 'active',
+                    'password' => Hash::make(! empty($validated['pop_password']) ? $validated['pop_password'] : 'SmartISP@2026'),
+                ]);
 
-                    $pop->update(['user_id' => $popUser->id]);
-                }
+                $pop->update(['user_id' => $popUser->id]);
             }
 
-            ActivityLogger::log('pop.created', "Created POP {$pop->code} ({$pop->name}) with {$pop->commission_percent}% user percentage", $pop);
+            ActivityLogger::log('pop.created', "Created POP {$pop->code} ({$pop->name}) using tariff {$tariffName}", $pop);
 
             return $pop;
         });
@@ -679,26 +709,58 @@ class PopController extends Controller
                 }
                 $pop->user->update($userUpdates);
             } elseif (! empty($data['pop_username'])) {
-                $popRoleId = Role::where('name', 'pop_user')->value('id');
-                if ($popRoleId) {
-                    $popUser = User::create([
-                        'role_id' => $popRoleId,
-                        'pop_id' => $pop->id,
-                        'name' => $pop->contact_person ?: $pop->name,
-                        'username' => $data['pop_username'],
-                        'email' => $data['email'] ?: ($data['pop_username'].'@pop.smartisp.local'),
-                        'phone' => $pop->phone ?: '01700000000',
-                        'status' => $isLocked ? 'inactive' : 'active',
-                        'password' => Hash::make($data['pop_password'] ?? 'SmartISP@2026'),
-                    ]);
-                    $pop->update(['user_id' => $popUser->id]);
-                }
+                $popRoleId = $this->ensurePopUserRoleId();
+                $popUser = User::create([
+                    'role_id' => $popRoleId,
+                    'pop_id' => $pop->id,
+                    'name' => $pop->contact_person ?: $pop->name,
+                    'username' => $data['pop_username'],
+                    'email' => $data['email'] ?: ($data['pop_username'].'@pop.smartisp.local'),
+                    'phone' => $pop->phone ?: '01700000000',
+                    'status' => $isLocked ? 'inactive' : 'active',
+                    'password' => Hash::make($data['pop_password'] ?? 'SmartISP@2026'),
+                ]);
+                $pop->update(['user_id' => $popUser->id]);
             }
 
-            ActivityLogger::log('pop.updated', "Updated POP {$pop->name} (User %: {$pop->commission_percent}%, Full Perm: ".($fullPerm ? 'Yes' : 'No').')', $pop);
+            ActivityLogger::log('pop.updated', "Updated POP {$pop->name} (Tariff: {$pop->tariff_name}, Full Perm: ".($fullPerm ? 'Yes' : 'No').')', $pop);
         });
 
         return back()->with('success', "POP {$pop->name} updated.");
+    }
+
+    protected function ensurePopUserRoleId(): int
+    {
+        $popRole = Role::firstOrCreate(
+            ['name' => 'pop_user'],
+            [
+                'display_name' => 'POP Operator',
+                'description' => 'Branch POP operator / reseller with scoped POP access and menu permissions',
+            ]
+        );
+
+        if ($popRole->permissions()->count() === 0) {
+            $permIds = Permission::whereIn('key', [
+                'dashboard.view',
+                'clients.view',
+                'clients.manage',
+                'packages.view',
+                'subscriptions.manage',
+                'invoices.view',
+                'invoices.manage',
+                'payments.record',
+                'mikrotik.view',
+                'tickets.view',
+                'tickets.manage',
+                'requests.manage',
+                'pops.manage',
+            ])->pluck('id')->all();
+            if (! empty($permIds)) {
+                $popRole->permissions()->syncWithoutDetaching($permIds);
+            }
+        }
+
+        return (int) $popRole->id;
     }
 
     public function loginAs(Request $request, Pop $pop): RedirectResponse
@@ -712,10 +774,7 @@ class PopController extends Controller
 
         $popUser = $pop->user;
         if (! $popUser) {
-            $popRoleId = Role::where('name', 'pop_user')->value('id');
-            if (! $popRoleId) {
-                return back()->with('error', 'POP User role is not seeded.');
-            }
+            $popRoleId = $this->ensurePopUserRoleId();
             $baseUsername = Str::slug($pop->code ?: $pop->name, '_');
             $username = 'pop_'.strtolower($baseUsername);
             if (User::where('username', $username)->exists()) {

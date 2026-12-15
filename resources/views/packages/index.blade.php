@@ -115,8 +115,8 @@
     @if(!empty($activePop))
         <div class="alert alert-info py-2 small mb-3">
             <i class="bi bi-tags-fill me-1"></i>
-            Showing packages &amp; rates configured by Tariff <strong>{{ $activePop->tariff_name ?: 'Default' }}</strong>
-            for <strong>{{ $activePop->name }}</strong> (User Share: <strong>{{ number_format((float) $activePop->commission_percent, 1) }}%</strong>).
+            Showing packages &amp; billing rates configured by Tariff <strong>{{ $activePop->tariff_name ?: 'Default' }}</strong>
+            for <strong>{{ $activePop->name }}</strong>.
         </div>
     @else
         {{-- Top Right "+ Package" Pill Button --}}

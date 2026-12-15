@@ -111,7 +111,6 @@
                 </h5>
                 <div class="text-muted small">
                     Tariff: <strong>{{ $popObj->tariff_name ?: 'Default' }}</strong> &bull;
-                    User Percentage: <strong>{{ number_format($popSummary['commission_percent'], 1) }}%</strong> &bull;
                     Remaining Fund: <strong class="text-success">৳{{ number_format($popSummary['wallet_balance'], 2) }}</strong>
                 </div>
             </div>
@@ -120,13 +119,13 @@
                     <div class="text-muted">Monthly Collected</div>
                     <div class="fw-bold fs-6">৳{{ number_format($popSummary['monthly_collected'], 2) }}</div>
                 </div>
-                <div class="px-3 py-2 bg-success-subtle rounded border border-success-subtle text-center">
-                    <div class="text-success-emphasis">Your Share ({{ number_format($popSummary['commission_percent'], 0) }}%)</div>
-                    <div class="fw-bold fs-6 text-success">৳{{ number_format($popSummary['monthly_pop_share'], 2) }}</div>
-                </div>
                 <div class="px-3 py-2 bg-primary-subtle rounded border border-primary-subtle text-center">
-                    <div class="text-primary-emphasis">Admin Payable</div>
+                    <div class="text-primary-emphasis">Tariff Billed</div>
                     <div class="fw-bold fs-6 text-primary">৳{{ number_format($popSummary['monthly_admin_share'], 2) }}</div>
+                </div>
+                <div class="px-3 py-2 bg-success-subtle rounded border border-success-subtle text-center">
+                    <div class="text-success-emphasis">POP Net Balance</div>
+                    <div class="fw-bold fs-6 text-success">৳{{ number_format($popSummary['monthly_pop_share'], 2) }}</div>
                 </div>
             </div>
         </div>

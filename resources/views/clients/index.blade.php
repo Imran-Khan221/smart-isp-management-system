@@ -456,10 +456,10 @@
                 @forelse($clients as $client)
                     @php
                         $isActive = $client->status === 'active';
+                        $isOnlineNow = (bool) $client->is_online;
                         $isFree = $client->is_waiver || (float) $client->monthly_fee <= 0;
                         $isLeft = $client->status === 'left';
                         $pppoeId = $client->pppoe_username ?: ($client->user?->username ?? $client->customer_id);
-                        $pseudoMac = strtoupper(implode(':', str_split(substr(md5((string) $client->id), 0, 12), 2)));
                     @endphp
                     <tr class="{{ $isLeft ? 'table-secondary opacity-75' : '' }}">
                         <td class="no-print">
@@ -474,8 +474,13 @@
                         <td>
                             <div class="fw-medium text-dark">{{ $pppoeId }}</div>
                             <div class="d-flex justify-content-center align-items-center gap-1 mt-1">
-                                <i class="bi bi-arrow-repeat text-primary" title="Sync Router"></i>
-                                <span class="{{ $isActive ? 'dot-online' : 'dot-offline' }}" title="{{ ucfirst($client->status) }}"></span>
+                                <form action="{{ route('clients.syncMikrotik', $client) }}" method="POST" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-link p-0 text-primary" title="Sync PPPoE & Online Status from MikroTik">
+                                        <i class="bi bi-arrow-repeat"></i>
+                                    </button>
+                                </form>
+                                <span class="{{ $isOnlineNow ? 'dot-online' : 'dot-offline' }}" title="{{ $isOnlineNow ? 'Online in MikroTik' : 'Offline (Not Connected)' }}"></span>
                             </div>
                         </td>
                         <td>
@@ -505,9 +510,20 @@
                         </td>
                         <td class="fw-semibold">{{ number_format((float) $client->monthly_fee, 0) }}</td>
                         <td>
-                            <span class="font-monospace">{{ $pseudoMac }}</span>
-                            <i class="bi bi-arrow-repeat text-success ms-1" title="Refresh MAC"></i>
-                            <i class="bi bi-unlock-fill text-success ms-1" title="MAC Unbound"></i>
+                            @if($client->mac_address)
+                                <span class="font-monospace">{{ $client->mac_address }}</span>
+                            @else
+                                <span class="text-muted small">-</span>
+                            @endif
+                            <form action="{{ route('clients.syncMikrotik', $client) }}" method="POST" class="d-inline">
+                                @csrf
+                                <button type="submit" class="btn btn-link p-0 text-success ms-1" title="Refresh MAC & Session from MikroTik">
+                                    <i class="bi bi-arrow-repeat"></i>
+                                </button>
+                            </form>
+                            @if($client->mac_address)
+                                <i class="bi bi-unlock-fill text-success ms-1" title="MAC Detected from MikroTik"></i>
+                            @endif
                         </td>
                         <td>({{ $client->server?->name ?? 'MAIN_SERVER' }})</td>
                         <td>

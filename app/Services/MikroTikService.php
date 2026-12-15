@@ -124,6 +124,15 @@ class MikroTikService
                 ['group' => 'mikrotik', 'value' => json_encode($secrets)]
             );
 
+            $activeRows = $client->query('/ppp/active/print')->read();
+            $mappedActive = collect($activeRows)->map(fn ($r) => [
+                'name' => $r['name'] ?? '',
+                'address' => $r['address'] ?? null,
+                'caller_id' => $r['caller-id'] ?? null,
+                'uptime' => $r['uptime'] ?? null,
+            ])->all();
+            $this->applyLiveSessionsToClients($server, $mappedActive, $secrets);
+
             $server->update([
                 'connection_status' => 'demo',
                 'last_synced_at' => now(),
@@ -205,6 +214,15 @@ class MikroTikService
                 ['key' => "mikrotik_synced_secrets_{$server->id}"],
                 ['group' => 'mikrotik', 'value' => json_encode($secrets)]
             );
+
+            $activeRows = $client->query('/ppp/active/print')->read();
+            $mappedActive = collect($activeRows)->map(fn ($r) => [
+                'name' => $r['name'] ?? '',
+                'address' => $r['address'] ?? null,
+                'caller_id' => $r['caller-id'] ?? null,
+                'uptime' => $r['uptime'] ?? null,
+            ])->all();
+            $this->applyLiveSessionsToClients($server, $mappedActive, $secrets);
 
             $server->update([
                 'mode' => 'live',
@@ -340,6 +358,18 @@ class MikroTikService
 
     public function getActiveSecretCallerId(Server $server, string $username, ?User $actor = null): ?string
     {
+        $details = $this->getActiveSessionDetails($server, $username, $actor);
+
+        return $details['caller_id'] ?? null;
+    }
+
+    /**
+     * Fetch live active PPPoE session details from MikroTik for a specific username.
+     *
+     * @return array{online: bool, caller_id: ?string, address: ?string, uptime: ?string}|null
+     */
+    public function getActiveSessionDetails(Server $server, string $username, ?User $actor = null): ?array
+    {
         if ($username === '' || $this->isDemoMode($server)) {
             return null;
         }
@@ -349,10 +379,80 @@ class MikroTikService
             $query = (new RouterOsQuery('/ppp/active/print'))->where('name', $username);
             $rows = $ros->query($query)->read();
 
-            return ! empty($rows[0]['caller-id']) ? trim((string) $rows[0]['caller-id']) : null;
+            if (empty($rows)) {
+                return ['online' => false, 'caller_id' => null, 'address' => null, 'uptime' => null];
+            }
+
+            $callerId = ! empty($rows[0]['caller-id']) ? trim((string) $rows[0]['caller-id']) : null;
+
+            return [
+                'online' => true,
+                'caller_id' => ($callerId && $callerId !== 'N/A') ? $callerId : null,
+                'address' => ! empty($rows[0]['address']) ? trim((string) $rows[0]['address']) : null,
+                'uptime' => ! empty($rows[0]['uptime']) ? trim((string) $rows[0]['uptime']) : null,
+            ];
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Sync live /ppp/active/print sessions into matching Client rows on a server.
+     * Marks connected PPPoE users online with real MAC & IP; marks unconnected users offline without fake MAC.
+     *
+     * @param  array<int, array<string, mixed>>  $activeRows
+     * @param  array<int, array<string, mixed>>  $secretRows
+     */
+    public function applyLiveSessionsToClients(Server $server, array $activeRows, array $secretRows = []): void
+    {
+        $activeByUser = collect($activeRows)
+            ->filter(fn ($r) => ! empty($r['name']))
+            ->keyBy(fn ($r) => strtolower(trim((string) $r['name'])));
+
+        $secretByUser = collect($secretRows)
+            ->filter(fn ($r) => ! empty($r['username']))
+            ->keyBy(fn ($r) => strtolower(trim((string) $r['username'])));
+
+        Client::where('server_id', $server->id)
+            ->where('status', '!=', 'left')
+            ->get()
+            ->each(function (Client $client) use ($activeByUser, $secretByUser) {
+                $uname = strtolower(trim((string) $client->pppoe_username));
+                if ($uname === '') {
+                    return;
+                }
+
+                $active = $activeByUser->get($uname);
+                $secret = $secretByUser->get($uname);
+
+                if ($active) {
+                    $callerId = ! empty($active['caller_id']) && $active['caller_id'] !== '-' ? trim((string) $active['caller_id']) : null;
+                    $liveIp = ! empty($active['address']) && $active['address'] !== '-' ? trim((string) $active['address']) : $client->ip_address;
+                    $uptime = ! empty($active['uptime']) && $active['uptime'] !== '-' ? trim((string) $active['uptime']) : null;
+
+                    $client->update([
+                        'is_online' => true,
+                        'online_status' => 'online',
+                        'mikrotik_status' => 'active',
+                        'mac_address' => $callerId,
+                        'ip_address' => $liveIp,
+                        'session_uptime' => $uptime,
+                    ]);
+                } else {
+                    $logoutTime = ! empty($secret['last_logged_out']) && $secret['last_logged_out'] !== '01/01/1970 12:00 AM'
+                        ? trim((string) $secret['last_logged_out'])
+                        : $client->last_logout_at;
+
+                    $client->update([
+                        'is_online' => false,
+                        'online_status' => 'offline',
+                        'mikrotik_status' => (! empty($secret) && empty($secret['disabled'])) ? 'enabled' : 'offline',
+                        'mac_address' => null,
+                        'session_uptime' => null,
+                        'last_logout_at' => $logoutTime,
+                    ]);
+                }
+            });
     }
 
     public function toggleClientSecret(Client $client, bool $enable, ?User $actor = null): array
@@ -528,6 +628,11 @@ class MikroTikService
             })->all();
 
             $server->update(['mode' => 'live', 'connection_status' => 'connected', 'last_synced_at' => now(), 'last_error' => null]);
+
+            $cachedSecrets = Setting::where('key', "mikrotik_synced_secrets_{$server->id}")->first();
+            $secretRows = $cachedSecrets && $cachedSecrets->value ? (json_decode($cachedSecrets->value, true) ?: []) : [];
+            $this->applyLiveSessionsToClients($server, $sessions, $secretRows);
+
             $this->logResult($server, 'fetch_active_sessions', 'success', 'Fetched '.count($sessions).' live active PPPoE sessions.', ['count' => count($sessions)], $actor);
 
             return [

@@ -425,7 +425,14 @@ class ClientController extends Controller
             return ['ok' => false, 'exists' => true, 'reason' => 'User already exists in MikroTik Router'];
         }
 
-        $profile = trim((string) ($mikrotikProfile ?: ($package->mikrotik_profile ?: ($server->default_profile ?? 'default'))));
+        $profile = trim((string) ($mikrotikProfile ?: ''));
+        if ($profile === '' && $client->pop) {
+            $tariffTerms = $this->tariffService->resolvePackageForPop($client->pop, $package);
+            $profile = trim((string) ($tariffTerms['mikrotik_profile'] ?? ''));
+        }
+        if ($profile === '') {
+            $profile = trim((string) ($package->mikrotik_profile ?: ($server->default_profile ?? 'default')));
+        }
         $isActive = strtolower((string) $client->status) === 'active';
 
         $secretPayload = [
@@ -452,7 +459,10 @@ class ClientController extends Controller
 
         foreach ($candidateMethods as $method) {
             if (method_exists($this->mikroTikService, $method)) {
-                $this->mikroTikService->{$method}($client, $secretPayload, $actor);
+                $res = $this->mikroTikService->{$method}($client, $secretPayload, $actor);
+                if (is_array($res) && array_key_exists('success', $res) && ! $res['success']) {
+                    return ['ok' => false, 'reason' => $res['message'] ?? 'RouterOS API error'];
+                }
 
                 return ['ok' => true, 'reason' => ''];
             }
@@ -486,7 +496,7 @@ class ClientController extends Controller
 
     protected function syncLiveConnectionState(Client $client, ?User $actor): void
     {
-        if (! $client->server_id or empty($client->pppoe_username)) {
+        if (! $client->server_id || empty($client->pppoe_username)) {
             return;
         }
 
@@ -495,32 +505,79 @@ class ClientController extends Controller
             return;
         }
 
+        if (method_exists($this->mikroTikService, 'getActiveSessionDetails')) {
+            $session = $this->mikroTikService->getActiveSessionDetails($server, $client->pppoe_username, $actor);
+            if ($session === null) {
+                return;
+            }
+
+            if (! empty($session['online'])) {
+                $client->update([
+                    'is_online' => true,
+                    'online_status' => 'online',
+                    'mikrotik_status' => 'active',
+                    'mac_address' => $session['caller_id'] ?: null,
+                    'ip_address' => $session['address'] ?: $client->ip_address,
+                    'session_uptime' => $session['uptime'] ?: null,
+                ]);
+            } else {
+                $client->update([
+                    'is_online' => false,
+                    'online_status' => 'offline',
+                    'mikrotik_status' => 'offline',
+                    'mac_address' => null,
+                    'session_uptime' => null,
+                ]);
+            }
+
+            return;
+        }
+
         $activeMac = $this->getActiveCallerIdFromMikroTik($server, $client->pppoe_username, $actor);
 
-        if ($activeMac !== null and $activeMac !== '') {
-            $updates = ['mac_address' => $activeMac];
-            if (Schema::hasColumn('clients', 'mikrotik_status')) {
-                $updates['mikrotik_status'] = 'active';
-            }
-            if (Schema::hasColumn('clients', 'online_status')) {
-                $updates['online_status'] = 'online';
-            }
-            $client->update($updates);
+        if ($activeMac !== null && $activeMac !== '') {
+            $client->update([
+                'is_online' => true,
+                'online_status' => 'online',
+                'mikrotik_status' => 'active',
+                'mac_address' => $activeMac,
+            ]);
         } else {
-            $updates = [];
-            if (Schema::hasColumn('clients', 'mac_address')) {
-                $updates['mac_address'] = null;
-            }
-            if (Schema::hasColumn('clients', 'mikrotik_status')) {
-                $updates['mikrotik_status'] = 'offline';
-            }
-            if (Schema::hasColumn('clients', 'online_status')) {
-                $updates['online_status'] = 'offline';
-            }
-            if (! empty($updates)) {
-                $client->update($updates);
-            }
+            $client->update([
+                'is_online' => false,
+                'online_status' => 'offline',
+                'mikrotik_status' => 'offline',
+                'mac_address' => null,
+                'session_uptime' => null,
+            ]);
         }
+    }
+
+    public function syncMikrotikState(Request $request, Client $client): RedirectResponse
+    {
+        $this->authorizeClientAccess($request->user(), $client);
+
+        if (! $client->server_id || empty($client->pppoe_username)) {
+            return back()->with('error', 'Client has no assigned MikroTik server or PPPoE username.');
+        }
+
+        $server = Server::find($client->server_id);
+        if (! $server) {
+            return back()->with('error', 'Assigned MikroTik server not found.');
+        }
+
+        if (! $this->checkPppoeSecretExistsInMikroTik($server, $client->pppoe_username, $request->user()) && $client->package) {
+            $this->pushPppoeSecretToMikroTik($client, $client->package, null, $client->ip_address, $request->user());
+        }
+
+        $this->syncLiveConnectionState($client, $request->user());
+        $client->refresh();
+
+        $statusLabel = $client->is_online
+            ? 'Online (MAC: '.($client->mac_address ?: 'Connected').')'
+            : 'Offline (Not connected on MikroTik)';
+
+        return back()->with('success', "Synced {$client->pppoe_username} with {$server->name}: {$statusLabel}");
     }
 
     public function index(Request $request): View|StreamedResponse
@@ -790,13 +847,16 @@ class ClientController extends Controller
             'area' => ['nullable', 'string', 'max:120'],
             'address' => ['nullable', 'string', 'max:500'],
             'server_id' => ['nullable'],
-            'connection_type' => ['required', 'string', 'max:50'],
+            'connection_type' => ['nullable', 'string', 'max:50'],
+            'protocol' => ['nullable', 'string', 'max:30'],
             'remote_address' => ['nullable', 'string', 'max:60'],
             'ip_address' => ['nullable', 'ip'],
             'mac_address' => ['nullable', 'string', 'max:30'],
             'pop_id' => ['nullable'],
             'sub_zone' => ['nullable', 'string', 'max:120'],
             'zone' => ['nullable', 'string', 'max:120'],
+            'box' => ['nullable', 'string', 'max:80'],
+            'olt' => ['nullable', 'string', 'max:80'],
             'package_id' => ['nullable', 'exists:packages,id'],
             'mikrotik_profile' => ['nullable', 'string', 'max:120'],
             'status' => ['required', Rule::in(['active', 'inactive', 'suspended', 'pending', 'left'])],
@@ -876,6 +936,16 @@ class ClientController extends Controller
                 : ($tariffTerms['price'] ?? ($package?->monthly_price ?? 0));
             $validityDays = $tariffTerms['validity_days'] ?? ($package?->validity_days ?: 30);
 
+            $connType = $data['connection_type'] ?? 'Optical Fiber';
+            $protocolVal = $data['protocol'] ?? (in_array($connType, ['PPPoE', 'Static IP', 'Hotspot'], true) ? $connType : 'PPPoE');
+            $pppoeUser = isset($data['pppoe_username']) ? trim((string) $data['pppoe_username']) : null;
+            if ($pppoeUser && $pop && $pop->set_prefix_in_username && ! empty($pop->pop_prefix)) {
+                $pfx = strtolower(trim((string) $pop->pop_prefix));
+                if (! str_starts_with(strtolower($pppoeUser), $pfx)) {
+                    $pppoeUser = $pfx.'_'.$pppoeUser;
+                }
+            }
+
             $client = Client::create([
                 'user_id' => $user->id,
                 'customer_id' => $customerCode,
@@ -886,15 +956,22 @@ class ClientController extends Controller
                 'area' => $areaName,
                 'address' => $data['address'] ?? $areaName,
                 'server_id' => $serverId,
-                'connection_type' => $data['connection_type'],
+                'connection_type' => $connType,
+                'protocol' => $protocolVal,
                 'pop_id' => $pop?->id,
                 'zone' => $zoneName,
+                'sub_zone' => $subZoneLabel,
+                'box' => $data['box'] ?? null,
+                'olt' => $data['olt'] ?? null,
                 'package_id' => $package?->id,
                 'status' => $data['status'],
-                'pppoe_username' => $data['pppoe_username'] ?? null,
+                'is_online' => false,
+                'online_status' => 'offline',
+                'mikrotik_status' => 'offline',
+                'pppoe_username' => $pppoeUser,
                 'pppoe_password_encrypted' => $pppoePassword,
                 'ip_address' => $data['ip_address'] ?? ($data['remote_address'] ?? null),
-                'mac_address' => $data['mac_address'] ?? null,
+                'mac_address' => null,
                 'installation_date' => $data['installation_date'] ?? now()->toDateString(),
                 'subscription_start_date' => $data['subscription_start_date'] ?? now()->toDateString(),
                 'monthly_fee' => $monthlyFee,
@@ -905,7 +982,7 @@ class ClientController extends Controller
 
             if ($package && in_array($client->status, ['active', 'pending'], true)) {
                 $startDate = Carbon::parse($client->subscription_start_date ?? now());
-                Subscription::create([
+                $sub = Subscription::create([
                     'client_id' => $client->id,
                     'package_id' => $package->id,
                     'start_date' => $startDate->toDateString(),
@@ -916,6 +993,18 @@ class ClientController extends Controller
                     'auto_renew' => true,
                     'created_by' => $request->user()?->id,
                 ]);
+
+                if ($pop && $request->user()?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $client->status === 'active' && $monthlyFee > 0) {
+                    app(\App\Services\SubscriptionService::class)->deductPrepaidPopWallet(
+                        $pop,
+                        $package,
+                        $client,
+                        (float) $monthlyFee,
+                        'CLI-'.$sub->id,
+                        ! empty($tariffTerms['uses_tariff']),
+                        $request->user()
+                    );
+                }
             }
 
             try {
@@ -933,7 +1022,7 @@ class ClientController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
-        if ($client and $package and $client->server_id and strcasecmp($client->connection_type, 'PPPoE') === 0 and ! empty($client->pppoe_username)) {
+        if ($client and $package and $client->server_id and strcasecmp($client->protocol ?? $client->connection_type, 'PPPoE') === 0 and ! empty($client->pppoe_username)) {
             try {
                 $res = $this->pushPppoeSecretToMikroTik(
                     $client,
