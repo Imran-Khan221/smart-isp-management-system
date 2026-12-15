@@ -13,6 +13,7 @@ use App\Services\ActivityLogger;
 use App\Services\BillingService;
 use App\Services\MikroTikService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,7 @@ class ClientController extends Controller
         }
 
         if (method_exists($user, 'hasRole')) {
-            if ($user->hasRole('super_admin') || $user->hasRole('admin')) {
+            if ($user->hasRole('super_admin') \vert{}\vert{}$user->hasRole('admin')) {
                 return true;
             }
         }
@@ -54,7 +55,7 @@ class ClientController extends Controller
         }
 
         if (Schema::hasColumn('employees', 'user_id')) {
-            $empId = Employee::where('user_id', $user->id)->value('id');
+            $empId = Employee::where('user_id',$user->id)->value('id');
             if ($empId) {
                 return (int) $empId;
             }
@@ -79,10 +80,10 @@ class ClientController extends Controller
             return $query->whereRaw('1 = 0');
         }
 
-        return $query->where('assigned_technician_id', $employeeId);
+        return $query->where('assigned_technician_id',$employeeId);
     }
 
-    protected function ensureEmployeeAccess(?User $user, Client $client): void
+    protected function ensureEmployeeAccess(?User $user, Client$client): void
     {
         if ($this->isAdminUser($user)) {
             return;
@@ -90,7 +91,7 @@ class ClientController extends Controller
 
         $employeeId = $this->resolveLoggedInEmployeeId($user);
 
-        if (! $employeeId || (int) $client->assigned_technician_id !== $employeeId) {
+        if (! $employeeId || (int) $client->assigned_technician_id !==$employeeId) {
             abort(403, 'You are not authorized to view or modify this client.');
         }
     }
@@ -99,20 +100,16 @@ class ClientController extends Controller
     {
         $employees = Employee::where('status', 'active')->orderBy('name')->get();
 
-        if ($employees->isEmpty()) {
-            $employees = Employee::orderBy('name')->get();
+        if ($employees->isEmpty()) {$employees = Employee::orderBy('name')->get();
         }
 
-        if ($employees->isEmpty()) {
-            $employees = User::whereHas('role', function ($q) {
-                $q->where('name', '!=', 'customer');
+        if ($employees->isEmpty()) {$employees = User::whereHas('role', function ($q) {$q->where('name', '!=', 'customer');
             })
                 ->orderBy('name')
                 ->get()
-                ->map(function ($u) {
-                    $emp = new Employee();
-                    $emp->id = $u->id;
-                    $emp->name = $u->name;
+                ->map(function ($u) {$emp = new Employee();
+                    $emp->id =$u->id;
+                    $emp->name =$u->name;
                     $emp->designation = 'Staff';
 
                     return $emp;
@@ -124,11 +121,11 @@ class ClientController extends Controller
 
     protected function resolveValidTechnicianId($rawId): ?int
     {
-        if (empty($rawId) || ! is_numeric($rawId)) {
+        if (empty($rawId) \vert{}\vert{} ! is_numeric($rawId)) {
             return null;
         }
 
-        $id = (int) $rawId;
+        $id = (int)$rawId;
 
         if (! Schema::hasTable('employees')) {
             return null;
@@ -139,7 +136,7 @@ class ClientController extends Controller
         }
 
         if (Schema::hasColumn('employees', 'user_id')) {
-            $existingByUser = Employee::where('user_id', $id)->value('id');
+            $existingByUser = Employee::where('user_id',$id)->value('id');
             if ($existingByUser) {
                 return (int) $existingByUser;
             }
@@ -166,21 +163,20 @@ class ClientController extends Controller
             'updated_at' => now(),
         ];
 
-        $columns = Schema::getColumns('employees');
-        $validColumnNames = [];
-        foreach ($columns as $col) {
-            $colName = $col['name'];
-            $validColumnNames[] = $colName;
+        $columns = Schema::getColumns('employees');$validColumnNames = [];
+        foreach ($columns as$col) {
+            $colName =$col['name'];
+            $validColumnNames[] =$colName;
 
-            if ($colName === 'id' || array_key_exists($colName, $payload)) {
+            if ($colName === 'id' || array_key_exists($colName,$payload)) {
                 continue;
             }
 
             if (! ($col['nullable'] ?? true) && ($col['default'] ?? null) === null) {
                 $type = strtolower((string) ($col['type_name'] ?? $col['type'] ?? ''));
-                if (str_contains($type, 'int') || str_contains($type, 'dec') || str_contains($type, 'float') || str_contains($type, 'num') || str_contains($type, 'real')) {
+                if (str_contains($type, 'int') || str_contains($type, 'dec') \vert{}\vert{} str_contains($type, 'float') || str_contains($type, 'num') \vert{}\vert{} str_contains($type, 'real')) {
                     $payload[$colName] = 0;
-                } elseif (str_contains($type, 'date') || str_contains($type, 'time')) {
+                } elseif (str_contains($type, 'date') \vert{}\vert{} str_contains($type, 'time')) {
                     $payload[$colName] = now()->toDateString();
                 } else {
                     $payload[$colName] = 'General';
@@ -195,14 +191,13 @@ class ClientController extends Controller
 
     protected function getZoneOptions(): array
     {
-        $popNames = Pop::orderBy('name')->pluck('name')->filter()->all();
-        $clientZones = Client::whereNotNull('zone')
+        $popNames = Pop::orderBy('name')->pluck('name')->filter()->all();$clientZones = Client::whereNotNull('zone')
             ->where('zone', '!=', '')
             ->distinct()
             ->pluck('zone')
             ->all();
 
-        return array_values(array_unique(array_merge($popNames, $clientZones)));
+        return array_values(array_unique(array_merge($popNames,$clientZones)));
     }
 
     protected function generateNextCustomerCode(): string
@@ -210,35 +205,112 @@ class ClientController extends Controller
         $existingCodes = Client::whereNotNull('customer_id')
             ->pluck('customer_id')
             ->map(function ($val) {
-                $clean = preg_replace('/\D+/', '', (string) $val);
+                $clean = preg_replace('/\D+/', '', (string)$val);
 
-                return $clean !== '' ? (int) $clean : 0;
+                return $clean !== '' ? (int)$clean : 0;
             })
-            ->filter(fn ($num) => $num > 0)
+            ->filter(fn ($num) =>$num > 0)
             ->all();
 
         $nextNumber = ! empty($existingCodes) ? (max($existingCodes) + 1) : 1;
 
-        while (Client::where('customer_id', (string) $nextNumber)->exists()) {
-            $nextNumber++;
+        while (Client::where('customer_id', (string) $nextNumber)->exists()) {$nextNumber++;
         }
 
         return (string) $nextNumber;
     }
 
+    /**
+     * Fetch PPP profiles belonging to a specific MikroTik server.
+     */
+    protected function getServerProfiles(?Server $server, ?User $actor = null): array
+    {
+        $profiles = [];
+
+        if ($server) {
+            foreach (['ppp_profiles', 'profiles', 'mikrotik_profiles'] as $attr) {$raw = $server->{$attr} ?? null;
+                if (is_array($raw)) {
+                    foreach ($raw as$item) {
+                        $name = is_array($item) ? ($item['name'] ?? '') : (string)$item;
+                        if (trim($name) !== '') {
+                            $profiles[] = trim($name);
+                        }
+                    }
+                } elseif (is_string($raw) && trim($raw) !== '') {
+                    $decoded = json_decode($raw, true);
+                    if (is_array($decoded)) {
+                        foreach ($decoded as$item) {
+                            $name = is_array($item) ? ($item['name'] ?? '') : (string)$item;
+                            if (trim($name) !== '') {
+                                $profiles[] = trim($name);
+                            }
+                        }
+                    } else {
+                        foreach (explode(',', $raw) as$part) {
+                            if (trim($part) !== '') {
+                                $profiles[] = trim($part);
+                            }
+                        }
+                    }
+                }
+            }
+
+            try {
+                foreach (['getPppProfiles', 'getProfiles', 'listPppProfiles', 'fetchProfiles'] as $method) {
+                    if (method_exists($this->mikroTikService, $method)) {$remote = $this->mikroTikService->{$method}($server,$actor);
+                        if (is_array($remote)) {
+                            foreach ($remote as$item) {
+                                $name = is_array($item) ? ($item['name'] ?? '') : (string)$item;
+                                if (trim($name) !== '') {
+                                    $profiles[] = trim($name);
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+            } catch (Throwable) {
+                // Fallback to DB packages if live query fails
+            }
+
+            $pkgProfiles = Package::where('server_id',$server->id)
+                ->whereNotNull('mikrotik_profile')
+                ->where('mikrotik_profile', '!=', '')
+                ->pluck('mikrotik_profile')
+                ->all();
+            $profiles = array_merge($profiles,$pkgProfiles);
+        }
+
+        if (empty($profiles)) {$allPkgProfiles = Package::whereNotNull('mikrotik_profile')
+                ->where('mikrotik_profile', '!=', '')
+                ->pluck('mikrotik_profile')
+                ->all();
+            $profiles = array_merge($profiles,$allPkgProfiles);
+        }
+
+        return array_values(array_unique(array_filter(array_map('trim', $profiles))));
+    }
+
+    public function serverProfiles(Request $request, Server$server): JsonResponse
+    {
+        return response()->json([
+            'profiles' => $this->getServerProfiles($server,$request->user()),
+        ]);
+    }
+
     protected function checkPppoeSecretExistsInMikroTik(Server $server, string $username, ?User $actor): bool
     {
         if (method_exists($this->mikroTikService, 'secretExists')) {
-            return (bool) $this->mikroTikService->secretExists($server, $username, $actor);
+            return (bool) $this->mikroTikService->secretExists($server, $username,$actor);
         }
 
         if (method_exists($this->mikroTikService, 'pppoeSecretExists')) {
-            return (bool) $this->mikroTikService->pppoeSecretExists($username, $actor);
+            return (bool) $this->mikroTikService->pppoeSecretExists($username,$actor);
         }
 
         try {
             if (method_exists($this->mikroTikService, 'getSecret')) {
-                $secret = $this->mikroTikService->getSecret($username, $actor);
+                $secret =$this->mikroTikService->getSecret($username,$actor);
 
                 return ! empty($secret);
             }
@@ -252,18 +324,20 @@ class ClientController extends Controller
     protected function getActiveCallerIdFromMikroTik(Server $server, string $username, ?User $actor): ?string
     {
         try {
-            if (method_exists($this->mikroTikService, 'getActiveSecretCallerId')) {
-                return $this->mikroTikService->getActiveSecretCallerId($server, $username, $actor);
+            if (method_exists($this->mikroTikService, 'getActiveSecretCallerId')) {$mac = $this->mikroTikService->getActiveSecretCallerId($server, $username,$actor);
+
+                return $mac ? trim((string) $mac) : null;
             }
 
             if (method_exists($this->mikroTikService, 'getActivePppoeClientMac')) {
-                return $this->mikroTikService->getActivePppoeClientMac($username, $actor);
+                $mac =$this->mikroTikService->getActivePppoeClientMac($username,$actor);
+
+                return $mac ? trim((string) $mac) : null;
             }
 
-            if (method_exists($this->mikroTikService, 'runCommand')) {
-                $response = $this->mikroTikService->runCommand($server, '/ppp/active/print where name="'.$username.'"', [], $actor);
+            if (method_exists($this->mikroTikService, 'runCommand')) {$response = $this->mikroTikService->runCommand($server, '/ppp/active/print where name="'.$username.'"', [], $actor);
                 if (is_array($response) && ! empty($response[0]['caller-id'])) {
-                    return (string) $response[0]['caller-id'];
+                    return trim((string) $response[0]['caller-id']);
                 }
             }
         } catch (Throwable) {
@@ -284,21 +358,13 @@ class ClientController extends Controller
             return ['ok' => false, 'reason' => 'Selected server not found'];
         }
 
-        // Check if user already exists
-        if ($this->checkPppoeSecretExistsInMikroTik($server, $client->pppoe_username, $actor)) {
-            $existingCallerId = $this->getActiveCallerIdFromMikroTik($server, $client->pppoe_username, $actor);
-            if ($existingCallerId) {
-                // Customer is active and has a MAC address, update local record
-                $client->update(['mac_address' => $existingCallerId]);
-            }
-
+        if ($this->checkPppoeSecretExistsInMikroTik($server, $client->pppoe_username,$actor)) {
             return ['ok' => false, 'exists' => true, 'reason' => 'User already exists in MikroTik Router'];
         }
 
         $profile = trim((string) ($mikrotikProfile ?: ($package->mikrotik_profile ?: $package->name)));
-        $isActive = strtolower((string) $client->status) === 'active';
+        $isActive = strtolower((string)$client->status) === 'active';
 
-        // Keep caller-id empty initially on push so user connects without MAC limitation
         $secretPayload = [
             'server_id' => $server->id,
             'server' => $server,
@@ -309,7 +375,7 @@ class ClientController extends Controller
             'caller-id' => '',
             'remote_address' => $remoteAddress ?: null,
             'disabled' => $isActive ? 'no' : 'yes',
-            'comment' => "Code:{$client->customer_id} | {$client->name}",
+            'comment' => "Code:{$client->customer_id} \vert{} {$client->name}",
         ];
 
         $candidateMethods = [
@@ -320,16 +386,15 @@ class ClientController extends Controller
             'createClientSecret',
         ];
 
-        foreach ($candidateMethods as $method) {
-            if (method_exists($this->mikroTikService, $method)) {
-                $this->mikroTikService->{$method}($client, $secretPayload, $actor);
+        foreach ($candidateMethods as$method) {
+            if (method_exists($this->mikroTikService, $method)) {$this->mikroTikService->{$method}($client, $secretPayload,$actor);
 
                 return ['ok' => true, 'reason' => ''];
             }
         }
 
         if (method_exists($this->mikroTikService, 'toggleClientSecret')) {
-            $this->mikroTikService->toggleClientSecret($client, $isActive, $actor);
+            $this->mikroTikService->toggleClientSecret($client, $isActive,$actor);
 
             return ['ok' => true, 'reason' => ''];
         }
@@ -337,7 +402,11 @@ class ClientController extends Controller
         return ['ok' => false, 'reason' => 'No PPPoE secret method found in MikroTikService'];
     }
 
-    protected function synchronizeClientMacIfConnected(Client $client, ?User $actor): void
+    /**
+     * Only grabs MAC if the PPPoE line is actively connected in MikroTik.
+     * If not connected, MAC stays empty/null and MikroTik status stays offline/inactive.
+     */
+    protected function syncLiveConnectionState(Client $client, ?User $actor): void
     {
         if (! $client->server_id || empty($client->pppoe_username)) {
             return;
@@ -349,8 +418,30 @@ class ClientController extends Controller
         }
 
         $activeMac = $this->getActiveCallerIdFromMikroTik($server, $client->pppoe_username, $actor);
-        if ($activeMac) {
-            $client->update(['mac_address' => $activeMac]);
+
+        if ($activeMac !== null && $activeMac !== '') {
+            $updates = ['mac_address' => $activeMac];
+            if (Schema::hasColumn('clients', 'mikrotik_status')) {
+                $updates['mikrotik_status'] = 'active';
+            }
+            if (Schema::hasColumn('clients', 'online_status')) {
+                $updates['online_status'] = 'online';
+            }
+            $client->update($updates);
+        } else {
+            $updates = [];
+            if (Schema::hasColumn('clients', 'mac_address')) {
+                $updates['mac_address'] = null;
+            }
+            if (Schema::hasColumn('clients', 'mikrotik_status')) {
+                $updates['mikrotik_status'] = 'offline';
+            }
+            if (Schema::hasColumn('clients', 'online_status')) {
+                $updates['online_status'] = 'offline';
+            }
+            if (! empty($updates)) {
+                $client->update($updates);
+            }
         }
     }
 
@@ -475,12 +566,15 @@ class ClientController extends Controller
         $servers = Server::orderBy('name')->get();
         $employees = $this->getEmployeeOptions();
         $nextCustomerId = $this->generateNextCustomerCode();
-        $mikrotikProfiles = Package::whereNotNull('mikrotik_profile')
-            ->where('mikrotik_profile', '!=', '')
-            ->distinct()
-            ->pluck('mikrotik_profile')
-            ->values()
-            ->all();
+
+        $selectedServer = $servers->first();
+        $serverProfilesById = [];
+        foreach ($servers as $srv) {
+            $serverProfilesById[$srv->id] = $this->getServerProfiles($srv, $request->user());
+        }
+        $mikrotikProfiles = $selectedServer
+            ? ($serverProfilesById[$selectedServer->id] ?? [])
+            : $this->getServerProfiles(null, $request->user());
 
         $prefill = [
             'request_id' => $request->get('request_id'),
@@ -499,6 +593,7 @@ class ClientController extends Controller
             'servers',
             'employees',
             'mikrotikProfiles',
+            'serverProfilesById',
             'nextCustomerId',
             'prefill'
         ));
@@ -514,12 +609,7 @@ class ClientController extends Controller
         $zones = $this->getZoneOptions();
         $servers = Server::orderBy('name')->get();
         $employees = $this->getEmployeeOptions();
-        $mikrotikProfiles = Package::whereNotNull('mikrotik_profile')
-            ->where('mikrotik_profile', '!=', '')
-            ->distinct()
-            ->pluck('mikrotik_profile')
-            ->values()
-            ->all();
+        $mikrotikProfiles = $this->getServerProfiles($client->server, $request->user());
 
         return view('clients.edit', compact(
             'client',
@@ -667,16 +757,14 @@ class ClientController extends Controller
                 );
                 $syncedToServer = $res['ok'];
 
-                if ($syncedToServer && strtolower((string) $client->status) === 'active') {
-                    $this->synchronizeClientMacIfConnected($client, $request->user());
+                if ($syncedToServer) {
+                    $this->syncLiveConnectionState($client, $request->user());
                 }
 
                 if (! $syncedToServer && ! empty($res['reason'])) {
-                    if (! empty($res['exists'])) {
-                        $syncNote = ' (User already exists in MikroTik Router)';
-                    } else {
-                        $syncNote = ' (Server PPPoE sync note: '.$res['reason'].')';
-                    }
+                    $syncNote = ! empty($res['exists'])
+                        ? ' (User already exists in MikroTik Router)'
+                        : ' (Server PPPoE sync note: '.$res['reason'].')';
                 }
             } catch (Throwable $syncError) {
                 $syncNote = ' (Server PPPoE sync note: '.$syncError->getMessage().')';
@@ -763,14 +851,11 @@ class ClientController extends Controller
                     $request->user()
                 );
                 if (! $res['ok'] && ! empty($res['reason'])) {
-                    if (! empty($res['exists'])) {
-                        $syncNote = ' (User already exists in MikroTik Router)';
-                    } else {
-                        $syncNote = ' (MikroTik sync note: '.$res['reason'].')';
-                    }
-                } elseif ($res['ok'] && strtolower((string) $client->status) === 'active') {
-                    $this->synchronizeClientMacIfConnected($client, $request->user());
+                    $syncNote = ! empty($res['exists'])
+                        ? ' (User already exists in MikroTik Router)'
+                        : ' (MikroTik sync note: '.$res['reason'].')';
                 }
+                $this->syncLiveConnectionState($client, $request->user());
             } catch (Throwable) {
                 // Ignore MikroTik sync error during update
             }
