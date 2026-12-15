@@ -83,6 +83,11 @@ class RolePermissionSeeder extends Seeder
                     'tickets.view', 'tickets.manage', 'pops.manage', 'tasks.view',
                 ],
             ],
+            'pop_user' => [
+                'display_name' => 'POP User',
+                'description' => 'POP / Reseller operator scoped to assigned POP and configured POP permissions.',
+                'permissions' => ['dashboard.view'],
+            ],
             'customer' => [
                 'display_name' => 'Customer',
                 'description' => 'Access personal customer portal for package, invoices, payments, and support tickets.',

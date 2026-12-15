@@ -223,11 +223,21 @@ class BillingService
                 'status' => $newStatus,
             ]);
 
+            $pop = $lockedInvoice->client?->pop;
+            $split = $pop ? app(TariffService::class)->calculateCommissionSplit($pop, $amount) : null;
+
             ActivityLogger::log(
                 'payment.recorded',
                 "Recorded payment {$payment->receipt_number} of ৳{$amount} on {$lockedInvoice->invoice_number} via {$payment->payment_method}",
                 $payment,
-                ['invoice_id' => $lockedInvoice->id, 'amount' => $amount],
+                array_filter([
+                    'invoice_id' => $lockedInvoice->id,
+                    'amount' => $amount,
+                    'pop_id' => $pop?->id,
+                    'commission_percent' => $split['commission_percent'] ?? null,
+                    'pop_share' => $split['pop_share'] ?? null,
+                    'admin_share' => $split['admin_share'] ?? null,
+                ], fn ($v) => $v !== null),
                 $receiver
             );
 

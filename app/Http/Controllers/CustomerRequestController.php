@@ -8,17 +8,28 @@ use App\Models\Pop;
 use App\Models\Server;
 use App\Services\ActivityLogger;
 use App\Services\ClientService;
+use App\Services\TariffService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class CustomerRequestController extends Controller
 {
-    public function __construct(protected ClientService $clientService) {}
+    public function __construct(
+        protected ClientService $clientService,
+        protected TariffService $tariffService
+    ) {}
 
     public function index(Request $request): View
     {
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+
         $query = CustomerRequest::with(['pop', 'package', 'reviewer', 'convertedClient']);
+        if ($isPopUser) {
+            $query->where('pop_id', $activePop?->id ?? 0);
+        }
         if ($status = $request->string('status')->toString()) {
             $query->where('status', $status);
         }
@@ -32,17 +43,27 @@ class CustomerRequestController extends Controller
         }
 
         $requests = $query->latest()->paginate(15)->withQueryString();
-        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
-        $pops = Pop::orderBy('name')->get();
-        $servers = Server::where('is_enabled', true)->orderBy('name')->get();
+        $packages = $isPopUser
+            ? $this->tariffService->getPackagesForPop($activePop)
+            : Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
+        $servers = Server::where('is_enabled', true)
+            ->when($isPopUser, fn ($q) => $q->where('pop_id', $activePop?->id ?? 0))
+            ->orderBy('name')->get();
 
         return view('requests.index', compact('requests', 'packages', 'pops', 'servers'));
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
-        $pops = Pop::orderBy('name')->get();
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+
+        $packages = $isPopUser
+            ? $this->tariffService->getPackagesForPop($activePop)
+            : Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
 
         return view('requests.create', compact('packages', 'pops'));
     }
@@ -62,6 +83,10 @@ class CustomerRequestController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        if ($request->user()?->isPopUser()) {
+            $data['pop_id'] = $request->user()->activePop()?->id;
+        }
+
         $count = (CustomerRequest::max('id') ?? 0) + 1;
         $prefix = 'REQ-'.now()->format('Y').'-';
         while (CustomerRequest::where('request_number', $prefix.str_pad((string) $count, 3, '0', STR_PAD_LEFT))->exists()) {
@@ -78,6 +103,10 @@ class CustomerRequestController extends Controller
 
     public function approve(Request $request, CustomerRequest $customerRequest): RedirectResponse
     {
+        if ($request->user()?->isPopUser() && (int) $customerRequest->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+            abort(403, 'Unauthorized connection request.');
+        }
+
         if ($customerRequest->status !== 'pending') {
             return back()->with('error', 'Only pending requests can be approved.');
         }
@@ -91,6 +120,10 @@ class CustomerRequestController extends Controller
             'create_portal_account' => ['nullable', 'boolean'],
         ]);
 
+        if ($request->user()?->isPopUser()) {
+            $extra['pop_id'] = $request->user()->activePop()?->id;
+        }
+
         $client = $this->clientService->approveRequest($customerRequest, $extra, $request->user());
 
         return redirect()->route('clients.show', $client)
@@ -99,6 +132,9 @@ class CustomerRequestController extends Controller
 
     public function reject(Request $request, CustomerRequest $customerRequest): RedirectResponse
     {
+        if ($request->user()?->isPopUser() && (int) $customerRequest->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+            abort(403, 'Unauthorized connection request.');
+        }
         if ($customerRequest->status !== 'pending') {
             return back()->with('error', 'Only pending requests can be rejected.');
         }

@@ -8,10 +8,14 @@ use App\Models\Package;
 use App\Models\Pop;
 use App\Models\Role;
 use App\Models\Server;
+use App\Models\Setting;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\BillingService;
 use App\Services\MikroTikService;
+use App\Services\TariffService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -28,7 +33,8 @@ class ClientController extends Controller
 {
     public function __construct(
         protected BillingService $billingService,
-        protected MikroTikService $mikroTikService
+        protected MikroTikService $mikroTikService,
+        protected TariffService $tariffService
     ) {}
 
     protected function isAdminUser(?User $user): bool
@@ -81,6 +87,12 @@ class ClientController extends Controller
             return $query;
         }
 
+        if ($user?->isPopUser()) {
+            $popId = $user->activePop()?->id;
+
+            return $popId ? $query->where('pop_id', $popId) : $query->whereRaw('1 = 0');
+        }
+
         $employeeId = $this->resolveLoggedInEmployeeId($user);
 
         if (! $employeeId) {
@@ -93,6 +105,15 @@ class ClientController extends Controller
     protected function ensureEmployeeAccess(?User $user, Client $client): void
     {
         if ($this->isAdminUser($user)) {
+            return;
+        }
+
+        if ($user?->isPopUser()) {
+            $popId = $user->activePop()?->id;
+            if (! $popId || (int) $client->pop_id !== (int) $popId) {
+                abort(403, 'You are not authorized to view or modify clients outside your POP.');
+            }
+
             return;
         }
 
@@ -411,7 +432,7 @@ class ClientController extends Controller
             'server_id' => $server->id,
             'server' => $server,
             'name' => $client->pppoe_username,
-            'password' => $client->pppoe_password,
+            'password' => $client->pppoe_password_encrypted ?: '123456',
             'service' => 'pppoe',
             'profile' => $profile,
             'caller-id' => '',
@@ -508,8 +529,16 @@ class ClientController extends Controller
         $baseQuery = $this->applyClientVisibilityScope(Client::query(), $currentUser);
 
         $query = (clone $baseQuery)
-            ->with(['user', 'package', 'pop', 'server'])
-            ->where('status', '!=', 'left');
+            ->with(['user', 'package', 'pop', 'server']);
+
+        $status = $request->string('status')->toString();
+        if ($status === 'waiver') {
+            $query->where('status', '!=', 'left')->where('is_waiver', true);
+        } elseif ($status !== '') {
+            $query->where('status', $status);
+        } else {
+            $query->where('status', '!=', 'left');
+        }
 
         if ($search = $request->string('search')->trim()->toString()) {
             $query->where(function ($q) use ($search) {
@@ -519,10 +548,6 @@ class ClientController extends Controller
                     ->orWhere('pppoe_username', 'like', "%{$search}%")
                     ->orWhere('zone', 'like', "%{$search}%");
             });
-        }
-
-        if ($status = $request->string('status')->toString()) {
-            $query->where('status', $status);
         }
 
         if ($zone = $request->string('zone')->toString()) {
@@ -539,6 +564,14 @@ class ClientController extends Controller
 
         if ($popId = $request->string('pop_id')->toString()) {
             $query->where('pop_id', $popId);
+        }
+
+        if ($connType = $request->string('connection_type')->toString()) {
+            $query->where('connection_type', $connType);
+        }
+
+        if ($techId = $request->string('assigned_technician_id')->toString()) {
+            $query->where('assigned_technician_id', $techId);
         }
 
         $exportType = $request->get('export');
@@ -594,10 +627,15 @@ class ClientController extends Controller
             'total_clients' => (clone $baseQuery)->count(),
         ];
 
-        $clients = $query->latest('id')->paginate(25)->withQueryString();
-        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
-        $servers = Server::orderBy('name')->get();
-        $pops = Pop::orderBy('name')->get();
+        $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100], true) ? (int) $request->get('per_page') : 25;
+        $clients = $query->latest('id')->paginate($perPage)->withQueryString();
+        $isPopUser = $currentUser?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $currentUser->activePop() : null;
+        $packages = $isPopUser
+            ? $this->tariffService->getPackagesForPop($activePop)
+            : Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $servers = Server::when($isPopUser && $activePop?->server_id, fn ($q) => $q->where('id', $activePop->server_id))->orderBy('name')->get();
+        $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
         $employees = $this->getEmployeeOptions();
         $zones = $this->getZoneOptions();
 
@@ -618,10 +656,24 @@ class ClientController extends Controller
 
     public function create(Request $request): View
     {
-        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
-        $pops = Pop::orderBy('name')->get();
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+
+        $packages = $isPopUser
+            ? $this->tariffService->getPackagesForPop($activePop)
+            : Package::where('status', 'active')->orderBy('monthly_price')->get();
+
+        // Expose effective tariff price on each package for the form dropdown
+        if ($isPopUser) {
+            $packages->each(function (Package $pkg) {
+                $pkg->monthly_price = $pkg->getAttribute('effective_price') ?? $pkg->monthly_price;
+            });
+        }
+
+        $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
         $zones = $this->getZoneOptions();
-        $servers = Server::orderBy('name')->get();
+        $servers = Server::when($isPopUser && $activePop?->server_id, fn ($q) => $q->where('id', $activePop->server_id))->orderBy('name')->get();
         $employees = $this->getEmployeeOptions();
         $nextCustomerId = $this->generateNextCustomerCode();
 
@@ -653,12 +705,24 @@ class ClientController extends Controller
             'package_id' => $request->get('package_id'),
         ];
 
+        $distRow = Setting::where('key', 'config_list_district')->first();
+        $districts = $distRow && $distRow->value ? (json_decode($distRow->value, true) ?: []) : [
+            ['name' => 'Dhaka'], ['name' => 'Gazipur'], ['name' => 'Narayanganj'], ['name' => 'Chattogram'],
+        ];
+        $upzRow = Setting::where('key', 'config_list_upazila')->first();
+        $upazilas = $upzRow && $upzRow->value ? (json_decode($upzRow->value, true) ?: []) : [
+            ['name' => 'Mirpur', 'code' => 'Dhaka'], ['name' => 'Uttara', 'code' => 'Dhaka'],
+            ['name' => 'Dhanmondi', 'code' => 'Dhaka'], ['name' => 'Mohammadpur', 'code' => 'Dhaka'],
+        ];
+
         return view('clients.create', compact(
             'packages',
             'pops',
             'zones',
             'servers',
             'employees',
+            'districts',
+            'upazilas',
             'mikrotikProfiles',
             'serverProfilesById',
             'nextCustomerId',
@@ -666,16 +730,41 @@ class ClientController extends Controller
         ));
     }
 
+    public function show(Request $request, Client $client): View
+    {
+        $this->ensureEmployeeAccess($request->user(), $client);
+        $client->load([
+            'user',
+            'package',
+            'pop',
+            'server',
+            'assignedTechnician',
+            'subscriptions.package',
+            'invoices',
+            'payments.receiver',
+            'tickets.category',
+        ]);
+
+        return view('clients.show', compact('client'));
+    }
+
     public function edit(Request $request, Client $client): View
     {
         $this->ensureEmployeeAccess($request->user(), $client);
 
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : $client->pop;
+
         $client->load(['user', 'package', 'pop', 'server']);
-        $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
-        $pops = Pop::orderBy('name')->get();
+        $packages = ($isPopUser || $activePop)
+            ? $this->tariffService->getPackagesForPop($activePop)
+            : Package::where('status', 'active')->orderBy('monthly_price')->get();
+        $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
         $zones = $this->getZoneOptions();
         $servers = Server::orderBy('name')->get();
         $employees = $this->getEmployeeOptions();
+        $technicians = $employees;
         $mikrotikProfiles = $this->getServerProfiles($client->server, $request->user());
 
         return view('clients.edit', compact(
@@ -685,6 +774,7 @@ class ClientController extends Controller
             'zones',
             'servers',
             'employees',
+            'technicians',
             'mikrotikProfiles'
         ));
     }
@@ -692,7 +782,7 @@ class ClientController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'customer_id' => ['nullable', 'string', 'max:50'],
+            'customer_id' => ['nullable', 'string', 'max:50', 'unique:clients,customer_id'],
             'name' => ['required', 'string', 'max:150'],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:150'],
@@ -702,16 +792,18 @@ class ClientController extends Controller
             'server_id' => ['nullable'],
             'connection_type' => ['required', 'string', 'max:50'],
             'remote_address' => ['nullable', 'string', 'max:60'],
+            'ip_address' => ['nullable', 'ip'],
+            'mac_address' => ['nullable', 'string', 'max:30'],
             'pop_id' => ['nullable'],
             'sub_zone' => ['nullable', 'string', 'max:120'],
             'zone' => ['nullable', 'string', 'max:120'],
-            'package_id' => ['required', 'exists:packages,id'],
+            'package_id' => ['nullable', 'exists:packages,id'],
             'mikrotik_profile' => ['nullable', 'string', 'max:120'],
-            'status' => ['required', 'string', 'max:30'],
-            'pppoe_username' => ['required', 'string', 'max:120'],
-            'pppoe_password' => ['required', 'string', 'max:120'],
+            'status' => ['required', Rule::in(['active', 'inactive', 'suspended', 'pending', 'left'])],
+            'pppoe_username' => ['nullable', 'string', 'max:120', 'unique:clients,pppoe_username'],
+            'pppoe_password' => ['nullable', 'string', 'max:120'],
             'installation_date' => ['nullable', 'date'],
-            'monthly_fee' => ['required', 'numeric', 'min:0'],
+            'monthly_fee' => ['nullable', 'numeric', 'min:0'],
             'subscription_start_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
             'is_waiver' => ['nullable', 'boolean'],
@@ -721,12 +813,14 @@ class ClientController extends Controller
         $syncedToServer = false;
         $syncNote = '';
         $client = null;
+        $package = null;
 
         try {
             DB::beginTransaction();
 
-            $package = Package::findOrFail($data['package_id']);
-            $customerCode = $this->generateNextCustomerCode();
+            $package = ! empty($data['package_id']) ? Package::findOrFail($data['package_id']) : null;
+            $customerCode = ! empty($data['customer_id']) ? trim((string) $data['customer_id']) : $this->generateNextCustomerCode();
+            $pppoePassword = ! empty($data['pppoe_password']) ? $data['pppoe_password'] : '123456';
 
             $user = null;
             if (! empty($data['email'])) {
@@ -734,7 +828,7 @@ class ClientController extends Controller
             }
 
             if (! $user) {
-                $baseUsername = Str::slug($data['pppoe_username'] ?: ('client-'.$customerCode), '-');
+                $baseUsername = Str::slug(($data['pppoe_username'] ?? '') ?: ('client-'.$customerCode), '-');
                 $username = $baseUsername !== '' ? $baseUsername : Str::lower(Str::random(8));
                 if (User::where('username', $username)->exists()) {
                     $username .= '-'.Str::lower(Str::random(3));
@@ -747,8 +841,8 @@ class ClientController extends Controller
                     'role_id' => $customerRoleId,
                     'name' => $data['name'],
                     'username' => $username,
-                    'email' => $data['email'] ?: ($username.'@client.local'),
-                    'password' => Hash::make($data['pppoe_password']),
+                    'email' => ! empty($data['email']) ? $data['email'] : ($username.'@client.local'),
+                    'password' => Hash::make($pppoePassword),
                     'status' => $data['status'] === 'active' ? 'active' : 'inactive',
                 ]);
             }
@@ -758,13 +852,15 @@ class ClientController extends Controller
                 $serverId = (int) $data['server_id'];
             }
 
-            $pop = (! empty($data['pop_id']) and is_numeric($data['pop_id'])) ? Pop::find((int) $data['pop_id']) : null;
-            if (! $pop and ! empty($data['zone'])) {
+            $pop = $request->user()?->isPopUser()
+                ? $request->user()->activePop()
+                : ((! empty($data['pop_id']) and is_numeric($data['pop_id'])) ? Pop::find((int) $data['pop_id']) : null);
+            if (! $pop and ! empty($data['zone']) and ! $request->user()?->isPopUser()) {
                 $pop = Pop::where('name', $data['zone'])->first();
             }
             $subZoneLabel = $data['sub_zone'] ?? ((! empty($data['pop_id']) and ! is_numeric($data['pop_id'])) ? $data['pop_id'] : null);
-            $zoneName = $data['zone'] ?: ($pop?->name ?? 'General');
-            $areaName = $data['area'] ?? $subZoneLabel;
+            $zoneName = ! empty($data['zone']) ? $data['zone'] : ($pop?->name ?? 'General');
+            $areaName = $data['area'] ?? ($subZoneLabel ?: $zoneName);
 
             $rawTechId = $data['assigned_technician_id'] ?? null;
             if (empty($rawTechId) and ! $this->isAdminUser($request->user())) {
@@ -774,6 +870,11 @@ class ClientController extends Controller
 
             $rawPhone = isset($data['phone']) ? trim((string) $data['phone']) : '';
             $phoneValue = $rawPhone !== '' ? $rawPhone : '01700000000';
+            $tariffTerms = $package ? $this->tariffService->resolvePackageForPop($pop, $package) : null;
+            $monthlyFee = array_key_exists('monthly_fee', $data) && $data['monthly_fee'] !== null && $data['monthly_fee'] !== ''
+                ? ($request->user()?->isPopUser() && $tariffTerms ? $tariffTerms['price'] : $data['monthly_fee'])
+                : ($tariffTerms['price'] ?? ($package?->monthly_price ?? 0));
+            $validityDays = $tariffTerms['validity_days'] ?? ($package?->validity_days ?: 30);
 
             $client = Client::create([
                 'user_id' => $user->id,
@@ -783,21 +884,39 @@ class ClientController extends Controller
                 'email' => $data['email'] ?? $user->email,
                 'nid_number' => $data['nid_number'] ?? null,
                 'area' => $areaName,
-                'address' => $data['address'] ?? null,
+                'address' => $data['address'] ?? $areaName,
                 'server_id' => $serverId,
                 'connection_type' => $data['connection_type'],
                 'pop_id' => $pop?->id,
                 'zone' => $zoneName,
-                'package_id' => $package->id,
-                'status' => $data['status'] === 'active' ? 'active' : 'suspended',
-                'pppoe_username' => $data['pppoe_username'],
-                'pppoe_password' => $data['pppoe_password'],
+                'package_id' => $package?->id,
+                'status' => $data['status'],
+                'pppoe_username' => $data['pppoe_username'] ?? null,
+                'pppoe_password_encrypted' => $pppoePassword,
+                'ip_address' => $data['ip_address'] ?? ($data['remote_address'] ?? null),
+                'mac_address' => $data['mac_address'] ?? null,
                 'installation_date' => $data['installation_date'] ?? now()->toDateString(),
-                'monthly_fee' => $data['monthly_fee'],
-                'is_waiver' => (bool) ($data['is_waiver'] ?? false),
+                'subscription_start_date' => $data['subscription_start_date'] ?? now()->toDateString(),
+                'monthly_fee' => $monthlyFee,
+                'is_waiver' => $request->boolean('is_waiver'),
                 'assigned_technician_id' => $technicianId,
                 'notes' => $data['notes'] ?? null,
             ]);
+
+            if ($package && in_array($client->status, ['active', 'pending'], true)) {
+                $startDate = Carbon::parse($client->subscription_start_date ?? now());
+                Subscription::create([
+                    'client_id' => $client->id,
+                    'package_id' => $package->id,
+                    'start_date' => $startDate->toDateString(),
+                    'expiry_date' => $startDate->copy()->addDays($validityDays)->toDateString(),
+                    'billing_cycle' => 'monthly',
+                    'agreed_price' => $monthlyFee,
+                    'status' => $client->status === 'active' ? 'active' : 'suspended',
+                    'auto_renew' => true,
+                    'created_by' => $request->user()?->id,
+                ]);
+            }
 
             try {
                 $this->billingService->generateMonthlyInvoices(now()->format('Y-m'), $client->id, $request->user());
@@ -814,7 +933,7 @@ class ClientController extends Controller
             return back()->withInput()->with('error', $e->getMessage());
         }
 
-        if ($client and $client->server_id and strcasecmp($client->connection_type, 'PPPoE') === 0) {
+        if ($client and $package and $client->server_id and strcasecmp($client->connection_type, 'PPPoE') === 0 and ! empty($client->pppoe_username)) {
             try {
                 $res = $this->pushPppoeSecretToMikroTik(
                     $client,
@@ -850,6 +969,7 @@ class ClientController extends Controller
         $this->ensureEmployeeAccess($request->user(), $client);
 
         $data = $request->validate([
+            'customer_id' => ['nullable', 'string', 'max:50', Rule::unique('clients', 'customer_id')->ignore($client->id)],
             'name' => ['required', 'string', 'max:150'],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:150'],
@@ -859,27 +979,35 @@ class ClientController extends Controller
             'server_id' => ['nullable'],
             'connection_type' => ['nullable', 'string', 'max:50'],
             'remote_address' => ['nullable', 'string', 'max:60'],
+            'ip_address' => ['nullable', 'ip'],
+            'mac_address' => ['nullable', 'string', 'max:30'],
             'pop_id' => ['nullable'],
             'sub_zone' => ['nullable', 'string', 'max:120'],
             'zone' => ['nullable', 'string', 'max:120'],
             'package_id' => ['nullable', 'exists:packages,id'],
             'mikrotik_profile' => ['nullable', 'string', 'max:120'],
-            'status' => ['nullable', 'string', 'max:30'],
-            'pppoe_username' => ['nullable', 'string', 'max:120'],
+            'status' => ['nullable', Rule::in(['active', 'inactive', 'suspended', 'pending', 'left'])],
+            'pppoe_username' => ['nullable', 'string', 'max:120', Rule::unique('clients', 'pppoe_username')->ignore($client->id)],
             'pppoe_password' => ['nullable', 'string', 'max:120'],
             'monthly_fee' => ['nullable', 'numeric', 'min:0'],
+            'is_waiver' => ['nullable', 'boolean'],
+            'left_reason' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:500'],
             'assigned_technician_id' => ['nullable'],
         ]);
 
         $serverId = $client->server_id;
-        if (! empty($data['server_id']) and is_numeric($data['server_id']) and Server::whereKey((int) $data['server_id'])->exists()) {
-            $serverId = (int) $data['server_id'];
+        if (array_key_exists('server_id', $data)) {
+            $serverId = (! empty($data['server_id']) and is_numeric($data['server_id']) and Server::whereKey((int) $data['server_id'])->exists())
+                ? (int) $data['server_id']
+                : null;
         }
 
         $popId = $client->pop_id;
-        if (! empty($data['pop_id']) and is_numeric($data['pop_id']) and Pop::whereKey((int) $data['pop_id'])->exists()) {
-            $popId = (int) $data['pop_id'];
+        if (array_key_exists('pop_id', $data)) {
+            $popId = (! empty($data['pop_id']) and is_numeric($data['pop_id']) and Pop::whereKey((int) $data['pop_id'])->exists())
+                ? (int) $data['pop_id']
+                : null;
         }
 
         $technicianId = array_key_exists('assigned_technician_id', $data)
@@ -888,8 +1016,10 @@ class ClientController extends Controller
 
         $rawPhone = isset($data['phone']) ? trim((string) $data['phone']) : '';
         $phoneValue = $rawPhone !== '' ? $rawPhone : ($client->phone ?: '01700000000');
+        $newStatus = $data['status'] ?? $client->status;
 
-        $client->update([
+        $updates = [
+            'customer_id' => ! empty($data['customer_id']) ? trim((string) $data['customer_id']) : $client->customer_id,
             'name' => $data['name'],
             'phone' => $phoneValue,
             'email' => $data['email'] ?? $client->email,
@@ -900,17 +1030,27 @@ class ClientController extends Controller
             'connection_type' => $data['connection_type'] ?? $client->connection_type,
             'pop_id' => $popId,
             'zone' => $data['zone'] ?? $client->zone,
-            'package_id' => $data['package_id'] ?? $client->package_id,
-            'status' => $data['status'] ?? $client->status,
-            'pppoe_username' => $data['pppoe_username'] ?? $client->pppoe_username,
-            'pppoe_password' => $data['pppoe_password'] ?? $client->pppoe_password,
+            'package_id' => array_key_exists('package_id', $data) ? $data['package_id'] : $client->package_id,
+            'status' => $newStatus,
+            'pppoe_username' => array_key_exists('pppoe_username', $data) ? $data['pppoe_username'] : $client->pppoe_username,
+            'ip_address' => array_key_exists('ip_address', $data) ? $data['ip_address'] : $client->ip_address,
+            'mac_address' => array_key_exists('mac_address', $data) ? $data['mac_address'] : $client->mac_address,
             'monthly_fee' => $data['monthly_fee'] ?? $client->monthly_fee,
+            'is_waiver' => $request->boolean('is_waiver'),
             'assigned_technician_id' => $technicianId,
+            'left_reason' => $data['left_reason'] ?? $client->left_reason,
+            'left_at' => $newStatus === 'left' ? ($client->left_at ?? now()->toDateString()) : null,
             'notes' => $data['notes'] ?? $client->notes,
-        ]);
+        ];
+
+        if (! empty($data['pppoe_password'])) {
+            $updates['pppoe_password_encrypted'] = $data['pppoe_password'];
+        }
+
+        $client->update($updates);
 
         $syncNote = '';
-        if ($client->server_id and strcasecmp((string) $client->connection_type, 'PPPoE') === 0 and $client->package) {
+        if ($client->server_id and strcasecmp((string) $client->connection_type, 'PPPoE') === 0 and $client->package and ! empty($client->pppoe_username)) {
             try {
                 $res = $this->pushPppoeSecretToMikroTik(
                     $client,
@@ -941,10 +1081,21 @@ class ClientController extends Controller
         $this->ensureEmployeeAccess($request->user(), $client);
 
         $name = $client->name;
-        ActivityLogger::log('client.deleted', "Deleted client {$name} (Code #{$client->customer_id})", $client);
-        $client->delete();
+        $client->update([
+            'status' => 'left',
+            'left_at' => $client->left_at ?? now()->toDateString(),
+            'left_reason' => $request->input('left_reason', $client->left_reason ?: 'Marked as left by staff'),
+        ]);
+
+        $client->subscriptions()->where('status', 'active')->update(['status' => 'cancelled']);
+        $client->user?->update(['status' => 'inactive']);
+        if ($client->server_id && ! empty($client->pppoe_username)) {
+            $this->mikroTikService->toggleClientSecret($client, false, $request->user());
+        }
+
+        ActivityLogger::log('client.left', "Moved client {$name} (Code #{$client->customer_id}) to Left status", $client);
 
         return redirect()->route('clients.index')
-            ->with('success', "Client {$name} removed successfully.");
+            ->with('success', "Client {$name} moved to Left Clients.");
     }
 }

@@ -9,42 +9,97 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Pop;
 use App\Models\SupportTicket;
+use App\Services\TariffService;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function index(): View
+    public function __construct(protected TariffService $tariffService) {}
+
+    public function index(Request $request): View
     {
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+        $popId = $activePop?->id;
+
         $now = now();
-        $monthStart =$now->copy()->startOfMonth();
-        $monthEnd =$now->copy()->endOfMonth();
-        $currentYm =$now->format('Y-m');
+        $monthStart = $now->copy()->startOfMonth();
+        $monthEnd = $now->copy()->endOfMonth();
+        $currentYm = $now->format('Y-m');
 
-        // Part 1: Client & POP Summary Stats (20 Cards)
-        $totalClients = Client::count();$runningClients = Client::where('status', '!=', 'left')->count();
-        $inactiveClients = Client::where('status', 'inactive')->count();$waiverClients = Client::where('is_waiver', true)->orWhere('monthly_fee', '<=', 0)->count();
+        $clientBase = fn () => Client::when($isPopUser, fn ($q) => $q->where('pop_id', $popId ?? 0));
+        $invoiceBase = fn () => Invoice::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId ?? 0)));
+        $paymentBase = fn () => Payment::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId ?? 0)));
+        $ticketBase = fn () => SupportTicket::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId ?? 0)));
+        $employeeBase = fn () => Employee::when($isPopUser, fn ($q) => $q->where('pop_id', $popId ?? 0));
+        $taskBase = fn () => EmployeeTask::when($isPopUser, fn ($q) => $q->whereHas('employee', fn ($eq) => $eq->where('pop_id', $popId ?? 0)));
 
-        $newClients = Client::whereBetween('created_at', [$monthStart, $monthEnd])->count();$renewedClients = Client::where('status', 'active')->whereBetween('updated_at', [$monthStart,$monthEnd])->count();
-        $deactivatedClients = Client::whereIn('status', ['inactive', 'suspended'])->whereBetween('updated_at', [$monthStart, $monthEnd])->count();$leftClients = Client::where('status', 'left')->count();
+        // Part 1: Client & POP Summary Stats
+        $totalClients = $clientBase()->count();
+        $runningClients = $clientBase()->where('status', '!=', 'left')->count();
+        $inactiveClients = $clientBase()->where('status', 'inactive')->count();
+        $waiverClients = $clientBase()->where(function ($q) {
+            $q->where('is_waiver', true)->orWhere('monthly_fee', '<=', 0);
+        })->count();
 
-        $billingClients = Invoice::where('billing_month', $currentYm)->distinct('client_id')->count('client_id');$paidClients = Invoice::where('billing_month', $currentYm)->where('status', 'paid')->distinct('client_id')->count('client_id');$partiallyPaid = Invoice::where('billing_month', $currentYm)->where('status', 'partial')->distinct('client_id')->count('client_id');$unpaidClients = Invoice::whereIn('status', ['unpaid', 'overdue'])->distinct('client_id')->count('client_id');
+        $newClients = $clientBase()->whereBetween('created_at', [$monthStart, $monthEnd])->count();
+        $renewedClients = $clientBase()->where('status', 'active')->whereBetween('updated_at', [$monthStart, $monthEnd])->count();
+        $deactivatedClients = $clientBase()->whereIn('status', ['inactive', 'suspended'])->whereBetween('updated_at', [$monthStart, $monthEnd])->count();
+        $leftClients = $clientBase()->where('status', 'left')->count();
 
-        $onlineClients = Client::where('status', 'active')->count();$blockedClients = Client::where('status', 'suspended')->count();
-        $billDateExpire = Invoice::where('status', 'overdue')->count();$unpaidExtension = Invoice::where('status', 'partial')->count();
+        $billingClients = $invoiceBase()->where('billing_month', $currentYm)->distinct('client_id')->count('client_id');
+        $paidClients = $invoiceBase()->where('billing_month', $currentYm)->where('status', 'paid')->distinct('client_id')->count('client_id');
+        $partiallyPaid = $invoiceBase()->where('billing_month', $currentYm)->where('status', 'partial')->distinct('client_id')->count('client_id');
+        $unpaidClients = $invoiceBase()->whereIn('status', ['unpaid', 'overdue'])->distinct('client_id')->count('client_id');
 
-        $totalPops = Pop::count();$totalPopClients = Client::whereNotNull('pop_id')->count();
-        $enabledPopClients = Client::whereNotNull('pop_id')->where('status', 'active')->count();$disabledPopClients = Client::whereNotNull('pop_id')->where('status', '!=', 'active')->count();
+        $onlineClients = $clientBase()->where('status', 'active')->count();
+        $blockedClients = $clientBase()->where('status', 'suspended')->count();
+        $billDateExpire = $invoiceBase()->where('status', 'overdue')->count();
+        $unpaidExtension = $invoiceBase()->where('status', 'partial')->count();
 
-        // Ticket & Task Cards (4 Cards)
-        $pendingTickets = SupportTicket::whereIn('status', ['open', 'pending'])->count();$processingTickets = SupportTicket::where('status', 'in_progress')->count();
-        $pendingTasks = EmployeeTask::where('status', 'pending')->count();$processingTasks = EmployeeTask::where('status', 'in_progress')->count();
+        $totalPops = $isPopUser ? ($activePop ? 1 : 0) : Pop::count();
+        $totalPopClients = $isPopUser ? $totalClients : Client::whereNotNull('pop_id')->count();
+        $enabledPopClients = $isPopUser ? $onlineClients : Client::whereNotNull('pop_id')->where('status', 'active')->count();
+        $disabledPopClients = $isPopUser
+            ? $clientBase()->where('status', '!=', 'active')->count()
+            : Client::whereNotNull('pop_id')->where('status', '!=', 'active')->count();
 
-        // Part 3: Financial & Accounts Stats (20 Cards)
-        $monthlyBill = (float) Invoice::where('billing_month',$currentYm)->sum('total_amount');
-        if ($monthlyBill <= 0) {$monthlyBill = (float) Client::where('status', 'active')->sum('monthly_fee');
+        // Ticket & Task Cards
+        $pendingTickets = $ticketBase()->whereIn('status', ['open', 'pending'])->count();
+        $processingTickets = $ticketBase()->where('status', 'in_progress')->count();
+        $pendingTasks = $taskBase()->where('status', 'pending')->count();
+        $processingTasks = $taskBase()->where('status', 'in_progress')->count();
+
+        // Part 3: Financial & Accounts Stats
+        $monthlyBill = (float) $invoiceBase()->where('billing_month', $currentYm)->sum('total_amount');
+        if ($monthlyBill <= 0) {
+            $monthlyBill = (float) $clientBase()->where('status', 'active')->sum('monthly_fee');
         }
-        $collectedBill = (float) Payment::whereBetween('payment_date', [$monthStart, $monthEnd])->sum('amount');$discountAmount = (float) Invoice::where('billing_month', $currentYm)->sum('discount_amount');$totalDue = (float) Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount');
-        $paidSalary = (float) Employee::where('status', 'active')->sum('salary');$cashOnHand = (float) Payment::sum('amount');
+        $collectedBill = (float) $paymentBase()->whereBetween('payment_date', [$monthStart, $monthEnd])->sum('amount');
+        $discountAmount = (float) $invoiceBase()->where('billing_month', $currentYm)->sum('discount');
+        $totalDue = (float) $invoiceBase()->whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount');
+        $paidSalary = (float) $employeeBase()->where('status', 'active')->sum('salary');
+        $cashOnHand = (float) $paymentBase()->sum('amount');
+
+        $popSummary = null;
+        if ($isPopUser && $activePop) {
+            $split = $this->tariffService->calculateCommissionSplit($activePop, $collectedBill);
+            $allTimeSplit = $this->tariffService->calculateCommissionSplit($activePop, $cashOnHand);
+            $popSummary = [
+                'pop' => $activePop,
+                'tariff' => $this->tariffService->findTariff($activePop->tariff_name),
+                'commission_percent' => $split['commission_percent'],
+                'monthly_collected' => $collectedBill,
+                'monthly_pop_share' => $split['pop_share'],
+                'monthly_admin_share' => $split['admin_share'],
+                'total_collected' => $cashOnHand,
+                'total_pop_share' => $allTimeSplit['pop_share'],
+                'total_admin_share' => $allTimeSplit['admin_share'],
+                'wallet_balance' => (float) $activePop->wallet_balance,
+            ];
+        }
 
         $stats = [
             'total_clients' => $totalClients,
@@ -79,43 +134,52 @@ class DashboardController extends Controller
             'cash_on_hand' => $cashOnHand,
         ];
 
-        // Donut Charts Data (Zone, Sub-Zone, Monthly Problem Occurrence)
-        $popsList = Pop::withCount('clients')->take(4)->get();
-        $zoneLabels =$popsList->pluck('name')->toArray();
-        $zoneData =$popsList->pluck('clients_count')->map(fn ($v) => max(1, (int)$v))->toArray();
+        // Donut Charts Data
+        $popsList = Pop::when($isPopUser, fn ($q) => $q->where('id', $popId ?? 0))
+            ->withCount('clients')
+            ->take(4)
+            ->get();
+        $zoneLabels = $popsList->pluck('name')->toArray();
+        $zoneData = $popsList->pluck('clients_count')->map(fn ($v) => max(1, (int) $v))->toArray();
         if (empty($zoneLabels)) {
-            $zoneLabels = ['MIRPUR-1', 'KALLYANPUR'];$zoneData = [75, 25];
+            $zoneLabels = ['MIRPUR-1', 'KALLYANPUR'];
+            $zoneData = [75, 25];
         }
 
-        $subZoneLabels = ['Uttar Bishil', 'Diyabari', 'Commissioner Road'];$subZoneData = [50, 25, 25];
+        $subZoneLabels = ['Uttar Bishil', 'Diyabari', 'Commissioner Road'];
+        $subZoneData = [50, 25, 25];
 
-        $problemLabels = ['NO INTERNET', 'SLOW SPEED', 'ONU LOS'];$problemData = [max(1, SupportTicket::count()), 0, 0];
+        $problemLabels = ['NO INTERNET', 'SLOW SPEED', 'ONU LOS'];
+        $problemData = [max(1, $ticketBase()->count()), 0, 0];
 
         // Bar Charts Data (Jan - Dec)
         $months12 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        $monthlyNewClients12 = [];$companyPerf12 = [];
+        $monthlyNewClients12 = [];
+        $companyPerf12 = [];
         for ($m = 1; $m <= 12; $m++) {
-            $monthlyNewClients12[] = Client::whereYear('created_at',$now->year)
+            $monthlyNewClients12[] = $clientBase()
+                ->whereYear('created_at', $now->year)
                 ->whereMonth('created_at', $m)
                 ->count();
 
-            $endOfM =$now->copy()->month($m)->endOfMonth();
+            $endOfM = $now->copy()->month($m)->endOfMonth();
             $companyPerf12[] = $endOfM->lte($now->copy()->endOfMonth())
-                ? Client::where('status', '!=', 'left')->where('created_at', '<=', $endOfM)->count()
+                ? $clientBase()->where('status', '!=', 'left')->where('created_at', '<=', $endOfM)->count()
                 : 0;
         }
 
         // Most Problem Solver (Horizontal Bar)
-        $solvers = Employee::withCount('tasks')->orderByDesc('tasks_count')->take(5)->get();
-        $solverLabels =$solvers->pluck('name')->toArray();
-        $solverData =$solvers->pluck('tasks_count')->toArray();
+        $solvers = $employeeBase()->withCount('tasks')->orderByDesc('tasks_count')->take(5)->get();
+        $solverLabels = $solvers->pluck('name')->toArray();
+        $solverData = $solvers->pluck('tasks_count')->toArray();
 
         // Top 20 Unpaid Clients
-        $topUnpaidClients = Client::with(['invoices' => fn ($q) =>$q->whereIn('status', ['unpaid', 'partial', 'overdue'])])
-            ->whereHas('invoices', fn ($q) =>$q->whereIn('status', ['unpaid', 'partial', 'overdue']))
+        $topUnpaidClients = $clientBase()
+            ->with(['invoices' => fn ($q) => $q->whereIn('status', ['unpaid', 'partial', 'overdue'])])
+            ->whereHas('invoices', fn ($q) => $q->whereIn('status', ['unpaid', 'partial', 'overdue']))
             ->get()
             ->map(function ($client) {
-                $client->total_due_sum = (float)$client->invoices->sum('due_amount');
+                $client->total_due_sum = (float) $client->invoices->sum('due_amount');
 
                 return $client;
             })
@@ -125,6 +189,8 @@ class DashboardController extends Controller
 
         return view('dashboard.index', compact(
             'stats',
+            'popSummary',
+            'isPopUser',
             'zoneLabels',
             'zoneData',
             'subZoneLabels',

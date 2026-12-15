@@ -59,6 +59,12 @@ class AuthController extends Controller
             ])->onlyInput('login');
         }
 
+        if ($user->isPopUser() && $user->activePop()?->is_locked) {
+            return back()->withErrors([
+                'login' => 'Your POP account is locked. Contact your administrator.',
+            ])->onlyInput('login');
+        }
+
         RateLimiter::clear($throttleKey);
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();

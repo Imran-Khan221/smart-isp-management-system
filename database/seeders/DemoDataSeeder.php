@@ -45,18 +45,77 @@ class DemoDataSeeder extends Seeder
             Setting::updateOrCreate(['key' => $s['key']], $s);
         }
 
-        // POPs
+        // POPs (with Server links, User Percentage, Tariff, Wallet Balance, & POP User Logins)
         $popsData = [
-            ['code' => 'POP-DHK-01', 'name' => 'Mirpur-10 Core POP', 'area' => 'Mirpur', 'address' => 'Plot 14, Mirpur-10 Circle, Dhaka', 'contact_person' => 'Engr. Tariqul Islam', 'phone' => '01711-100201', 'upstream_provider' => 'Summit Communications', 'capacity_gbps' => 40.00, 'status' => 'active'],
-            ['code' => 'POP-DHK-02', 'name' => 'Uttara Sector-7 POP', 'area' => 'Uttara', 'address' => 'House 8, Road 4, Sector 7, Uttara', 'contact_person' => 'Mehedi Hasan', 'phone' => '01711-100202', 'upstream_provider' => 'Fiber@Home', 'capacity_gbps' => 25.00, 'status' => 'active'],
-            ['code' => 'POP-DHK-03', 'name' => 'Dhanmondi 27 POP', 'area' => 'Dhanmondi', 'address' => 'Road 27, Dhanmondi, Dhaka', 'contact_person' => 'Sabbir Ahmed', 'phone' => '01711-100203', 'upstream_provider' => 'BTCL / Mango', 'capacity_gbps' => 20.00, 'status' => 'active'],
-            ['code' => 'POP-DHK-04', 'name' => 'Mohammadpur Ring Road POP', 'area' => 'Mohammadpur', 'address' => 'Shia Mosque Moor, Mohammadpur', 'contact_person' => 'Kamrul Hasan', 'phone' => '01711-100204', 'upstream_provider' => 'Summit Communications', 'capacity_gbps' => 15.00, 'status' => 'maintenance'],
+            [
+                'code' => 'POP-DHK-01', 'pop_prefix' => 'MRP', 'pop_type' => 'Prepaid', 'tariff_name' => 'CHAHAT',
+                'commission_percent' => 25.00, 'wallet_balance' => 5000.00, 'name' => 'Mirpur-10 Core POP',
+                'company_name' => 'Mirpur Fiber Network', 'area' => 'Mirpur', 'district' => 'DHAKA', 'upazila' => 'Mirpur',
+                'address' => 'Plot 14, Mirpur-10 Circle, Dhaka', 'contact_person' => 'Engr. Tariqul Islam',
+                'phone' => '01711-100201', 'email' => 'pop_mirpur@smartisp.local', 'upstream_provider' => 'Summit Communications',
+                'capacity_gbps' => 40.00, 'status' => 'active', 'client_enabled' => true, 'fund_start' => true, 'is_locked' => false,
+                'full_permission' => false, 'pop_menus' => ['CLIENT', 'BILLING', 'MONITORING', 'CLIENT SUPPORT', 'FUND HISTORY'],
+                'pop_username' => 'pop_mirpur',
+            ],
+            [
+                'code' => 'POP-DHK-02', 'pop_prefix' => 'UTR', 'pop_type' => 'Prepaid', 'tariff_name' => 'CHAHAT',
+                'commission_percent' => 30.00, 'wallet_balance' => 8500.00, 'name' => 'Uttara Sector-7 POP',
+                'company_name' => 'Uttara Link ISP', 'area' => 'Uttara', 'district' => 'DHAKA', 'upazila' => 'Uttara',
+                'address' => 'House 8, Road 4, Sector 7, Uttara', 'contact_person' => 'Mehedi Hasan',
+                'phone' => '01711-100202', 'email' => 'pop_uttara@smartisp.local', 'upstream_provider' => 'Fiber@Home',
+                'capacity_gbps' => 25.00, 'status' => 'active', 'client_enabled' => true, 'fund_start' => true, 'is_locked' => false,
+                'full_permission' => true, 'pop_menus' => Pop::MENU_LIST,
+                'pop_username' => 'pop_uttara',
+            ],
+            [
+                'code' => 'POP-DHK-03', 'pop_prefix' => 'DMD', 'pop_type' => 'Postpaid', 'tariff_name' => 'CHAHAT',
+                'commission_percent' => 20.00, 'wallet_balance' => 3000.00, 'name' => 'Dhanmondi 27 POP',
+                'company_name' => 'Dhanmondi Broadband', 'area' => 'Dhanmondi', 'district' => 'DHAKA', 'upazila' => 'Dhanmondi',
+                'address' => 'Road 27, Dhanmondi, Dhaka', 'contact_person' => 'Sabbir Ahmed',
+                'phone' => '01711-100203', 'email' => 'pop_dhanmondi@smartisp.local', 'upstream_provider' => 'BTCL / Mango',
+                'capacity_gbps' => 20.00, 'status' => 'active', 'client_enabled' => true, 'fund_start' => true, 'is_locked' => false,
+                'full_permission' => false, 'pop_menus' => ['CLIENT', 'BILLING', 'MONITORING'],
+                'pop_username' => 'pop_dhanmondi',
+            ],
+            [
+                'code' => 'POP-DHK-04', 'pop_prefix' => 'MDP', 'pop_type' => 'Prepaid', 'tariff_name' => 'CHAHAT',
+                'commission_percent' => 20.00, 'wallet_balance' => 1200.00, 'name' => 'Mohammadpur Ring Road POP',
+                'company_name' => 'Mohammadpur Net', 'area' => 'Mohammadpur', 'district' => 'DHAKA', 'upazila' => 'Mohammadpur',
+                'address' => 'Shia Mosque Moor, Mohammadpur', 'contact_person' => 'Kamrul Hasan',
+                'phone' => '01711-100204', 'email' => 'pop_mohammadpur@smartisp.local', 'upstream_provider' => 'Summit Communications',
+                'capacity_gbps' => 15.00, 'status' => 'maintenance', 'client_enabled' => true, 'fund_start' => true, 'is_locked' => false,
+                'full_permission' => false, 'pop_menus' => ['CLIENT', 'BILLING'],
+                'pop_username' => 'pop_mohammadpur',
+            ],
         ];
-        $pops = collect($popsData)->map(fn ($p) => Pop::updateOrCreate(['code' => $p['code']], $p));
-
-        // Staff Users & Employees
         $roles = Role::all()->keyBy('name');
         $password = Hash::make('SmartISP@2026');
+
+        $pops = collect($popsData)->map(function ($p) use ($roles, $password) {
+            $popUsername = $p['pop_username'];
+            unset($p['pop_username']);
+            $pop = Pop::updateOrCreate(['code' => $p['code']], $p);
+
+            if (isset($roles['pop_user'])) {
+                $popUser = User::updateOrCreate(
+                    ['username' => $popUsername],
+                    [
+                        'role_id' => $roles['pop_user']->id,
+                        'pop_id' => $pop->id,
+                        'name' => $p['contact_person'].' (POP)',
+                        'email' => $p['email'],
+                        'phone' => $p['phone'],
+                        'status' => 'active',
+                        'password' => $password,
+                    ]
+                );
+                $pop->update(['user_id' => $popUser->id]);
+            }
+
+            return $pop;
+        });
+
+        // Staff Users & Employees
 
         $staffUsers = [
             ['role' => 'super_admin', 'username' => 'superadmin', 'name' => 'Imran Khan (Owner)', 'email' => 'superadmin@smartisp.local', 'phone' => '01710-000001', 'code' => 'EMP-001', 'dept' => 'Management', 'desig' => 'Managing Director', 'salary' => 75000, 'pop' => 0],
@@ -108,6 +167,10 @@ class DemoDataSeeder extends Seeder
             ['pop_id' => $pops[2]->id, 'name' => 'Dhanmondi-Dist-RB5009', 'host' => '103.110.45.34', 'api_port' => 8728, 'username_encrypted' => 'api_admin_dhanmondi', 'password_encrypted' => 'DemoRouterPass#3', 'routeros_version' => 'v6.49.13', 'timeout_seconds' => 8, 'mode' => 'demo', 'is_enabled' => true, 'connection_status' => 'demo', 'last_synced_at' => now()->subHours(2)],
         ];
         $servers = collect($serversData)->map(fn ($srv) => Server::updateOrCreate(['name' => $srv['name']], $srv));
+        $pops[0]->update(['server_id' => $servers[0]->id]);
+        $pops[1]->update(['server_id' => $servers[1]->id]);
+        $pops[2]->update(['server_id' => $servers[2]->id]);
+        $pops[3]->update(['server_id' => $servers[2]->id]);
 
         // Packages (BDT ৳)
         $packagesData = [
@@ -118,6 +181,34 @@ class DemoDataSeeder extends Seeder
             ['code' => 'PKG-100M', 'name' => 'Corporate 100 Mbps', 'download_speed_mbps' => 100, 'upload_speed_mbps' => 100, 'monthly_price' => 2500, 'installation_fee' => 0, 'validity_days' => 30, 'mikrotik_profile' => '100M-Corp', 'description' => 'Dedicated priority routing for offices and SMEs.', 'status' => 'active'],
         ];
         $packages = collect($packagesData)->map(fn ($pkg) => Package::updateOrCreate(['code' => $pkg['code']], $pkg));
+
+        // Seed CHAHAT Tariff mapped to real Packages
+        Setting::updateOrCreate(
+            ['key' => 'pop_tariffs_list'],
+            [
+                'group' => 'pop',
+                'value' => json_encode([
+                    [
+                        'id' => 1,
+                        'name' => 'CHAHAT',
+                        'assigned_pops' => $pops->pluck('name')->implode(', '),
+                        'packages_summary' => 'Starter 15 Mbps (৳500), Home Plus 25 Mbps (৳700), Family Pro 40 Mbps (৳1,100), Turbo Fiber 60 Mbps (৳1,500), Corporate 100 Mbps (৳2,300)',
+                        'server_name' => $servers[0]->name,
+                        'profiles_summary' => 'Chahat-15M, Chahat-25M, Chahat-40M, Chahat-60M, Chahat-100M',
+                        'created_on' => now()->format('d M Y'),
+                        'created_by' => 'admin',
+                        'tariff_type' => 'Custom',
+                        'items' => [
+                            ['package_id' => $packages[0]->id, 'package' => $packages[0]->name, 'server' => $servers[0]->name, 'protocol' => 'PPPoE', 'profile' => 'Chahat-15M', 'rate' => 500, 'validity' => 30, 'min_days' => 1],
+                            ['package_id' => $packages[1]->id, 'package' => $packages[1]->name, 'server' => $servers[0]->name, 'protocol' => 'PPPoE', 'profile' => 'Chahat-25M', 'rate' => 700, 'validity' => 30, 'min_days' => 1],
+                            ['package_id' => $packages[2]->id, 'package' => $packages[2]->name, 'server' => $servers[0]->name, 'protocol' => 'PPPoE', 'profile' => 'Chahat-40M', 'rate' => 1100, 'validity' => 30, 'min_days' => 1],
+                            ['package_id' => $packages[3]->id, 'package' => $packages[3]->name, 'server' => $servers[0]->name, 'protocol' => 'PPPoE', 'profile' => 'Chahat-60M', 'rate' => 1500, 'validity' => 30, 'min_days' => 1],
+                            ['package_id' => $packages[4]->id, 'package' => $packages[4]->name, 'server' => $servers[0]->name, 'protocol' => 'PPPoE', 'profile' => 'Chahat-100M', 'rate' => 2300, 'validity' => 30, 'min_days' => 1],
+                        ],
+                    ],
+                ]),
+            ]
+        );
 
         // Clients (20 realistic clients including a primary demo customer login!)
         $clientSpecs = [

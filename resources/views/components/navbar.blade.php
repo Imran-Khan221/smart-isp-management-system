@@ -2,6 +2,13 @@
     $user = auth()->user();
     $unreadCount = $user ? $user->appNotifications()->whereNull('read_at')->count() : 0;
     $recentNotifications = $user ? $user->appNotifications()->take(5)->get() : collect();
+    $isPopUser = $user && $user->isPopUser();
+    $activePop = $isPopUser ? $user->activePop() : null;
+    $onlineMonitoringCount = ($user && $user->isStaff() && $user->hasPermission('mikrotik.view'))
+        ? \App\Models\Client::where('status', 'active')
+            ->when($isPopUser, fn ($q) => $q->where('pop_id', $activePop?->id ?? 0))
+            ->count()
+        : 0;
 @endphp
 
 <header class="isp-navbar d-flex align-items-center justify-content-between gap-3">
@@ -21,10 +28,20 @@
     </div>
 
     <div class="d-flex align-items-center gap-2">
-        @if($user && $user->isStaff() && $user->hasPermission('mikrotik.view'))
-            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle d-none d-sm-inline-flex align-items-center gap-1 px-2 py-1">
-                <i class="bi bi-cpu"></i> MikroTik: {{ strtoupper(config('app.mikrotik_mode', 'demo')) }} MODE
+        @if($isPopUser && $activePop)
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle d-none d-md-inline-flex align-items-center gap-1 px-2 py-1">
+                <i class="bi bi-diagram-3-fill"></i> POP: {{ $activePop->name }} ({{ number_format((float) $activePop->commission_percent, 0) }}%)
             </span>
+        @endif
+
+        @if($user && $user->isStaff() && $user->hasPermission('mikrotik.view'))
+            <a href="{{ route('mikrotik.connections') }}"
+               class="btn btn-sm btn-outline-success d-none d-sm-inline-flex align-items-center gap-2 rounded-pill px-3 fw-semibold"
+               title="Click to monitor all online clients">
+                <span class="rounded-circle bg-success d-inline-block" style="width: 8px; height: 8px;"></span>
+                <span>Online Client Monitoring</span>
+                <span class="badge bg-success text-white rounded-pill">{{ $onlineMonitoringCount }}</span>
+            </a>
         @endif
 
         {{-- Notifications Dropdown --}}

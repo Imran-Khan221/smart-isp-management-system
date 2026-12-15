@@ -87,7 +87,7 @@
                             <span class="badge bg-light text-dark border">Pass: SmartISP@2026</span>
                         </div>
                         <div class="d-flex flex-wrap gap-1">
-                            @foreach(['superadmin' => 'Super Admin', 'admin' => 'Admin', 'accountant' => 'Accountant', 'support' => 'Support', 'technician' => 'Technician', 'customer' => 'Customer'] as $u => $label)
+                            @foreach(['superadmin' => 'Super Admin', 'admin' => 'Admin', 'accountant' => 'Accountant', 'support' => 'Support', 'technician' => 'Technician', 'pop_mirpur' => 'POP User', 'customer' => 'Customer'] as $u => $label)
                                 <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.74rem;"
                                     onclick="document.getElementById('login').value='{{ $u }}'; document.getElementById('password').value='SmartISP@2026';">
                                     {{ $label }}

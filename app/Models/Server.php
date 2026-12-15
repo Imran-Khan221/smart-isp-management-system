@@ -65,6 +65,16 @@ class Server extends Model
 
     public function maskedUsername(): string
     {
-        return (string) ($this->username_encrypted ?? '');
+        $username = (string) ($this->username_encrypted ?? '');
+        if ($username === '') {
+            return '';
+        }
+
+        $len = strlen($username);
+        if ($len <= 2) {
+            return str_repeat('*', $len);
+        }
+
+        return substr($username, 0, 2).str_repeat('*', max($len - 2, 4));
     }
 }

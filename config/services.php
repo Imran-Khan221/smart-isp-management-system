@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'mikrotik' => [
+        'mode' => env('MIKROTIK_MODE', 'demo'),
+        'timeout' => (int) env('MIKROTIK_TIMEOUT', 5),
+    ],
+
 ];

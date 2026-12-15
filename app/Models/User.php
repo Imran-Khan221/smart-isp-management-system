@@ -17,6 +17,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'role_id',
+        'pop_id',
         'name',
         'username',
         'email',
@@ -44,6 +45,30 @@ class User extends Authenticatable
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function pop(): BelongsTo
+    {
+        return $this->belongsTo(Pop::class);
+    }
+
+    public function managedPop(): HasOne
+    {
+        return $this->hasOne(Pop::class, 'user_id');
+    }
+
+    public function activePop(): ?Pop
+    {
+        if ($this->pop_id) {
+            return $this->pop;
+        }
+
+        return $this->managedPop;
+    }
+
+    public function isPopUser(): bool
+    {
+        return $this->hasRole('pop_user') || $this->pop_id !== null;
     }
 
     public function employee(): HasOne
@@ -79,6 +104,15 @@ class User extends Authenticatable
 
         if ($this->role->name === 'super_admin') {
             return true;
+        }
+
+        if ($this->isPopUser()) {
+            $pop = $this->activePop();
+            if (! $pop || $pop->is_locked) {
+                return false;
+            }
+
+            return in_array($permissionKey, $pop->resolveAllowedPermissions(), true);
         }
 
         $this->loadMissing('role.permissions');

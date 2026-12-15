@@ -48,7 +48,14 @@ class SupportTicketController extends Controller
 
     public function index(Request $request): View
     {
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $popId = $isPopUser ? ($user->activePop()?->id ?? 0) : null;
+
         $query = SupportTicket::with(['client', 'category', 'assignedEmployee']);
+        if ($isPopUser) {
+            $query->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId));
+        }
 
         if ($search = $request->string('search')->trim()->toString()) {
             $query->where(function ($q) use ($search) {
@@ -74,15 +81,24 @@ class SupportTicketController extends Controller
 
         $tickets = $query->latest()->paginate(15)->withQueryString();
         $categories = SupportCategory::where('is_active', true)->orderBy('name')->get();
-        $employees = Employee::where('status', 'active')->orderBy('name')->get();
-        $clients = Client::where('status', '!=', 'left')->orderBy('name')->get();
+        $employees = Employee::where('status', 'active')
+            ->when($isPopUser, fn ($q) => $q->where('pop_id', $popId))
+            ->orderBy('name')->get();
+        $clients = Client::where('status', '!=', 'left')
+            ->when($isPopUser, fn ($q) => $q->where('pop_id', $popId))
+            ->orderBy('name')->get();
 
         return view('support.index', compact('tickets', 'categories', 'employees', 'clients'));
     }
 
     public function history(Request $request): View
     {
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $popId = $isPopUser ? ($user->activePop()?->id ?? 0) : null;
+
         $tickets = SupportTicket::with(['client', 'category', 'assignedEmployee'])
+            ->when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId)))
             ->whereIn('status', ['resolved', 'closed'])
             ->latest('updated_at')
             ->paginate(15);
@@ -100,6 +116,13 @@ class SupportTicketController extends Controller
             'description' => ['required', 'string', 'max:3000'],
             'priority' => ['required', Rule::in(['low', 'medium', 'high', 'urgent'])],
         ]);
+
+        if ($request->user()?->isPopUser()) {
+            $client = Client::findOrFail($data['client_id']);
+            if ((int) $client->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+                abort(403, 'Unauthorized client for this POP.');
+            }
+        }
 
         $num = (SupportTicket::max('id') ?? 0) + 1;
         $prefix = 'TKT-'.now()->format('Y').'-';
@@ -124,16 +147,24 @@ class SupportTicketController extends Controller
         return redirect()->route('support.show', $ticket)->with('success', "Ticket {$ticket->ticket_number} created.");
     }
 
-    public function show(SupportTicket $ticket): View
+    public function show(Request $request, SupportTicket $ticket): View
     {
+        if ($request->user()?->isPopUser() && (int) $ticket->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+            abort(403, 'Unauthorized ticket access.');
+        }
         $ticket->load(['client.package', 'client.pop', 'category', 'assignedEmployee', 'replies.user.role']);
-        $employees = Employee::where('status', 'active')->orderBy('name')->get();
+        $employees = Employee::where('status', 'active')
+            ->when($request->user()?->isPopUser(), fn ($q) => $q->where('pop_id', $request->user()->activePop()?->id ?? 0))
+            ->orderBy('name')->get();
 
         return view('support.show', compact('ticket', 'employees'));
     }
 
     public function reply(Request $request, SupportTicket $ticket): RedirectResponse
     {
+        if ($request->user()?->isPopUser() && (int) $ticket->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+            abort(403, 'Unauthorized ticket access.');
+        }
         $data = $request->validate([
             'message' => ['required', 'string', 'max:3000'],
             'status' => ['nullable', Rule::in(['open', 'in_progress', 'pending', 'resolved', 'closed'])],
@@ -182,6 +213,9 @@ class SupportTicketController extends Controller
 
     public function updateStatus(Request $request, SupportTicket $ticket): RedirectResponse
     {
+        if ($request->user()?->isPopUser() && (int) $ticket->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+            abort(403, 'Unauthorized ticket access.');
+        }
         $data = $request->validate([
             'status' => ['required', Rule::in(['open', 'in_progress', 'pending', 'resolved', 'closed'])],
             'assigned_to' => ['nullable', 'exists:employees,id'],

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Client;
 use App\Models\CustomerRequest;
 use App\Models\Package;
+use App\Models\Pop;
 use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\User;
@@ -14,6 +15,10 @@ use Illuminate\Support\Facades\Hash;
 
 class ClientService
 {
+    public function __construct(protected ?TariffService $tariffService = null)
+    {
+        $this->tariffService ??= app(TariffService::class);
+    }
     public function generateCustomerId(): string
     {
         $lastId = Client::max('id') ?? 0;
@@ -53,7 +58,10 @@ class ClientService
                 $userId = $portalUser->id;
             }
 
-            $monthlyFee = $data['monthly_fee'] ?? ($package?->monthly_price ?? 0);
+            $pop = ! empty($data['pop_id']) ? Pop::find($data['pop_id']) : null;
+            $tariffTerms = $package ? $this->tariffService->resolvePackageForPop($pop, $package) : null;
+            $monthlyFee = $data['monthly_fee'] ?? ($tariffTerms['price'] ?? ($package?->monthly_price ?? 0));
+            $validityDays = $tariffTerms['validity_days'] ?? ($package?->validity_days ?: 30);
 
             $client = Client::create([
                 'user_id' => $userId,
@@ -88,7 +96,7 @@ class ClientService
                     'client_id' => $client->id,
                     'package_id' => $package->id,
                     'start_date' => $startDate->toDateString(),
-                    'expiry_date' => $startDate->copy()->addDays($package->validity_days ?: 30)->toDateString(),
+                    'expiry_date' => $startDate->copy()->addDays($validityDays)->toDateString(),
                     'billing_cycle' => 'monthly',
                     'agreed_price' => $monthlyFee,
                     'status' => $client->status === 'active' ? 'active' : 'suspended',

@@ -45,14 +45,13 @@
 
         <div class="row g-3 mb-3">
             <div class="col-md-6">
-                <label class="form-label fw-semibold">API Username *</label>
+                <label class="form-label fw-semibold">New API Username</label>
                 <input type="text"
                        name="username"
                        autocomplete="off"
                        class="form-control"
-                       value="{{ old('username', $server->username_encrypted) }}"
-                       placeholder="Enter MikroTik API Username"
-                       required>
+                       value="{{ old('username') }}"
+                       placeholder="Leave blank to keep existing ({{ $server->maskedUsername() }})">
             </div>
             <div class="col-md-6">
                 <label class="form-label fw-semibold">New API Password</label>
@@ -75,6 +74,9 @@
                             'RouterOS v6.43 - v6.49',
                             'RouterOS v6.42 or older',
                         ];
+                        if ($server->routeros_version && ! in_array($server->routeros_version, $versions, true)) {
+                            array_unshift($versions, $server->routeros_version);
+                        }
                     @endphp
                     @foreach($versions as $ver)
                         <option value="{{ $ver }}" @selected(old('routeros_version', $server->routeros_version) === $ver)>{{ $ver }}</option>

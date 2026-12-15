@@ -654,4 +654,104 @@ class SmartIspTest extends TestCase
         // Invalid month string on /reports falls back cleanly instead of throwing 500
         $this->actingAs($admin)->get('/reports?month=invalid-month')->assertOk();
     }
+
+    public function test_client_show_edit_profiles_left_status_and_employee_search_work_cleanly(): void
+    {
+        $this->seed(DemoDataSeeder::class);
+        $admin = User::where('username', 'superadmin')->firstOrFail();
+        $client = Client::where('status', 'active')->firstOrFail();
+        $server = Server::firstOrFail();
+
+        $this->actingAs($admin)->get("/clients/{$client->id}")->assertOk()->assertSee($client->customer_id);
+        $this->actingAs($admin)->get("/clients/{$client->id}/edit")->assertOk()->assertSee($client->name);
+        $this->actingAs($admin)->get("/clients/servers/{$server->id}/profiles")->assertOk()->assertJsonStructure(['profiles']);
+        $this->actingAs($admin)->get('/clients?status=waiver')->assertOk()->assertSee('Masud Rana');
+
+        // Marking client as left archives instead of hard deleting
+        $this->actingAs($admin)->delete("/clients/{$client->id}")->assertRedirect(route('clients.index'));
+        $this->assertEquals('left', $client->fresh()->status);
+        $this->actingAs($admin)->get('/clients/left')->assertOk()->assertSee($client->customer_id);
+
+        // Employee search finds matching name without stray backslash
+        $this->actingAs($admin)->get('/employees?search=Mahmudul')->assertOk()->assertSee('Mahmudul Hasan');
+
+        // MikroTik edit page renders without exposing secret username in HTML
+        $this->actingAs($admin)->get("/mikrotik/servers/{$server->id}/edit")
+            ->assertOk()
+            ->assertDontSee('api_admin_mirpur');
+    }
+
+    public function test_pop_login_permissions_percentage_tariff_and_online_monitoring(): void
+    {
+        $this->seed(DemoDataSeeder::class);
+
+        $superAdmin = User::where('username', 'superadmin')->firstOrFail();
+        $mirpurPop = Pop::where('code', 'POP-DHK-01')->firstOrFail();
+        $uttaraPop = Pop::where('code', 'POP-DHK-02')->firstOrFail();
+        $mirpurUser = $mirpurPop->user()->firstOrFail();
+        $uttaraUser = $uttaraPop->user()->firstOrFail();
+
+        // 1. Navbar shows Online Client Monitoring instead of DEMO MODE
+        $this->actingAs($superAdmin)->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Online Client Monitoring')
+            ->assertDontSee('MikroTik: DEMO MODE');
+
+        // 2. Online Client Monitoring lists all online users across servers
+        $this->actingAs($superAdmin)->get('/mikrotik/connections')
+            ->assertOk()
+            ->assertSee('Online Client Monitoring')
+            ->assertSee('Tariq Mahmud')
+            ->assertSee('Ariful Islam');
+
+        // 3. Admin can impersonate / log into POP user from POP List and return to Admin
+        $this->actingAs($superAdmin)->post("/pops/{$mirpurPop->id}/login-as")
+            ->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($mirpurUser);
+
+        $this->post('/pops/leave-impersonation')
+            ->assertRedirect(route('pops.index', ['tab' => 'pop-list']));
+        $this->assertAuthenticatedAs($superAdmin);
+
+        // 4. Partial POP permissions enforced: mirpurUser has CLIENT, BILLING, MONITORING, CLIENT SUPPORT, FUND HISTORY (NOT EMPLOYEE or REPORT or CONFIGURATION)
+        $this->actingAs($mirpurUser)->get('/dashboard')->assertOk()->assertSee('Mirpur-10 Core POP');
+        $this->actingAs($mirpurUser)->get('/clients')->assertOk()->assertSee('Tariq Mahmud')->assertDontSee('Ariful Islam');
+        $this->actingAs($mirpurUser)->get('/billing')->assertOk();
+        $this->actingAs($mirpurUser)->get('/mikrotik/connections')->assertOk()->assertSee('Tariq Mahmud')->assertDontSee('Ariful Islam');
+        $this->actingAs($mirpurUser)->get('/employees')->assertForbidden();
+        $this->actingAs($mirpurUser)->get('/reports')->assertForbidden();
+        $this->actingAs($mirpurUser)->get('/packages')->assertForbidden();
+
+        // Cross-POP isolation: Mirpur POP cannot view Uttara POP's client
+        $uttaraClient = Client::where('pop_id', $uttaraPop->id)->firstOrFail();
+        $this->actingAs($mirpurUser)->get("/clients/{$uttaraClient->id}")->assertForbidden();
+
+        // 5. Full Permission POP user (uttaraUser) can access all operational modules scoped to Uttara POP
+        $this->actingAs($uttaraUser)->get('/employees')->assertOk();
+        $this->actingAs($uttaraUser)->get('/reports')->assertOk();
+        $this->actingAs($uttaraUser)->get('/packages')->assertOk()->assertSee('500'); // CHAHAT tariff rate for Starter 15 Mbps is 500 (base 600)
+
+        // 6. Tariff rate + User Percentage fund deduction on subscription assignment
+        $startBalance = (float) $mirpurPop->wallet_balance; // 5000, commission_percent = 25% -> admin share 75%
+        $mirpurClient = Client::where('pop_id', $mirpurPop->id)->firstOrFail();
+        $starterPkg = Package::where('code', 'PKG-15M')->firstOrFail(); // CHAHAT tariff rate = 500
+
+        $this->actingAs($mirpurUser)->post('/subscriptions', [
+            'client_id' => $mirpurClient->id,
+            'package_id' => $starterPkg->id,
+            'start_date' => now()->toDateString(),
+            'billing_cycle' => 'monthly',
+        ])->assertRedirect(route('subscriptions.index'));
+
+        $mirpurClient->refresh();
+        $mirpurPop->refresh();
+        $this->assertEquals(500.00, (float) $mirpurClient->monthly_fee);
+        // 75% of 500 = 375 deducted from 5000 => 4625.00
+        $this->assertEquals($startBalance - 375.00, (float) $mirpurPop->wallet_balance);
+
+        // 7. Locking a POP blocks its user login
+        $this->actingAs($superAdmin)->post("/pops/{$mirpurPop->id}/toggle-flag", ['flag' => 'is_locked'])->assertRedirect();
+        $this->assertTrue((bool) $mirpurPop->fresh()->is_locked);
+        $this->actingAs($superAdmin)->post("/pops/{$mirpurPop->id}/login-as")->assertSessionHas('error');
+    }
 }

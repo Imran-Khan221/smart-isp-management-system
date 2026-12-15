@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Client;
 use App\Models\Package;
+use App\Models\Setting;
 use App\Models\Subscription;
 use App\Models\User;
 use Carbon\Carbon;
@@ -11,16 +12,25 @@ use Illuminate\Support\Facades\DB;
 
 class SubscriptionService
 {
+    public function __construct(protected ?TariffService $tariffService = null)
+    {
+        $this->tariffService ??= app(TariffService::class);
+    }
+
     public function assignSubscription(Client $client, Package $package, array $data, ?User $actor = null): Subscription
     {
         return DB::transaction(function () use ($client, $package, $data, $actor) {
+            $pop = $client->pop;
+            $tariffTerms = $this->tariffService->resolvePackageForPop($pop, $package);
+
             // Mark any existing active subscription as superseded if upgrading/downgrading/replacing
             $existingActive = $client->subscriptions()->where('status', 'active')->first();
             if ($existingActive) {
                 $newStatus = 'cancelled';
-                if ((float) $package->monthly_price > (float) $existingActive->agreed_price) {
+                $targetPrice = (float) ($data['agreed_price'] ?? $tariffTerms['price']);
+                if ($targetPrice > (float) $existingActive->agreed_price) {
                     $newStatus = 'upgraded';
-                } elseif ((float) $package->monthly_price < (float) $existingActive->agreed_price) {
+                } elseif ($targetPrice < (float) $existingActive->agreed_price) {
                     $newStatus = 'downgraded';
                 }
                 $existingActive->update(['status' => $newStatus]);
@@ -31,13 +41,15 @@ class SubscriptionService
             $days = match ($cycle) {
                 'quarterly' => 90,
                 'yearly' => 365,
-                default => $package->validity_days ?: 30,
+                default => $tariffTerms['validity_days'] ?: ($package->validity_days ?: 30),
             };
             $expiryDate = ! empty($data['expiry_date'])
                 ? Carbon::parse($data['expiry_date'])
                 : $startDate->copy()->addDays($days);
 
-            $agreedPrice = $data['agreed_price'] ?? $package->monthly_price;
+            $agreedPrice = array_key_exists('agreed_price', $data) && $data['agreed_price'] !== null && $data['agreed_price'] !== ''
+                ? (float) $data['agreed_price']
+                : (float) $tariffTerms['price'];
 
             $subscription = Subscription::create([
                 'client_id' => $client->id,
@@ -65,6 +77,30 @@ class SubscriptionService
                 [],
                 $actor
             );
+
+            // Prepaid POP fund deduction based on user commission percentage when POP user activates/assigns
+            if ($pop && $actor?->isPopUser() && $pop->pop_type === 'Prepaid' && $pop->fund_start && $agreedPrice > 0) {
+                $split = $this->tariffService->calculateCommissionSplit($pop, $agreedPrice);
+                $deduction = $split['admin_share'];
+                if ($deduction > 0) {
+                    $pop->decrement('wallet_balance', $deduction);
+                    $row = Setting::where('key', 'pop_funding_history')->first();
+                    $funds = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
+                    array_unshift($funds, [
+                        'pop_id' => $pop->id,
+                        'reseller_name' => $pop->name,
+                        'invoice_no' => 'SUB-'.$subscription->id,
+                        'fund_amount' => -$deduction,
+                        'payment' => $agreedPrice,
+                        'commission_percent' => $split['commission_percent'],
+                        'pop_share' => $split['pop_share'],
+                        'funding_date' => now()->format('d/m/Y'),
+                        'given_by' => $actor->username,
+                        'received_by' => "Package: {$package->name} ({$client->customer_id})",
+                    ]);
+                    Setting::updateOrCreate(['key' => 'pop_funding_history'], ['group' => 'pop', 'value' => json_encode($funds)]);
+                }
+            }
 
             return $subscription;
         });

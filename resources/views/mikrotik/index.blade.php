@@ -282,6 +282,13 @@
                     <label class="form-label">API REQUEST TIMEOUT</label>
                     <input type="number" name="timeout_seconds" class="form-control" value="10" min="1" max="60" required>
                 </div>
+                <div class="mb-2">
+                    <label class="form-label">CONNECTION MODE</label>
+                    <select name="mode" class="form-select">
+                        <option value="demo" selected>Demo Mode (Simulated - Safe without hardware)</option>
+                        <option value="live">Live Mode (Real RouterOS API)</option>
+                    </select>
+                </div>
             </div>
             <div class="modal-footer border-0 d-flex justify-content-between align-items-center pt-2">
                 <button type="button" class="btn-modal-close-red" data-bs-dismiss="modal">Close</button>

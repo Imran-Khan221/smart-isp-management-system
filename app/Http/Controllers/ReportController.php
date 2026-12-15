@@ -15,34 +15,44 @@ class ReportController extends Controller
 {
     public function index(Request $request): View
     {
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $popId = $isPopUser ? ($user->activePop()?->id ?? 0) : null;
+
         $rawMonth = $request->string('month')->toString();
         $month = preg_match('/^\d{4}-\d{2}$/', $rawMonth) ? $rawMonth : now()->format('Y-m');
         $periodStart = Carbon::createFromFormat('Y-m', $month)->startOfMonth();
         $periodEnd = $periodStart->copy()->endOfMonth();
 
+        $invScope = fn ($q) => $q->when($isPopUser, fn ($iq) => $iq->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId)));
+        $payScope = fn ($q) => $q->when($isPopUser, fn ($pq) => $pq->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId)));
+
         $financial = [
-            'billed_month' => (float) Invoice::where('billing_month', $month)->sum('total_amount'),
-            'collected_month' => (float) Payment::whereBetween('payment_date', [$periodStart, $periodEnd])->sum('amount'),
-            'due_total' => (float) Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount'),
-            'overdue_count' => Invoice::where('status', 'overdue')->count(),
+            'billed_month' => (float) $invScope(Invoice::query())->where('billing_month', $month)->sum('total_amount'),
+            'collected_month' => (float) $payScope(Payment::query())->whereBetween('payment_date', [$periodStart, $periodEnd])->sum('amount'),
+            'due_total' => (float) $invScope(Invoice::query())->whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('due_amount'),
+            'overdue_count' => $invScope(Invoice::query())->where('status', 'overdue')->count(),
         ];
 
-        $paymentByMethod = Payment::selectRaw('payment_method, COUNT(*) as tx_count, SUM(amount) as total')
+        $paymentByMethod = $payScope(Payment::query())
+            ->selectRaw('payment_method, COUNT(*) as tx_count, SUM(amount) as total')
             ->groupBy('payment_method')
             ->get();
 
-        $dueInvoices = Invoice::with(['client.package'])
+        $dueInvoices = $invScope(Invoice::with(['client.package']))
             ->whereIn('status', ['unpaid', 'partial', 'overdue'])
             ->orderByDesc('due_amount')
             ->take(20)
             ->get();
 
-        $areaSummary = Pop::withCount([
-            'clients as active_clients_count' => fn ($q) => $q->where('status', 'active'),
-            'clients as total_clients_count',
-        ])->get();
+        $areaSummary = Pop::when($isPopUser, fn ($q) => $q->where('id', $popId))
+            ->withCount([
+                'clients as active_clients_count' => fn ($q) => $q->where('status', 'active'),
+                'clients as total_clients_count',
+            ])->get();
 
-        $ticketSummary = SupportTicket::selectRaw('status, COUNT(*) as total')
+        $ticketSummary = SupportTicket::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId)))
+            ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
 
@@ -56,9 +66,16 @@ class ReportController extends Controller
         ));
     }
 
-    public function exportDueInvoices(): StreamedResponse
+    public function exportDueInvoices(Request $request): StreamedResponse
     {
-        $invoices = Invoice::with('client')->whereIn('status', ['unpaid', 'partial', 'overdue'])->get();
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $popId = $isPopUser ? ($user->activePop()?->id ?? 0) : null;
+
+        $invoices = Invoice::with('client')
+            ->when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId)))
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->get();
 
         return response()->streamDownload(function () use ($invoices) {
             $handle = fopen('php://output', 'w');

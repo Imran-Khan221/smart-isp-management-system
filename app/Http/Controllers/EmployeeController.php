@@ -22,11 +22,19 @@ class EmployeeController extends Controller
 {
     public function index(Request $request): View
     {
-        $activeTab =$request->string('tab')->toString() ?: 'list';
+        $user = $request->user();
+        $isPopUser = $user?->isPopUser() ?? false;
+        $activePop = $isPopUser ? $user->activePop() : null;
+        $popId = $isPopUser ? ($activePop?->id ?? 0) : null;
+
+        $activeTab = $request->string('tab')->toString() ?: 'list';
 
         $query = Employee::with(['user.role', 'pop']);
+        if ($isPopUser) {
+            $query->where('pop_id', $popId);
+        }
         if ($search = $request->string('search')->trim()->toString()) {$query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "\%{$search}%")
+                $q->where('name', 'like', "%{$search}%")
                     ->orWhere('employee_code', 'like', "%{$search}%")
                     ->orWhere('phone', 'like', "%{$search}%")
                     ->orWhere('department', 'like', "%{$search}%");
@@ -36,18 +44,26 @@ class EmployeeController extends Controller
         if ($activeTab === 'resignation' || $activeTab === 'rejoin') {$query->where('status', 'inactive');
         }
 
-        $employees = $query->orderBy('employee_code')->paginate(15)->withQueryString();$allEmployees = Employee::with(['user.role', 'pop'])->orderBy('name')->get();
-        $roles = Role::where('name', '!=', 'customer')->orderBy('id')->get();$pops = Pop::orderBy('name')->get();
+        $employees = $query->orderBy('employee_code')->paginate(15)->withQueryString();
+        $allEmployees = Employee::with(['user.role', 'pop'])
+            ->when($isPopUser, fn ($q) => $q->where('pop_id', $popId))
+            ->orderBy('name')->get();
+        $roles = Role::whereNotIn('name', $isPopUser ? ['customer', 'super_admin', 'admin', 'pop_user'] : ['customer'])->orderBy('id')->get();
+        $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
 
-        $departments = Employee::select('department', DB::raw('count(*) as total_staff'), DB::raw('sum(salary) as total_salary'))
+        $departments = Employee::when($isPopUser, fn ($q) => $q->where('pop_id', $popId))
+            ->select('department', DB::raw('count(*) as total_staff'), DB::raw('sum(salary) as total_salary'))
             ->groupBy('department')
             ->get();
 
-        $positions = Employee::select('designation', 'department', DB::raw('count(*) as total_staff'))
+        $positions = Employee::when($isPopUser, fn ($q) => $q->where('pop_id', $popId))
+            ->select('designation', 'department', DB::raw('count(*) as total_staff'))
             ->groupBy('designation', 'department')
             ->get();
 
-        $leaves = EmployeeLeave::with(['employee', 'approver'])->latest()->get();
+        $leaves = EmployeeLeave::with(['employee', 'approver'])
+            ->when($isPopUser, fn ($q) => $q->whereHas('employee', fn ($eq) => $eq->where('pop_id', $popId)))
+            ->latest()->get();
 
         return view('employees.index', compact(
             'activeTab',
@@ -78,8 +94,14 @@ class EmployeeController extends Controller
         ]);
 
         $role = Role::findOrFail($data['role_id']);
-        if ($role->name === 'customer' || ($role->name === 'super_admin' && !$request->user()->hasRole('super_admin'))) {
+        if ($role->name === 'customer' || ($role->name === 'super_admin' && ! $request->user()->hasRole('super_admin'))) {
             abort(403, 'You cannot assign that role.');
+        }
+        if ($request->user()?->isPopUser()) {
+            if (in_array($role->name, ['admin', 'super_admin', 'pop_user'], true)) {
+                abort(403, 'POP users cannot assign administrative roles.');
+            }
+            $data['pop_id'] = $request->user()->activePop()?->id;
         }
 
         DB::transaction(function () use ($data) {$user = User::create([

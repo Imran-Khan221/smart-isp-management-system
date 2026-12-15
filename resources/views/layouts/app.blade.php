@@ -19,6 +19,22 @@
         <x-sidebar />
         <div class="isp-main">
             <x-navbar />
+            @if(session()->has('impersonator_id'))
+                <div class="bg-warning-subtle border-bottom border-warning px-4 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                    <div>
+                        <i class="bi bi-person-badge-fill text-warning-emphasis me-1"></i>
+                        <strong>POP User Session Active:</strong>
+                        Logged in as <strong>{{ auth()->user()?->name }}</strong>
+                        ({{ auth()->user()?->activePop()?->name ?? 'POP' }} &bull; {{ auth()->user()?->username }})
+                    </div>
+                    <form action="{{ route('pops.leaveImpersonation') }}" method="POST" class="d-inline">
+                        @csrf
+                        <button type="submit" class="btn btn-dark btn-sm py-0 px-3 rounded-pill">
+                            <i class="bi bi-arrow-return-left me-1"></i>Return to Admin
+                        </button>
+                    </form>
+                </div>
+            @endif
             <main class="p-3 p-lg-4 flex-grow-1">
                 <x-alert />
                 @yield('content')

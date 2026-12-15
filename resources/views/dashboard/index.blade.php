@@ -96,6 +96,42 @@
 @endpush
 
 @section('content')
+@if(!empty($isPopUser) && !empty($popSummary))
+    @php $popObj = $popSummary['pop']; @endphp
+    <div class="saas-card p-3 mb-3 border-start border-4 border-primary">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h5 class="fw-bold mb-1">
+                    <i class="bi bi-diagram-3-fill text-primary me-1"></i>
+                    {{ $popObj->name }} ({{ $popObj->code }})
+                    <span class="badge bg-info text-dark ms-1">{{ $popObj->pop_type }}</span>
+                    @if($popObj->full_permission)
+                        <span class="badge bg-success ms-1">Full Permission</span>
+                    @endif
+                </h5>
+                <div class="text-muted small">
+                    Tariff: <strong>{{ $popObj->tariff_name ?: 'Default' }}</strong> &bull;
+                    User Percentage: <strong>{{ number_format($popSummary['commission_percent'], 1) }}%</strong> &bull;
+                    Remaining Fund: <strong class="text-success">৳{{ number_format($popSummary['wallet_balance'], 2) }}</strong>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-3 small">
+                <div class="px-3 py-2 bg-light rounded border text-center">
+                    <div class="text-muted">Monthly Collected</div>
+                    <div class="fw-bold fs-6">৳{{ number_format($popSummary['monthly_collected'], 2) }}</div>
+                </div>
+                <div class="px-3 py-2 bg-success-subtle rounded border border-success-subtle text-center">
+                    <div class="text-success-emphasis">Your Share ({{ number_format($popSummary['commission_percent'], 0) }}%)</div>
+                    <div class="fw-bold fs-6 text-success">৳{{ number_format($popSummary['monthly_pop_share'], 2) }}</div>
+                </div>
+                <div class="px-3 py-2 bg-primary-subtle rounded border border-primary-subtle text-center">
+                    <div class="text-primary-emphasis">Admin Payable</div>
+                    <div class="fw-bold fs-6 text-primary">৳{{ number_format($popSummary['monthly_admin_share'], 2) }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+@endif
 @php
     $part1 = [
         ['Total Client', $stats['total_clients'] ?? 0, 'bi-people-fill', 'tile-blue', route('clients.index'), 'All over the number of clients at present'],

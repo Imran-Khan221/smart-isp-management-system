@@ -100,18 +100,32 @@
     <div class="d-flex align-items-center gap-2">
         <i class="bi bi-diagram-3-fill fs-4 text-primary"></i>
         <h4 class="fw-bold mb-0">Package</h4>
-        <span class="text-muted small">Configure Package</span>
+        <span class="text-muted small">
+            @if(!empty($activePop))
+                POP Tariff Packages ({{ $activePop->tariff_name ?: 'Default' }})
+            @else
+                Configure Package
+            @endif
+        </span>
     </div>
     <x-breadcrumbs :items="['Configuration' => route('pops.index'), 'Package' => null]" />
 </div>
 
 <div class="saas-card p-3">
-    {{-- Top Right "+ Package" Pill Button --}}
-    <div class="d-flex justify-content-end mb-3">
-        <button type="button" class="btn-pill-navy" onclick="openAddCfgPackageModal()">
-            <i class="bi bi-plus-circle-fill text-info"></i> Package
-        </button>
-    </div>
+    @if(!empty($activePop))
+        <div class="alert alert-info py-2 small mb-3">
+            <i class="bi bi-tags-fill me-1"></i>
+            Showing packages &amp; rates configured by Tariff <strong>{{ $activePop->tariff_name ?: 'Default' }}</strong>
+            for <strong>{{ $activePop->name }}</strong> (User Share: <strong>{{ number_format((float) $activePop->commission_percent, 1) }}%</strong>).
+        </div>
+    @else
+        {{-- Top Right "+ Package" Pill Button --}}
+        <div class="d-flex justify-content-end mb-3">
+            <button type="button" class="btn-pill-navy" onclick="openAddCfgPackageModal()">
+                <i class="bi bi-plus-circle-fill text-info"></i> Package
+            </button>
+        </div>
+    @endif
 
     {{-- Show Entries & Search Bar --}}
     <form method="GET" action="{{ route('packages.index') }}" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small">
@@ -152,6 +166,7 @@
             <tbody>
                 <?php
                     $serialStart = ($packages->firstItem() ?? 1);
+                    $isPopViewer = ! empty($activePop);
                     foreach ($packages as $idx => $pkg) {
                         $m = $packageMeta[$pkg->id] ?? [];
                         $pType = $m['client_type'] ?? 'Personal';
@@ -160,32 +175,37 @@
                         $pAssign = $m['vas_assign'] ?? 'auto';
                         $updateUrl = route('packages.update', $pkg);
                         $delUrl = route('packages.destroy', $pkg);
+                        $displayPrice = $isPopViewer ? (float) ($pkg->tariff_price ?? $pkg->monthly_price) : (float) $pkg->monthly_price;
 
                         echo '<tr>';
                         echo '<td>'.($serialStart + $idx).'</td>';
                         echo '<td class="fw-medium">'.e($pkg->name).'</td>';
                         echo '<td><span class="badge-pkg-personal" title="This Package is only available in admin & employee panel.">'.e($pType).'</span></td>';
                         echo '<td>'.(int) $pkg->download_speed_mbps.'</td>';
-                        echo '<td>'.number_format((float) $pkg->monthly_price, 0).'</td>';
+                        echo '<td>৳'.number_format($displayPrice, 0).'</td>';
                         echo '<td>'.e($pVas).'</td>';
                         echo '<td style="white-space: normal;">'.e($pkg->description ?: '').'</td>';
                         echo '<td class="text-nowrap">';
-                        echo '<button type="button" class="btn btn-link p-0 text-success me-2 edit-cfg-pkg-btn" '
-                            .'data-url="'.e($updateUrl).'" '
-                            .'data-name="'.e($pkg->name).'" '
-                            .'data-price="'.number_format((float) $pkg->monthly_price, 0, '.', '').'" '
-                            .'data-bw="'.(int) $pkg->download_speed_mbps.'" '
-                            .'data-type="'.e($pType).'" '
-                            .'data-vas="'.e($pVas).'" '
-                            .'data-assign="'.e($pAssign).'" '
-                            .'data-show="'.$pShow.'" '
-                            .'data-desc="'.e($pkg->description ?: '').'" '
-                            .'title="Edit Package"><i class="bi bi-pencil-square"></i></button>';
+                        if ($isPopViewer) {
+                            echo '<span class="badge bg-primary-subtle text-primary">'.e($pkg->tariff_profile ?? $pkg->mikrotik_profile ?? '-').' ('.($pkg->tariff_validity ?? $pkg->validity_days).'d)</span>';
+                        } else {
+                            echo '<button type="button" class="btn btn-link p-0 text-success me-2 edit-cfg-pkg-btn" '
+                                .'data-url="'.e($updateUrl).'" '
+                                .'data-name="'.e($pkg->name).'" '
+                                .'data-price="'.number_format((float) $pkg->monthly_price, 0, '.', '').'" '
+                                .'data-bw="'.(int) $pkg->download_speed_mbps.'" '
+                                .'data-type="'.e($pType).'" '
+                                .'data-vas="'.e($pVas).'" '
+                                .'data-assign="'.e($pAssign).'" '
+                                .'data-show="'.$pShow.'" '
+                                .'data-desc="'.e($pkg->description ?: '').'" '
+                                .'title="Edit Package"><i class="bi bi-pencil-square"></i></button>';
 
-                        echo '<form action="'.e($delUrl).'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete package '.e($pkg->name).'?\')">'
-                            .csrf_field().method_field('DELETE')
-                            .'<button type="submit" class="btn btn-link p-0 text-danger" title="Delete Package"><i class="bi bi-trash-fill"></i></button>'
-                            .'</form>';
+                            echo '<form action="'.e($delUrl).'" method="POST" class="d-inline" onsubmit="return confirm(\'Delete package '.e($pkg->name).'?\')">'
+                                .csrf_field().method_field('DELETE')
+                                .'<button type="submit" class="btn btn-link p-0 text-danger" title="Delete Package"><i class="bi bi-trash-fill"></i></button>'
+                                .'</form>';
+                        }
                         echo '</td>';
                         echo '</tr>';
                     }

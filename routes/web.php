@@ -39,6 +39,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/notifications/read-all', [SystemController::class, 'markAllNotificationsRead'])->name('notifications.readAll');
 
     Route::middleware('staff')->group(function () {
+        Route::post('/pops/leave-impersonation', [PopController::class, 'leaveImpersonation'])->name('pops.leaveImpersonation');
+
         Route::get('/dashboard', [DashboardController::class, 'index'])
             ->middleware('permission:dashboard.view')
             ->name('dashboard');
@@ -56,6 +58,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/left', [ClientController::class, 'leftClients'])->middleware('permission:clients.view')->name('left');
             Route::get('/create', [ClientController::class, 'create'])->middleware('permission:clients.manage')->name('create');
             Route::post('/', [ClientController::class, 'store'])->middleware('permission:clients.manage')->name('store');
+            Route::get('/servers/{server}/profiles', [ClientController::class, 'serverProfiles'])->middleware('permission:clients.view')->name('serverProfiles');
             Route::get('/{client}', [ClientController::class, 'show'])->middleware('permission:clients.view')->name('show');
             Route::get('/{client}/edit', [ClientController::class, 'edit'])->middleware('permission:clients.manage')->name('edit');
             Route::put('/{client}', [ClientController::class, 'update'])->middleware('permission:clients.manage')->name('update');
@@ -158,6 +161,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/', [PopController::class, 'store'])->name('store');
             Route::put('/{pop}', [PopController::class, 'update'])->name('update');
             Route::delete('/{pop}', [PopController::class, 'destroy'])->name('destroy');
+            Route::post('/{pop}/login-as', [PopController::class, 'loginAs'])->name('loginAs');
+            Route::post('/{pop}/toggle-flag', [PopController::class, 'toggleFlag'])->name('toggleFlag');
             Route::get('/network-diagram', [PopController::class, 'networkDiagram'])->name('diagram');
         });
 

@@ -414,7 +414,7 @@
             <select name="per_page" class="form-select form-select-sm" style="width: 75px;" onchange="this.form.submit()">
                 @php
                     foreach ([15, 25, 50, 100] as $size) {
-                        $sel = ((int) request('per_page', 100) === $size) ? 'selected' : '';
+                        $sel = ((int) request('per_page', 25) === $size) ? 'selected' : '';
                         echo '<option value="'.$size.'" '.$sel.'>'.$size.'</option>';
                     }
                 @endphp
@@ -479,8 +479,8 @@
                             </div>
                         </td>
                         <td>
-                            <span class="pw-dots fw-bold" id="cpw-dots-{{ $client->id }}">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span>
-                            <span class="pw-real d-none text-dark" id="cpw-real-{{ $client->id }}">123456</span>
+                            <span class="pw-dots fw-bold" id="cpw-dots-{{ $client->id }}">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span>
+                            <span class="pw-real d-none text-dark" id="cpw-real-{{ $client->id }}">{{ $client->pppoe_password_encrypted ?: 'Not set' }}</span>
                             <button type="button" class="btn btn-link p-0 ms-1 text-info toggle-client-pw" data-id="{{ $client->id }}" title="Show/Hide Password">
                                 <i class="bi bi-eye-fill"></i>
                             </button>

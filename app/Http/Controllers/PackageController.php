@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Package;
 use App\Models\Setting;
 use App\Services\ActivityLogger;
+use App\Services\TariffService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -13,8 +14,16 @@ use Illuminate\View\View;
 
 class PackageController extends Controller
 {
+    public function __construct(protected TariffService $tariffService) {}
+
     public function index(Request $request): View
     {
+        $user = $request->user();
+        $activePop = $user?->isPopUser() ? $user->activePop() : null;
+        $activeTariff = $activePop && $activePop->tariff_name
+            ? $this->tariffService->findTariff($activePop->tariff_name)
+            : null;
+
         $query = Package::withCount(['clients', 'subscriptions']);
         if ($search = $request->string('search')->trim()->toString()) {
             $query->where(function ($q) use ($search) {
@@ -27,14 +36,38 @@ class PackageController extends Controller
             $query->where('status', $status);
         }
 
+        if ($activePop && $activeTariff && ! empty($activeTariff['items'])) {
+            $allowedIds = collect($activeTariff['items'])->pluck('package_id')->filter()->map(fn ($id) => (int) $id)->all();
+            $allowedNames = collect($activeTariff['items'])->pluck('package')->filter()->map(fn ($n) => trim((string) $n))->all();
+            $query->where(function ($q) use ($allowedIds, $allowedNames) {
+                if (! empty($allowedIds)) {
+                    $q->whereIn('id', $allowedIds);
+                }
+                if (! empty($allowedNames)) {
+                    $q->orWhereIn('name', $allowedNames);
+                }
+            });
+        }
+
         $perPage = in_array((int) $request->get('per_page'), [10, 25, 50, 100]) ? (int) $request->get('per_page') : 10;
         $packages = $query->orderByDesc('id')->paginate($perPage)->withQueryString();
+
+        if ($activePop) {
+            $packages->getCollection()->transform(function (Package $pkg) use ($activePop) {
+                $terms = $this->tariffService->resolvePackageForPop($activePop, $pkg);
+                $pkg->setAttribute('tariff_price', $terms['price']);
+                $pkg->setAttribute('tariff_validity', $terms['validity_days']);
+                $pkg->setAttribute('tariff_profile', $terms['mikrotik_profile']);
+
+                return $pkg;
+            });
+        }
 
         // Load extra UI metadata (Package Type, VAS, Client Profile Display) stored per package ID
         $metaRow = Setting::where('key', 'package_ui_metadata')->first();
         $packageMeta = $metaRow && $metaRow->value ? (json_decode($metaRow->value, true) ?: []) : [];
 
-        return view('packages.index', compact('packages', 'packageMeta'));
+        return view('packages.index', compact('packages', 'packageMeta', 'activePop', 'activeTariff'));
     }
 
     public function create(): View
@@ -45,9 +78,15 @@ class PackageController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            'code' => ['nullable', 'string', 'max:40', 'unique:packages,code'],
             'name' => ['required', 'string', 'max:120', 'unique:packages,name'],
             'download_speed_mbps' => ['required', 'integer', 'min:1', 'max:10000'],
+            'upload_speed_mbps' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'monthly_price' => ['nullable', 'numeric', 'min:0'],
+            'installation_fee' => ['nullable', 'numeric', 'min:0'],
+            'validity_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'mikrotik_profile' => ['nullable', 'string', 'max:80'],
+            'status' => ['nullable', Rule::in(['active', 'inactive'])],
             'description' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -62,19 +101,20 @@ class PackageController extends Controller
         }
 
         $bw = (int) $validated['download_speed_mbps'];
-        $code = 'PKG-'.strtoupper(Str::random(5));
+        $uploadBw = (int) ($validated['upload_speed_mbps'] ?? $bw);
+        $code = ! empty($validated['code']) ? $validated['code'] : 'PKG-'.strtoupper(Str::random(5));
 
         $package = Package::create([
             'code' => $code,
             'name' => $validated['name'],
             'download_speed_mbps' => $bw,
-            'upload_speed_mbps' => $bw,
+            'upload_speed_mbps' => $uploadBw,
             'monthly_price' => (float) $price,
-            'installation_fee' => 0,
-            'validity_days' => 30,
-            'mikrotik_profile' => Str::slug($validated['name']),
-            'description' => $validated['description'] ?: "2AM-8PM- {$bw}Mbps Internet Facebook 100Mbps YouTube BDIX-100Mbps",
-            'status' => 'active',
+            'installation_fee' => (float) ($validated['installation_fee'] ?? 0),
+            'validity_days' => (int) ($validated['validity_days'] ?? 30),
+            'mikrotik_profile' => ! empty($validated['mikrotik_profile']) ? $validated['mikrotik_profile'] : Str::slug($validated['name']),
+            'description' => ($validated['description'] ?? null) ?: "2AM-8PM- {$bw}Mbps Internet Facebook 100Mbps YouTube BDIX-100Mbps",
+            'status' => $validated['status'] ?? 'active',
         ]);
 
         // Save extra UI metadata (Client Type / Package Type, VAS, Show on Client Profile)
@@ -101,9 +141,15 @@ class PackageController extends Controller
     public function update(Request $request, Package $package): RedirectResponse
     {
         $validated = $request->validate([
+            'code' => ['nullable', 'string', 'max:40', Rule::unique('packages', 'code')->ignore($package->id)],
             'name' => ['required', 'string', 'max:120', Rule::unique('packages', 'name')->ignore($package->id)],
             'download_speed_mbps' => ['required', 'integer', 'min:1', 'max:10000'],
+            'upload_speed_mbps' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'monthly_price' => ['nullable', 'numeric', 'min:0'],
+            'installation_fee' => ['nullable', 'numeric', 'min:0'],
+            'validity_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'mikrotik_profile' => ['nullable', 'string', 'max:80'],
+            'status' => ['nullable', Rule::in(['active', 'inactive'])],
             'description' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -117,13 +163,25 @@ class PackageController extends Controller
         }
 
         $bw = (int) $validated['download_speed_mbps'];
+        $uploadBw = (int) ($validated['upload_speed_mbps'] ?? $bw);
 
         $package->update([
+            'code' => $validated['code'] ?? $package->code,
             'name' => $validated['name'],
             'download_speed_mbps' => $bw,
-            'upload_speed_mbps' => $bw,
+            'upload_speed_mbps' => $uploadBw,
             'monthly_price' => (float) $price,
-            'description' => $validated['description'],
+            'installation_fee' => array_key_exists('installation_fee', $validated) && $validated['installation_fee'] !== null
+                ? (float) $validated['installation_fee']
+                : $package->installation_fee,
+            'validity_days' => $validated['validity_days'] ?? $package->validity_days,
+            'mikrotik_profile' => array_key_exists('mikrotik_profile', $validated)
+                ? ($validated['mikrotik_profile'] ?: $package->mikrotik_profile)
+                : $package->mikrotik_profile,
+            'status' => $validated['status'] ?? $package->status,
+            'description' => array_key_exists('description', $validated)
+                ? $validated['description']
+                : $package->description,
         ]);
 
         $metaRow = Setting::where('key', 'package_ui_metadata')->first();
