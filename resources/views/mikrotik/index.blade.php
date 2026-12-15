@@ -150,11 +150,7 @@
                 @forelse($servers as $idx => $srv)
                     @php
                         $isConnected = in_array($srv->connection_status, ['connected', 'demo', 'online']);
-                        $verLabel = match ($srv->routeros_version) {
-                            'Version 6.43 or older' => 'v1',
-                            'Newer than version 7.0' => 'v3 (7.0+)',
-                            default => 'v2',
-                        };
+                        $verLabel = $srv->shortVersionLabel();
                         $encUserDisplay = base64_encode($srv->maskedUsername().'-'.$srv->id.'-R1TSeLUKphTRaFu8=');
                     @endphp
                     <tr>
@@ -273,9 +269,9 @@
                 <div class="mb-3">
                     <label class="form-label">MIKROTIK VERSION</label>
                     <select name="routeros_version" class="form-select" required>
-                        <option value="Version 6.43 or older">Version 6.43 or older</option>
-                        <option value="Version greater 6.43 or older 7.0" selected>Version greater 6.43 or older 7.0</option>
-                        <option value="Newer than version 7.0">Newer than version 7.0</option>
+                        @foreach(\App\Models\Server::ROUTEROS_VERSIONS as $verVal => $verText)
+                            <option value="{{ $verVal }}" @selected($verVal === 'RouterOS v6.43 - v6.49')>{{ $verText }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="mb-2">

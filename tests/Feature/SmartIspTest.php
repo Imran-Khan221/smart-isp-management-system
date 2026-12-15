@@ -880,5 +880,14 @@ class SmartIspTest extends TestCase
             ->assertOk()
             ->assertSee('Disconnected')
             ->assertDontSee('pending_pppoe_user');
+
+        // 11. MikroTik Server form includes all RouterOS v6.42 - v6.49 and v7.x versions
+        $this->actingAs($superAdmin)->get('/mikrotik')
+            ->assertOk()
+            ->assertSee('RouterOS v6.42 or older (Legacy MD5 Auth)')
+            ->assertSee('RouterOS v6.43')
+            ->assertSee('RouterOS v6.49 (Long-Term)')
+            ->assertSee('RouterOS v6.43 to v6.49 (All 6.4x)')
+            ->assertSee('RouterOS v7.0 to v7.16+ (Latest v7)');
     }
 }

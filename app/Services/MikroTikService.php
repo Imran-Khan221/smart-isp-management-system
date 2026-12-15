@@ -30,10 +30,14 @@ class MikroTikService
         $pass = trim((string) $server->password_encrypted);
         $timeout = max(1, min(15, (int) ($server->timeout_seconds ?: config('services.mikrotik.timeout', 5))));
         $ver = strtolower((string) $server->routeros_version);
-        $isLegacy = str_contains($ver, '6.42') || str_contains($ver, '6.43 or older');
+        $isLegacy = str_contains($ver, '6.42')
+            || str_contains($ver, '6.41')
+            || str_contains($ver, '6.40')
+            || str_contains($ver, 'legacy')
+            || str_contains($ver, '6.43 or older');
         $useSsl = ($port === 8729);
 
-        $config = new RouterOsConfig([
+        $baseParams = [
             'host' => $host,
             'user' => $user,
             'pass' => $pass,
@@ -43,9 +47,20 @@ class MikroTikService
             'timeout' => $timeout,
             'socket_timeout' => $timeout,
             'attempts' => 1,
-        ]);
+        ];
 
-        return new RouterOsClient($config);
+        try {
+            return new RouterOsClient(new RouterOsConfig($baseParams));
+        } catch (Throwable $e) {
+            // RouterOS v6.43 early builds may require legacy challenge auth if modern login fails
+            if (! $isLegacy && str_contains($ver, '6.43') && ! str_contains($ver, '6.49') && str_contains(strtolower($e->getMessage()), 'login')) {
+                $baseParams['legacy'] = true;
+
+                return new RouterOsClient(new RouterOsConfig($baseParams));
+            }
+
+            throw $e;
+        }
     }
 
     public function testConnection(Server $server, ?User $actor = null): array

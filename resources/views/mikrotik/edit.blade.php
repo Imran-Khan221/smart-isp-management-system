@@ -68,18 +68,13 @@
                 <label class="form-label fw-semibold">RouterOS Version</label>
                 <select name="routeros_version" class="form-select" required>
                     @php
-                        $versions = [
-                            'Version greater 6.43 or older 7.0',
-                            'RouterOS v7.x (Latest)',
-                            'RouterOS v6.43 - v6.49',
-                            'RouterOS v6.42 or older',
-                        ];
-                        if ($server->routeros_version && ! in_array($server->routeros_version, $versions, true)) {
-                            array_unshift($versions, $server->routeros_version);
+                        $versions = \App\Models\Server::ROUTEROS_VERSIONS;
+                        if ($server->routeros_version && ! array_key_exists($server->routeros_version, $versions)) {
+                            $versions = [$server->routeros_version => $server->routeros_version] + $versions;
                         }
                     @endphp
-                    @foreach($versions as $ver)
-                        <option value="{{ $ver }}" @selected(old('routeros_version', $server->routeros_version) === $ver)>{{ $ver }}</option>
+                    @foreach($versions as $verVal => $verLabel)
+                        <option value="{{ $verVal }}" @selected(old('routeros_version', $server->routeros_version) === $verVal)>{{ $verLabel }}</option>
                     @endforeach
                 </select>
             </div>

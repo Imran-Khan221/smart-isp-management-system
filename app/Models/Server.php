@@ -11,6 +11,31 @@ class Server extends Model
 {
     use HasFactory;
 
+    public const ROUTEROS_VERSIONS = [
+        'RouterOS v6.42 or older (Legacy)' => 'RouterOS v6.42 or older (Legacy MD5 Auth)',
+        'RouterOS v6.43' => 'RouterOS v6.43',
+        'RouterOS v6.44' => 'RouterOS v6.44',
+        'RouterOS v6.45' => 'RouterOS v6.45',
+        'RouterOS v6.46' => 'RouterOS v6.46',
+        'RouterOS v6.47' => 'RouterOS v6.47 (Long-Term)',
+        'RouterOS v6.48' => 'RouterOS v6.48 (Long-Term)',
+        'RouterOS v6.49' => 'RouterOS v6.49 (Long-Term)',
+        'RouterOS v6.43 - v6.49' => 'RouterOS v6.43 to v6.49 (All 6.4x)',
+        'RouterOS v7.0 - v7.16+' => 'RouterOS v7.0 to v7.16+ (Latest v7)',
+    ];
+
+    public function shortVersionLabel(): string
+    {
+        $ver = (string) ($this->routeros_version ?: 'RouterOS v6.43 - v6.49');
+
+        return match ($ver) {
+            'Version 6.43 or older', 'RouterOS v6.42 or older (Legacy)' => 'v6.42 (Legacy)',
+            'Version greater 6.43 or older 7.0', 'RouterOS v6.43 - v6.49' => 'v6.43 - v6.49',
+            'Newer than version 7.0', 'RouterOS v7.0 - v7.16+' => 'v7.x+',
+            default => str_replace('RouterOS ', '', $ver),
+        };
+    }
+
     protected $fillable = [
         'pop_id',
         'name',
