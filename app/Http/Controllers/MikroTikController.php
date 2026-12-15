@@ -264,13 +264,14 @@ class MikroTikController extends Controller
         if ($selectedServer) {
             $filteredQuery->where('server_id', $selectedServer->id);
         }
-        if ($protocol = $request->string('protocol')->trim()->toString()) {
-            $filteredQuery->whereRaw('LOWER(protocol) = ?', [strtolower($protocol)]);
+        $serviceFilter = $request->string('service')->trim()->toString() ?: $request->string('protocol')->trim()->toString();
+        if ($serviceFilter !== '') {
+            $filteredQuery->whereRaw('LOWER(protocol) = ?', [strtolower($serviceFilter)]);
         }
-        $monitorStatus = $request->string('monitor_status')->trim()->toString();
+        $monitorStatus = strtolower($request->string('monitor_status')->trim()->toString());
         if ($monitorStatus === 'connected' || $monitorStatus === 'online') {
             $filteredQuery->where('is_online', true);
-        } elseif ($monitorStatus === 'offline') {
+        } elseif ($monitorStatus === 'disconnected' || $monitorStatus === 'offline') {
             $filteredQuery->where('is_online', false);
         }
         if ($zone = $request->string('zone')->trim()->toString()) {

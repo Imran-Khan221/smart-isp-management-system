@@ -65,14 +65,32 @@
         border-color: #24476c;
         vertical-align: middle;
         text-align: center;
-        padding: 8px 6px;
+        padding: 9px 7px;
     }
     .table-monitor-navy tbody td {
         font-size: 11.5px;
         vertical-align: middle;
         text-align: center;
         white-space: nowrap;
-        padding: 7px 6px;
+        padding: 8px 7px;
+    }
+    .badge-status-connected {
+        background-color: #22c55e;
+        color: #fff;
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+    .badge-status-disconnected {
+        background-color: #dc2626;
+        color: #fff;
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 4px;
+        display: inline-block;
     }
 </style>
 @endpush
@@ -81,13 +99,13 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
     <div class="d-flex align-items-baseline gap-2">
         <h4 class="fw-bold mb-0"><i class="bi bi-display me-2 text-primary"></i>Online Clients Monitoring</h4>
-        <span class="text-muted small">Monitor Online Clients &bull; {{ $sessionData['message'] }}</span>
+        <span class="text-muted small">Monitor Online Clients</span>
     </div>
     <x-breadcrumbs :items="['Client Monitoring' => route('mikrotik.connections'), 'Online Clients Monitoring' => null]" />
 </div>
 
-{{-- Top 4 View Pills + Sync Clients & Servers --}}
 <div class="saas-card p-3 mb-3">
+    {{-- Top 4 View Pills + Sync Clients & Servers --}}
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div class="d-flex flex-wrap gap-2">
             <a href="{{ route('mikrotik.connections', array_merge(request()->except('page'), ['view' => 'online'])) }}"
@@ -155,29 +173,30 @@
                     <li>{{ $err }}</li>
                 @endforeach
             </ul>
-            <div class="mt-1 text-muted">Configure your router IP, API port (<code>8728</code>), and RouterOS credentials under <a href="{{ route('mikrotik.index') }}" class="fw-semibold">MikroTik Server</a> to sync live sessions and MAC addresses.</div>
+            <div class="mt-1 text-muted">Configure your router IP, API port (<code>8728</code>), and RouterOS credentials under <a href="{{ route('mikrotik.index') }}" class="fw-semibold">MikroTik Server</a> to pull live sessions.</div>
         </div>
     @endif
 
-    {{-- Dropdown Filter Bar --}}
+    {{-- Dropdown Filter Bar matching Screenshot --}}
     <form method="GET" action="{{ route('mikrotik.connections') }}" id="monitoringFilterForm" class="mb-3">
         <input type="hidden" name="view" value="{{ $activeView }}">
-        <div class="row g-2 mb-2">
+        <div class="row g-2 mb-3">
             <div class="col-md-4">
                 <label class="mon-filter-lbl">SERVER</label>
                 <select name="server_id" class="form-select form-select-sm" onchange="this.form.submit()">
-                    <option value="all" @selected(!$selectedServer)>All Servers ({{ $servers->count() }})</option>
+                    <option value="all" @selected(!$selectedServer)>Select Server ({{ $servers->count() }})</option>
                     @foreach($servers as $srv)
-                        <option value="{{ $srv->id }}" @selected($selectedServer?->id === $srv->id)>({{ $srv->name }})</option>
+                        <option value="{{ $srv->id }}" @selected($selectedServer?->id === $srv->id)>{{ $srv->name }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="col-md-4">
-                <label class="mon-filter-lbl">PROTOCOL</label>
-                <select name="protocol" class="form-select form-select-sm" onchange="this.form.submit()">
-                    <option value="">All Protocols</option>
+                <label class="mon-filter-lbl">SERVICE</label>
+                @php $selectedSvc = strtolower((string) (request('service') ?: request('protocol'))); @endphp
+                <select name="service" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Services</option>
                     @foreach($filterOptions['protocols'] as $proto)
-                        <option value="{{ $proto }}" @selected(strtolower((string) request('protocol')) === strtolower($proto))>{{ strtoupper($proto) }}</option>
+                        <option value="{{ strtolower($proto) }}" @selected($selectedSvc === strtolower($proto))>{{ strtolower($proto) }}</option>
                     @endforeach
                 </select>
             </div>
@@ -185,8 +204,8 @@
                 <label class="mon-filter-lbl">STATUS</label>
                 <select name="monitor_status" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">Select</option>
-                    <option value="connected" @selected(request('monitor_status') === 'connected')>Connected (Online)</option>
-                    <option value="offline" @selected(request('monitor_status') === 'offline')>Offline</option>
+                    <option value="connected" @selected(in_array(request('monitor_status'), ['connected', 'online'], true))>Connected</option>
+                    <option value="disconnected" @selected(in_array(request('monitor_status'), ['disconnected', 'offline'], true))>Disconnected</option>
                 </select>
             </div>
 
@@ -226,54 +245,43 @@
                     @endforeach
                 </select>
             </div>
+        </div>
 
-            <div class="col-md-3">
-                <label class="mon-filter-lbl">OLT</label>
-                <select name="olt" class="form-select form-select-sm" onchange="this.form.submit()">
-                    <option value="">Select</option>
-                    @foreach($filterOptions['olts'] as $oltItem)
-                        <option value="{{ $oltItem }}" @selected(request('olt') === $oltItem)>{{ $oltItem }}</option>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+            <div class="d-flex align-items-center gap-2">
+                <span class="text-muted fw-semibold">SHOW</span>
+                <select name="per_page" class="form-select form-select-sm" style="width: 75px;" onchange="this.form.submit()">
+                    @foreach([10, 25, 50, 100] as $pp)
+                        <option value="{{ $pp }}" @selected($perPage === $pp)>{{ $pp }}</option>
                     @endforeach
                 </select>
+                <span class="text-muted fw-semibold">ENTRIES</span>
             </div>
-            <div class="col-md-3">
-                <label class="mon-filter-lbl">NAME</label>
-                <input type="text" name="search" id="onlineMonitorSearch" class="form-control form-control-sm" placeholder="Search by client name" value="{{ request('search') }}">
-            </div>
-            <div class="col-md-6 d-flex align-items-end justify-content-between gap-2">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="small text-muted">SHOW</span>
-                    <select name="per_page" class="form-select form-select-sm" style="width: 75px;" onchange="this.form.submit()">
-                        @foreach([10, 25, 50, 100] as $pp)
-                            <option value="{{ $pp }}" @selected($perPage === $pp)>{{ $pp }}</option>
-                        @endforeach
-                    </select>
-                    <span class="small text-muted">ENTRIES</span>
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    <button type="submit" class="btn btn-primary btn-sm px-3"><i class="bi bi-search me-1"></i>Filter</button>
-                    @if(request()->hasAny(['server_id', 'protocol', 'monitor_status', 'zone', 'sub_zone', 'box', 'connection_type', 'olt', 'search']))
-                        <a href="{{ route('mikrotik.connections', ['view' => $activeView]) }}" class="btn btn-outline-secondary btn-sm">Reset</a>
-                    @endif
-                </div>
+
+            <div class="d-flex align-items-center gap-2">
+                <label class="text-muted fw-semibold mb-0">SEARCH:</label>
+                <input type="text" name="search" id="onlineMonitorSearch" class="form-control form-control-sm" style="width: 210px;" value="{{ request('search') }}" placeholder="Search code, name, ID...">
+                @if(request()->hasAny(['server_id', 'service', 'protocol', 'monitor_status', 'zone', 'sub_zone', 'box', 'connection_type', 'search']))
+                    <a href="{{ route('mikrotik.connections', ['view' => $activeView]) }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+                @endif
             </div>
         </div>
     </form>
 
-    {{-- Monitoring Table --}}
+    {{-- Monitoring Table matching Exact Screenshot Column Order --}}
     <div class="table-responsive">
         <table class="table table-bordered table-hover table-monitor-navy mb-0" id="onlineSessionsTable">
             <thead>
                 <tr>
-                    <th>C.Code</th>
-                    <th>ID/IP</th>
+                    <th>Client Code</th>
                     <th>Name</th>
                     <th>Mobile</th>
+                    <th>ID/IP</th>
                     <th>Zone</th>
-                    <th>Subzone</th>
+                    <th>Sub Zone</th>
                     <th>Box</th>
                     <th>Connection Type</th>
-                    <th>Server</th>
+                    <th>Server Name</th>
                     <th>Profile</th>
                     <th>Service</th>
                     <th>IP Address</th>
@@ -289,48 +297,63 @@
                         $isConnected = (bool) $c->is_online;
                         $secret = $c->getAttribute('mikrotik_secret');
                         $profileLabel = $secret['profile'] ?? $c->getAttribute('expected_profile') ?? ($c->package?->mikrotik_profile ?: ($c->package?->name ?? 'default'));
-                        $serviceLabel = strtoupper((string) ($secret['service'] ?? ($c->protocol ?: 'PPPOE')));
+                        $serviceLabel = strtolower((string) ($secret['service'] ?? ($c->protocol ?: 'pppoe')));
+                        $logoutDisplay = $c->last_logout_at ?: ($secret['last_logged_out'] ?? null);
+                        $durationDisplay = '-';
+                        if ($isConnected) {
+                            $durationDisplay = $c->session_uptime ?: '0d:0h:1m:0s';
+                        } elseif ($logoutDisplay) {
+                            try {
+                                $dt = \Carbon\Carbon::parse($logoutDisplay);
+                                $diff = $dt->diff(now());
+                                $totalDays = (int) $dt->diffInDays(now());
+                                $durationDisplay = sprintf('%dd:%dh:%dm:%ds', $totalDays, $diff->h, $diff->i, $diff->s);
+                            } catch (\Throwable) {
+                                $durationDisplay = '-';
+                            }
+                        }
                     @endphp
                     <tr>
-                        <td class="fw-bold">{{ $c->customer_id }}</td>
-                        <td class="fw-semibold">
-                            <div>{{ $c->pppoe_username ?: $c->customer_id }}</div>
-                            @if($c->mac_address)
-                                <div class="text-muted font-monospace" style="font-size: 10px;">{{ $c->mac_address }}</div>
+                        <td class="fw-semibold">{{ $c->customer_id }}</td>
+                        <td>{{ $c->name }}</td>
+                        <td>{{ $c->phone }}</td>
+                        <td class="fw-medium">{{ $c->pppoe_username ?: $c->customer_id }}</td>
+                        <td class="text-uppercase">{{ $c->zone ?: ($c->pop?->area ?? '') }}</td>
+                        <td>{{ $c->sub_zone ?: '' }}</td>
+                        <td>{{ $c->box ?: '' }}</td>
+                        <td>{{ $c->connection_type ?: 'UTP' }}</td>
+                        <td>{{ $c->server?->name ?? '-' }}</td>
+                        <td>{{ $profileLabel }}</td>
+                        <td>{{ $serviceLabel }}</td>
+                        <td class="text-primary font-monospace">
+                            @if($isConnected && $c->ip_address)
+                                {{ $c->ip_address }}
                             @endif
                         </td>
-                        <td class="fw-semibold">{{ $c->name }}</td>
-                        <td>{{ $c->phone }}</td>
-                        <td class="text-uppercase">{{ $c->zone ?: ($c->pop?->area ?? '-') }}</td>
-                        <td>{{ $c->sub_zone ?: ($c->area ?? '-') }}</td>
-                        <td>{{ $c->box ?: '-' }}</td>
-                        <td>{{ $c->connection_type ?: 'Optical Fiber' }}</td>
-                        <td>({{ $c->server?->name ?? 'MAIN_SERVER' }})</td>
-                        <td><span class="fw-semibold">{{ $profileLabel }}</span></td>
-                        <td>{{ $serviceLabel }}</td>
-                        <td class="text-primary font-monospace">{{ $c->ip_address ?: '-' }}</td>
                         <td>
                             @if($isConnected)
-                                <span class="badge bg-success">Connected</span>
+                                <span class="badge-status-connected">Connected</span>
                             @else
-                                <span class="badge bg-secondary">Offline</span>
+                                <span class="badge-status-disconnected">Disconnected</span>
                             @endif
                         </td>
-                        <td class="font-monospace">{{ $isConnected ? ($c->session_uptime ?: 'Active') : '-' }}</td>
-                        <td>{{ $c->last_logout_at ?: '-' }}</td>
+                        <td class="fw-semibold {{ $isConnected ? 'text-success' : 'text-danger' }}">{{ $durationDisplay }}</td>
+                        <td>{{ $logoutDisplay ?: '-' }}</td>
                         <td class="text-nowrap">
-                            <a href="{{ route('clients.show', $c) }}" class="btn btn-link p-0 text-success me-1" title="View Topology & Client Details">
+                            <a href="{{ route('clients.show', $c) }}" class="btn btn-link p-0 text-success me-1" title="Topology / Client Details{{ $c->mac_address ? ' (MAC: '.$c->mac_address.')' : '' }}">
                                 <i class="bi bi-diagram-3-fill"></i>
                             </a>
                             <form action="{{ route('clients.syncMikrotik', $c) }}" method="POST" class="d-inline">
                                 @csrf
-                                <button type="submit" class="btn btn-link p-0 text-primary me-1" title="Sync Client Session & MAC from MikroTik">
+                                <button type="submit" class="btn btn-link p-0 text-success me-1" title="Sync Session & MAC from MikroTik">
                                     <i class="bi bi-arrow-repeat"></i>
                                 </button>
                             </form>
-                            <a href="{{ route('clients.edit', $c) }}" class="btn btn-link p-0 text-success" title="Edit Client">
-                                <i class="bi bi-sliders"></i>
-                            </a>
+                            @if($isConnected)
+                                <a href="{{ route('clients.show', $c) }}" class="btn btn-link p-0 text-success" title="Live Traffic / Session Info">
+                                    <i class="bi bi-bar-chart-line-fill"></i>
+                                </a>
+                            @endif
                         </td>
                     </tr>
                 @empty

@@ -866,10 +866,19 @@ class SmartIspTest extends TestCase
         $this->assertTrue((bool) $pendingClient->is_online);
         $this->assertEquals('AA:BB:CC:11:22:33', $pendingClient->mac_address);
 
-        // 10. Online Client Monitoring dropdown filters filter cleanly
-        $this->actingAs($superAdmin)->get('/mikrotik/connections?monitor_status=connected&box=TJ-Box-01')
+        // 10. Online Client Monitoring matches screenshot columns & Service/Status dropdown filters work
+        $this->actingAs($superAdmin)->get('/mikrotik/connections?monitor_status=connected&service=pppoe&box=TJ-Box-01')
             ->assertOk()
+            ->assertSee('Client Code')
+            ->assertSee('Server Name')
+            ->assertSee('Connected')
+            ->assertSee('10.67.0.99')
             ->assertSee('pending_pppoe_user')
             ->assertSee('AA:BB:CC:11:22:33');
+
+        $this->actingAs($superAdmin)->get('/mikrotik/connections?monitor_status=disconnected')
+            ->assertOk()
+            ->assertSee('Disconnected')
+            ->assertDontSee('pending_pppoe_user');
     }
 }
