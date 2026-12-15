@@ -300,7 +300,7 @@ class ClientController extends Controller
                     $profiles = array_merge($profiles, $this->extractProfileNames($response));
                 }
             } catch (Throwable) {
-                // Fallback to configured package profiles if live MikroTik query is unreachable
+                // Keep whatever server profiles were already found
             }
 
             if (Schema::hasColumn('packages', 'server_id')) {
@@ -347,6 +347,13 @@ class ClientController extends Controller
 
                 return ! empty($secret);
             }
+
+            if (method_exists($this->mikroTikService, 'runCommand')) {
+                $res = $this->mikroTikService->runCommand($server, '/ppp/secret/print', ['?name' => $username], $actor);
+                if (is_array($res) and count($res) > 0) {
+                    return true;
+                }
+            }
         } catch (Throwable) {
             // Ignore API query error
         }
@@ -370,7 +377,7 @@ class ClientController extends Controller
             }
 
             if (method_exists($this->mikroTikService, 'runCommand')) {
-                $response = $this->mikroTikService->runCommand($server, '/ppp/active/print where name="'.$username.'"', [], $actor);
+                $response = $this->mikroTikService->runCommand($server, '/ppp/active/print', ['?name' => $username], $actor);
                 if (is_array($response) and ! empty($response[0]['caller-id'])) {
                     return trim((string) $response[0]['caller-id']);
                 }
@@ -408,6 +415,7 @@ class ClientController extends Controller
             'service' => 'pppoe',
             'profile' => $profile,
             'caller-id' => '',
+            'remote-address' => $remoteAddress ?: null,
             'remote_address' => $remoteAddress ?: null,
             'disabled' => $isActive ? 'no' : 'yes',
             'comment' => 'Code:'.$client->customer_id.' - '.$client->name,
@@ -427,6 +435,23 @@ class ClientController extends Controller
 
                 return ['ok' => true, 'reason' => ''];
             }
+        }
+
+        if (method_exists($this->mikroTikService, 'runCommand')) {
+            $params = [
+                'name' => $client->pppoe_username,
+                'password' => $client->pppoe_password,
+                'service' => 'pppoe',
+                'profile' => $profile,
+                'disabled' => $isActive ? 'no' : 'yes',
+                'comment' => 'Code:'.$client->customer_id.' - '.$client->name,
+            ];
+            if (! empty($remoteAddress)) {
+                $params['remote-address'] = trim($remoteAddress);
+            }
+            $this->mikroTikService->runCommand($server, '/ppp/secret/add', $params, $actor);
+
+            return ['ok' => true, 'reason' => ''];
         }
 
         if (method_exists($this->mikroTikService, 'toggleClientSecret')) {
