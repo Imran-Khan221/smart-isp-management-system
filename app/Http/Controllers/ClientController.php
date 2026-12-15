@@ -226,6 +226,53 @@ class ClientController extends Controller
         return (string) $nextNumber;
     }
 
+    protected function checkPppoeSecretExistsInMikroTik(Server $server, string $username, ?User $actor): bool
+    {
+        if (method_exists($this->mikroTikService, 'secretExists')) {
+            return (bool) $this->mikroTikService->secretExists($server, $username, $actor);
+        }
+
+        if (method_exists($this->mikroTikService, 'pppoeSecretExists')) {
+            return (bool) $this->mikroTikService->pppoeSecretExists($username, $actor);
+        }
+
+        try {
+            if (method_exists($this->mikroTikService, 'getSecret')) {
+                $secret = $this->mikroTikService->getSecret($username, $actor);
+
+                return ! empty($secret);
+            }
+        } catch (Throwable) {
+            // Ignore API query error
+        }
+
+        return false;
+    }
+
+    protected function getActiveCallerIdFromMikroTik(Server $server, string $username, ?User $actor): ?string
+    {
+        try {
+            if (method_exists($this->mikroTikService, 'getActiveSecretCallerId')) {
+                return $this->mikroTikService->getActiveSecretCallerId($server, $username, $actor);
+            }
+
+            if (method_exists($this->mikroTikService, 'getActivePppoeClientMac')) {
+                return $this->mikroTikService->getActivePppoeClientMac($username, $actor);
+            }
+
+            if (method_exists($this->mikroTikService, 'runCommand')) {
+                $response = $this->mikroTikService->runCommand($server, '/ppp/active/print where name="'.$username.'"', [], $actor);
+                if (is_array($response) && ! empty($response[0]['caller-id'])) {
+                    return (string) $response[0]['caller-id'];
+                }
+            }
+        } catch (Throwable) {
+            // Ignore lookup error
+        }
+
+        return null;
+    }
+
     protected function pushPppoeSecretToMikroTik(Client $client, Package $package, ?string $mikrotikProfile, ?string $remoteAddress, ?User $actor): array
     {
         if (! $client->server_id) {
@@ -237,8 +284,21 @@ class ClientController extends Controller
             return ['ok' => false, 'reason' => 'Selected server not found'];
         }
 
+        // Check if user already exists
+        if ($this->checkPppoeSecretExistsInMikroTik($server, $client->pppoe_username, $actor)) {
+            $existingCallerId = $this->getActiveCallerIdFromMikroTik($server, $client->pppoe_username, $actor);
+            if ($existingCallerId) {
+                // Customer is active and has a MAC address, update local record
+                $client->update(['mac_address' => $existingCallerId]);
+            }
+
+            return ['ok' => false, 'exists' => true, 'reason' => 'User already exists in MikroTik Router'];
+        }
+
         $profile = trim((string) ($mikrotikProfile ?: ($package->mikrotik_profile ?: $package->name)));
         $isActive = strtolower((string) $client->status) === 'active';
+
+        // Keep caller-id empty initially on push so user connects without MAC limitation
         $secretPayload = [
             'server_id' => $server->id,
             'server' => $server,
@@ -246,6 +306,7 @@ class ClientController extends Controller
             'password' => $client->pppoe_password,
             'service' => 'pppoe',
             'profile' => $profile,
+            'caller-id' => '',
             'remote_address' => $remoteAddress ?: null,
             'disabled' => $isActive ? 'no' : 'yes',
             'comment' => "Code:{$client->customer_id} | {$client->name}",
@@ -274,6 +335,23 @@ class ClientController extends Controller
         }
 
         return ['ok' => false, 'reason' => 'No PPPoE secret method found in MikroTikService'];
+    }
+
+    protected function synchronizeClientMacIfConnected(Client $client, ?User $actor): void
+    {
+        if (! $client->server_id || empty($client->pppoe_username)) {
+            return;
+        }
+
+        $server = Server::find($client->server_id);
+        if (! $server) {
+            return;
+        }
+
+        $activeMac = $this->getActiveCallerIdFromMikroTik($server, $client->pppoe_username, $actor);
+        if ($activeMac) {
+            $client->update(['mac_address' => $activeMac]);
+        }
     }
 
     public function index(Request $request): View|StreamedResponse
@@ -588,8 +666,17 @@ class ClientController extends Controller
                     $request->user()
                 );
                 $syncedToServer = $res['ok'];
+
+                if ($syncedToServer && strtolower((string) $client->status) === 'active') {
+                    $this->synchronizeClientMacIfConnected($client, $request->user());
+                }
+
                 if (! $syncedToServer && ! empty($res['reason'])) {
-                    $syncNote = ' (Server PPPoE sync note: '.$res['reason'].')';
+                    if (! empty($res['exists'])) {
+                        $syncNote = ' (User already exists in MikroTik Router)';
+                    } else {
+                        $syncNote = ' (Server PPPoE sync note: '.$res['reason'].')';
+                    }
                 }
             } catch (Throwable $syncError) {
                 $syncNote = ' (Server PPPoE sync note: '.$syncError->getMessage().')';
@@ -665,15 +752,25 @@ class ClientController extends Controller
             'notes' => $data['notes'] ?? $client->notes,
         ]);
 
+        $syncNote = '';
         if ($client->server_id && strcasecmp((string) $client->connection_type, 'PPPoE') === 0 && $client->package) {
             try {
-                $this->pushPppoeSecretToMikroTik(
+                $res = $this->pushPppoeSecretToMikroTik(
                     $client,
                     $client->package,
                     $data['mikrotik_profile'] ?? ($client->package->mikrotik_profile ?: $client->package->name),
                     $data['remote_address'] ?? null,
                     $request->user()
                 );
+                if (! $res['ok'] && ! empty($res['reason'])) {
+                    if (! empty($res['exists'])) {
+                        $syncNote = ' (User already exists in MikroTik Router)';
+                    } else {
+                        $syncNote = ' (MikroTik sync note: '.$res['reason'].')';
+                    }
+                } elseif ($res['ok'] && strtolower((string) $client->status) === 'active') {
+                    $this->synchronizeClientMacIfConnected($client, $request->user());
+                }
             } catch (Throwable) {
                 // Ignore MikroTik sync error during update
             }
@@ -682,7 +779,7 @@ class ClientController extends Controller
         ActivityLogger::log('client.updated', "Updated client {$client->name} (Code #{$client->customer_id})", $client);
 
         return redirect()->route('clients.index')
-            ->with('success', "Client {$client->name} updated successfully.");
+            ->with('success', "Client {$client->name} updated successfully.{$syncNote}");
     }
 
     public function destroy(Request $request, Client $client): RedirectResponse
