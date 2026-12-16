@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\SystemNotification;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Support\RoleModuleCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -75,6 +76,8 @@ class SystemController extends Controller
         $employees = Employee::orderBy('name')->get();
         $permissionsByModule = Permission::orderBy('module')->orderBy('id')->get()->groupBy('module');
         $portalMenus = $this->getPortalMenusConfig();
+        $roleModuleSections = RoleModuleCatalog::sections();
+        $subPermissionModals = RoleModuleCatalog::subPermissionModals();
 
         return view('system.app-users', compact(
             'activeTab',
@@ -84,6 +87,8 @@ class SystemController extends Controller
             'employees',
             'permissionsByModule',
             'portalMenus',
+            'roleModuleSections',
+            'subPermissionModals',
             'perPage'
         ));
     }
@@ -213,6 +218,8 @@ class SystemController extends Controller
     {
         $data = $request->validate([
             'display_name' => ['required', 'string', 'max:80'],
+            'redirect_url' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', Rule::in(['active', 'inactive', 'not_assigned'])],
             'description' => ['nullable', 'string', 'max:255'],
             'permissions' => ['nullable', 'array'],
             'permissions.*' => ['exists:permissions,id'],
@@ -226,6 +233,9 @@ class SystemController extends Controller
         $role = Role::create([
             'name' => $slug,
             'display_name' => $data['display_name'],
+            'redirect_url' => $data['redirect_url'] ?? null,
+            'status' => $data['status'] ?? 'active',
+            'created_by' => auth()->user()?->username ?? 'admin',
             'description' => $data['description'] ?? 'Custom application staff group',
         ]);
 
@@ -240,12 +250,23 @@ class SystemController extends Controller
 
     public function updateRole(Request $request, Role $role): RedirectResponse
     {
+        if (in_array($role->name, ['super_admin', 'customer', 'pop_user'], true)) {
+            return back()->with('error', 'Default system roles cannot be edited.');
+        }
+
         $data = $request->validate([
             'display_name' => ['required', 'string', 'max:80'],
+            'redirect_url' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', Rule::in(['active', 'inactive', 'not_assigned'])],
             'description' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $role->update($data);
+        $role->update([
+            'display_name' => $data['display_name'],
+            'redirect_url' => $data['redirect_url'] ?? null,
+            'status' => $data['status'] ?? ($role->status ?: 'active'),
+            'description' => $data['description'] ?? $role->description,
+        ]);
         ActivityLogger::log('role.updated', "Updated role {$role->display_name}", $role);
 
         return redirect()->route('system.appUsers', ['tab' => 'roles'])->with('success', "Role '{$role->display_name}' updated.");
@@ -266,6 +287,79 @@ class SystemController extends Controller
         ActivityLogger::log('role.deleted', "Deleted role {$label}");
 
         return redirect()->route('system.appUsers', ['tab' => 'roles'])->with('success', "Role '{$label}' deleted.");
+    }
+
+    public function storeRoleModules(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'role_id' => ['required', 'exists:roles,id'],
+            'modules' => ['nullable', 'array'],
+            'modules.*' => ['nullable', Rule::in(['full', 'write', 'read', 'none'])],
+            'sub_permissions' => ['nullable', 'array'],
+            'sub_permissions.*' => ['nullable', 'array'],
+            'sub_permissions.*.*' => ['string', 'max:150'],
+        ]);
+
+        $role = Role::findOrFail($data['role_id']);
+        if (in_array($role->name, ['super_admin', 'customer'], true)) {
+            return back()->with('error', 'Default system roles cannot have module overrides modified.');
+        }
+
+        $modules = [];
+        foreach ((array) ($data['modules'] ?? []) as $modKey => $level) {
+            $lvl = strtolower((string) $level);
+            if (in_array($lvl, ['full', 'write', 'read'], true)) {
+                $modules[(string) $modKey] = $lvl;
+            }
+        }
+
+        $subPermissions = [];
+        foreach ((array) ($data['sub_permissions'] ?? []) as $catKey => $items) {
+            $cleanItems = array_values(array_unique(array_filter(array_map('strval', (array) $items))));
+            if (! empty($cleanItems)) {
+                $subPermissions[(string) $catKey] = $cleanItems;
+            }
+        }
+
+        $matrix = [
+            'modules' => $modules,
+            'sub_permissions' => $subPermissions,
+        ];
+
+        $permissionKeys = RoleModuleCatalog::derivePermissionKeysFromMatrix($matrix);
+        $permissionIds = empty($permissionKeys)
+            ? []
+            : Permission::whereIn('key', $permissionKeys)->pluck('id')->all();
+
+        $role->permissions()->sync($permissionIds);
+        $role->update([
+            'module_matrix' => $matrix,
+            'status' => (empty($modules) && empty($subPermissions)) ? 'not_assigned' : 'active',
+            'created_by' => auth()->user()?->username ?? ($role->created_by ?: 'admin'),
+        ]);
+
+        ActivityLogger::log('role.modules_updated', "Updated role modules & permissions for {$role->display_name}", $role);
+
+        return redirect()->route('system.appUsers', ['tab' => 'permissions'])
+            ->with('success', "Role modules & permissions saved for '{$role->display_name}'.");
+    }
+
+    public function destroyRoleModules(Role $role): RedirectResponse
+    {
+        if (in_array($role->name, ['super_admin', 'admin', 'customer', 'pop_user'], true)) {
+            return back()->with('error', 'Default role modules cannot be deleted.');
+        }
+
+        $role->permissions()->detach();
+        $role->update([
+            'module_matrix' => null,
+            'status' => 'not_assigned',
+        ]);
+
+        ActivityLogger::log('role.modules_cleared', "Cleared module permissions for {$role->display_name}", $role);
+
+        return redirect()->route('system.appUsers', ['tab' => 'permissions'])
+            ->with('success', "Module permissions cleared for '{$role->display_name}'.");
     }
 
     public function updateRolePermissions(Request $request, Role $role): RedirectResponse

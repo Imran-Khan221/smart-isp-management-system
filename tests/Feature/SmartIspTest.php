@@ -994,4 +994,112 @@ class SmartIspTest extends TestCase
             'portal_enabled' => '1',
         ])->assertRedirect(route('system.settings', ['tab' => 'system-setup']));
     }
+
+    public function test_role_modules_matrix_write_vs_full_vs_read_and_dashboard_cards(): void
+    {
+        $superAdmin = $this->createStaffUser('super_admin', 'rm_admin');
+        [, $client] = $this->createCustomerWithClient('rm_client', 'ISP-8899');
+        $package = Package::firstOrFail();
+
+        // 1. Roles & Role Modules tabs render exact columns and blank default checkboxes in modal
+        $this->actingAs($superAdmin)->get('/system/app-users?tab=roles')
+            ->assertOk()
+            ->assertSee('RedirectURL')
+            ->assertSee("Default(Can't Edit/Delete)", false);
+
+        $permTabHtml = $this->actingAs($superAdmin)->get('/system/app-users?tab=permissions')
+            ->assertOk()
+            ->assertSee('Create New Role Module(Permission)')
+            ->assertSee('DASHBOARD (EMPLOYEE)')
+            ->assertSee('COMMON PERMISSIONS')
+            ->getContent();
+
+        $treePos = strpos($permTabHtml, 'id="rmTreeContainer"');
+        $this->assertNotFalse($treePos);
+        $treeSlice = substr($permTabHtml, $treePos, strpos($permTabHtml, 'id="rmSubInputsContainer"') - $treePos);
+        $this->assertStringNotContainsString(' checked', $treeSlice);
+
+        // 2. Create custom Role with RedirectURL
+        $this->actingAs($superAdmin)->post('/system/roles', [
+            'display_name' => 'Support Executive',
+            'redirect_url' => '/clients',
+            'status' => 'active',
+        ])->assertRedirect(route('system.appUsers', ['tab' => 'roles']));
+
+        $role = Role::where('display_name', 'Support Executive')->firstOrFail();
+        $this->assertEquals('/clients', $role->redirect_url);
+
+        // 3. Assign Dashboard cards (subset), Write on Clients, Read on Packages
+        $this->actingAs($superAdmin)->post('/system/role-modules', [
+            'role_id' => $role->id,
+            'modules' => [
+                'dashboard' => 'full',
+                'client_edit' => 'write',
+                'client_list' => 'read',
+                'cfg_package' => 'read',
+            ],
+            'sub_permissions' => [
+                'dashboard_cards' => ['TOTAL CLIENT', 'ONLINE CLIENTS'],
+            ],
+        ])->assertRedirect(route('system.appUsers', ['tab' => 'permissions']));
+
+        $role->refresh();
+        $this->assertEquals('active', $role->status);
+        $this->assertEquals('write', $role->module_matrix['modules']['client_edit']);
+
+        $staff = User::create([
+            'role_id' => $role->id,
+            'name' => 'RM Staff',
+            'username' => 'rm_staff',
+            'email' => 'rm_staff@smartisp.test',
+            'phone' => '01700000099',
+            'status' => 'active',
+            'password' => Hash::make('Secret@123'),
+        ]);
+
+        // Dashboard only shows assigned cards
+        $this->actingAs($staff)->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Total Client')
+            ->assertSee('Online Clients')
+            ->assertDontSee('Monthly Bill');
+
+        // Read on Packages allows GET, blocks POST
+        $this->actingAs($staff)->get('/packages')->assertOk();
+        $this->actingAs($staff)->post('/packages', ['name' => 'ShouldFail', 'price' => 500])->assertForbidden();
+
+        // Write on Clients allows GET + edit + PUT, blocks DELETE (Full only)
+        $this->actingAs($staff)->get('/clients')->assertOk();
+        $this->actingAs($staff)->get("/clients/{$client->id}/edit")->assertOk();
+        $this->actingAs($staff)->put("/clients/{$client->id}", [
+            'name' => 'Updated By Write Role',
+            'username' => $client->username,
+            'phone' => $client->phone,
+            'package_id' => $client->package_id,
+            'monthly_fee' => $client->monthly_fee,
+            'status' => $client->status,
+            'connection_type' => $client->connection_type,
+        ])->assertRedirect();
+        $this->assertEquals('Updated By Write Role', $client->fresh()->name);
+
+        // Delete action MUST be forbidden on Write permission
+        $this->actingAs($staff)->delete("/clients/{$client->id}")->assertForbidden();
+
+        // Upgrade client_edit to Full -> Delete MUST succeed
+        $this->actingAs($superAdmin)->post('/system/role-modules', [
+            'role_id' => $role->id,
+            'modules' => [
+                'client_edit' => 'full',
+            ],
+        ])->assertRedirect();
+
+        $this->actingAs($staff->fresh())->delete("/clients/{$client->id}")->assertRedirect();
+        $this->assertEquals('left', $client->fresh()->status);
+
+        // Delete role modules clears matrix & sets status back to not_assigned
+        $this->actingAs($superAdmin)->delete("/system/role-modules/{$role->id}")
+            ->assertRedirect(route('system.appUsers', ['tab' => 'permissions']));
+        $this->assertNull($role->fresh()->module_matrix);
+        $this->assertEquals('not_assigned', $role->fresh()->status);
+    }
 }

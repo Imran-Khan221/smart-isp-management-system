@@ -8,7 +8,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Role extends Model
 {
-    protected $fillable = ['name', 'display_name', 'description'];
+    protected $fillable = ['name', 'display_name', 'description', 'module_matrix', 'redirect_url', 'status', 'created_by'];
+
+    protected function casts(): array
+    {
+        return [
+            'module_matrix' => 'array',
+        ];
+    }
 
     public function permissions(): BelongsToMany
     {

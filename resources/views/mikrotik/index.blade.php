@@ -213,13 +213,15 @@
                                         <i class="bi bi-arrow-clockwise"></i>
                                     </button>
                                 </form>
-                                <form action="{{ route('mikrotik.destroy', $srv) }}" method="POST" class="d-inline" data-confirm="Delete MikroTik server {{ $srv->name }}?">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="mk-action-btn text-danger" title="Delete Server">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
+                                @if(auth()->user()->canPerformAction('mikrotik.manage', 'full'))
+                                    <form action="{{ route('mikrotik.destroy', $srv) }}" method="POST" class="d-inline" data-confirm="Delete MikroTik server {{ $srv->name }}?">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="mk-action-btn text-danger" title="Delete Server">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                @endif
                             @endif
                         </td>
                     </tr>

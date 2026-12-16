@@ -19,8 +19,10 @@ class CheckPermission
             return $next($request);
         }
 
+        $requiredLevel = \App\Support\RoleModuleCatalog::requiredLevelForRequest($request);
+
         foreach ($permissions as $permission) {
-            if ($user->hasPermission($permission)) {
+            if ($user->canPerformAction($permission, $requiredLevel)) {
                 return $next($request);
             }
         }

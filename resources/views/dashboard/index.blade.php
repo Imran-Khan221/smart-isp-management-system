@@ -179,114 +179,142 @@
     ];
 @endphp
 
-{{-- Part 1: 20 Summary Tiles --}}
+@php
+    $authUser = auth()->user();
+@endphp
+{{-- Part 1: Summary Tiles --}}
 <div class="row g-2 mb-3">
     @foreach ($part1 as $c)
-        <div class="col-6 col-md-3">
-            <a href="{{ $c[4] }}" target="_blank" rel="noopener noreferrer" class="kpi-tile {{ $c[3] }}">
-                <div class="kpi-tile-body">
-                    <div class="kpi-tile-icon"><i class="bi {{ $c[2] }}"></i></div>
-                    <div class="overflow-hidden">
-                        <div class="kpi-tile-title">{{ $c[0] }}</div>
-                        <div class="kpi-tile-value">{{ $c[1] }}</div>
+        @if($authUser->hasDashboardCard($c[0]))
+            <div class="col-6 col-md-3">
+                <a href="{{ $c[4] }}" target="_blank" rel="noopener noreferrer" class="kpi-tile {{ $c[3] }}">
+                    <div class="kpi-tile-body">
+                        <div class="kpi-tile-icon"><i class="bi {{ $c[2] }}"></i></div>
+                        <div class="overflow-hidden">
+                            <div class="kpi-tile-title">{{ $c[0] }}</div>
+                            <div class="kpi-tile-value">{{ $c[1] }}</div>
+                        </div>
                     </div>
-                </div>
-                <div class="kpi-tile-footer">{{ $c[5] }}</div>
-            </a>
-        </div>
+                    <div class="kpi-tile-footer">{{ $c[5] }}</div>
+                </a>
+            </div>
+        @endif
     @endforeach
 </div>
 
 {{-- Part 2: Donut Charts & Tickets/Tasks --}}
 <div class="row g-3 mb-4">
-    <div class="col-lg-3 col-md-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Zone Wise Problem Occurrence</div>
-            <div style="height: 210px;"><canvas id="zoneDonutChart"></canvas></div>
+    @if($authUser->hasDashboardCard('ZONE WISE PROBLEM OCCURRENCE'))
+        <div class="col-lg-3 col-md-6">
+            <div class="dash-panel">
+                <div class="dash-panel-title">Zone Wise Problem Occurrence</div>
+                <div style="height: 210px;"><canvas id="zoneDonutChart"></canvas></div>
+            </div>
         </div>
-    </div>
-    <div class="col-lg-3 col-md-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Sub-Zone Wise Problem Occurrence</div>
-            <div style="height: 210px;"><canvas id="subZoneDonutChart"></canvas></div>
+    @endif
+    @if($authUser->hasDashboardCard('SUB-ZONE WISE PROBLEM OCCURRENCE'))
+        <div class="col-lg-3 col-md-6">
+            <div class="dash-panel">
+                <div class="dash-panel-title">Sub-Zone Wise Problem Occurrence</div>
+                <div style="height: 210px;"><canvas id="subZoneDonutChart"></canvas></div>
+            </div>
         </div>
-    </div>
-    <div class="col-lg-3 col-md-6 d-flex flex-column justify-content-between gap-2">
-        <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-red">
-            <div class="kpi-tile-body py-2">
-                <div class="kpi-tile-icon fs-4"><i class="bi bi-ticket-detailed-fill"></i></div>
-                <div>
-                    <div class="kpi-tile-title">Pending Tickets</div>
-                    <div class="kpi-tile-value fs-5">{{ $stats['pending_tickets'] ?? 0 }}</div>
-                </div>
-            </div>
-            <div class="kpi-tile-footer">Number of support tickets that's are pending</div>
-        </a>
-        <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-amber">
-            <div class="kpi-tile-body py-2">
-                <div class="kpi-tile-icon fs-4"><i class="bi bi-arrow-repeat"></i></div>
-                <div>
-                    <div class="kpi-tile-title">Processing Tickets</div>
-                    <div class="kpi-tile-value fs-5">{{ $stats['processing_tickets'] ?? 0 }}</div>
-                </div>
-            </div>
-            <div class="kpi-tile-footer">Number of support tickets that's are processing</div>
-        </a>
-        <a href="{{ route('employees.tasks') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-red">
-            <div class="kpi-tile-body py-2">
-                <div class="kpi-tile-icon fs-4"><i class="bi bi-list-task"></i></div>
-                <div>
-                    <div class="kpi-tile-title">Pending Task</div>
-                    <div class="kpi-tile-value fs-5">{{ $stats['pending_tasks'] ?? 0 }}</div>
-                </div>
-            </div>
-            <div class="kpi-tile-footer">Number of created task that's are pending</div>
-        </a>
-        <a href="{{ route('employees.tasks') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-amber">
-            <div class="kpi-tile-body py-2">
-                <div class="kpi-tile-icon fs-4"><i class="bi bi-gear-wide-connected"></i></div>
-                <div>
-                    <div class="kpi-tile-title">Processing Task</div>
-                    <div class="kpi-tile-value fs-5">{{ $stats['processing_tasks'] ?? 0 }}</div>
-                </div>
-            </div>
-            <div class="kpi-tile-footer">Number of task that's are processing</div>
-        </a>
-    </div>
-    <div class="col-lg-3 col-md-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Monthly Problem Occurrence</div>
-            <div style="height: 210px;"><canvas id="monthlyProblemDonutChart"></canvas></div>
+    @endif
+    @if($authUser->hasDashboardCard('PENDING TICKETS') || $authUser->hasDashboardCard('PROCESSING TICKETS') || $authUser->hasDashboardCard('PENDING TASK') || $authUser->hasDashboardCard('PROCESSING TASK'))
+        <div class="col-lg-3 col-md-6 d-flex flex-column justify-content-between gap-2">
+            @if($authUser->hasDashboardCard('PENDING TICKETS'))
+                <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-red">
+                    <div class="kpi-tile-body py-2">
+                        <div class="kpi-tile-icon fs-4"><i class="bi bi-ticket-detailed-fill"></i></div>
+                        <div>
+                            <div class="kpi-tile-title">Pending Tickets</div>
+                            <div class="kpi-tile-value fs-5">{{ $stats['pending_tickets'] ?? 0 }}</div>
+                        </div>
+                    </div>
+                    <div class="kpi-tile-footer">Number of support tickets that's are pending</div>
+                </a>
+            @endif
+            @if($authUser->hasDashboardCard('PROCESSING TICKETS'))
+                <a href="{{ route('support.index') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-amber">
+                    <div class="kpi-tile-body py-2">
+                        <div class="kpi-tile-icon fs-4"><i class="bi bi-arrow-repeat"></i></div>
+                        <div>
+                            <div class="kpi-tile-title">Processing Tickets</div>
+                            <div class="kpi-tile-value fs-5">{{ $stats['processing_tickets'] ?? 0 }}</div>
+                        </div>
+                    </div>
+                    <div class="kpi-tile-footer">Number of support tickets that's are processing</div>
+                </a>
+            @endif
+            @if($authUser->hasDashboardCard('PENDING TASK'))
+                <a href="{{ route('employees.tasks') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-red">
+                    <div class="kpi-tile-body py-2">
+                        <div class="kpi-tile-icon fs-4"><i class="bi bi-list-task"></i></div>
+                        <div>
+                            <div class="kpi-tile-title">Pending Task</div>
+                            <div class="kpi-tile-value fs-5">{{ $stats['pending_tasks'] ?? 0 }}</div>
+                        </div>
+                    </div>
+                    <div class="kpi-tile-footer">Number of created task that's are pending</div>
+                </a>
+            @endif
+            @if($authUser->hasDashboardCard('PROCESSING TASK'))
+                <a href="{{ route('employees.tasks') }}" target="_blank" rel="noopener noreferrer" class="kpi-tile tile-amber">
+                    <div class="kpi-tile-body py-2">
+                        <div class="kpi-tile-icon fs-4"><i class="bi bi-gear-wide-connected"></i></div>
+                        <div>
+                            <div class="kpi-tile-title">Processing Task</div>
+                            <div class="kpi-tile-value fs-5">{{ $stats['processing_tasks'] ?? 0 }}</div>
+                        </div>
+                    </div>
+                    <div class="kpi-tile-footer">Number of task that's are processing</div>
+                </a>
+            @endif
         </div>
-    </div>
+    @endif
+    @if($authUser->hasDashboardCard('MONTHLY PROBLEM OCCURRENCE'))
+        <div class="col-lg-3 col-md-6">
+            <div class="dash-panel">
+                <div class="dash-panel-title">Monthly Problem Occurrence</div>
+                <div style="height: 210px;"><canvas id="monthlyProblemDonutChart"></canvas></div>
+            </div>
+        </div>
+    @endif
 </div>
 
 {{-- Analytics Bar Charts & Top 20 Unpaid Client --}}
 <div class="row g-3 mb-3">
-    <div class="col-lg-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Most Problem Solver (Quantity)</div>
-            <div style="height: 230px;"><canvas id="problemSolverChart"></canvas></div>
+    @if($authUser->hasDashboardCard('MOST PROBLEM SOLVER (QUANTITY)'))
+        <div class="col-lg-6">
+            <div class="dash-panel">
+                <div class="dash-panel-title">Most Problem Solver (Quantity)</div>
+                <div style="height: 230px;"><canvas id="problemSolverChart"></canvas></div>
+            </div>
         </div>
-    </div>
-    <div class="col-lg-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Monthly New Client</div>
-            <div style="height: 230px;"><canvas id="monthlyNewClientChart"></canvas></div>
+    @endif
+    @if($authUser->hasDashboardCard('MONTHLY NEW CLIENT'))
+        <div class="col-lg-6">
+            <div class="dash-panel">
+                <div class="dash-panel-title">Monthly New Client</div>
+                <div style="height: 230px;"><canvas id="monthlyNewClientChart"></canvas></div>
+            </div>
         </div>
-    </div>
+    @endif
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-lg-6">
-        <div class="dash-panel">
-            <div class="dash-panel-title">Company Performance (Active Client)</div>
-            <div style="height: 260px;"><canvas id="companyPerformanceChart"></canvas></div>
+    @if($authUser->hasDashboardCard('COMPANY PERFORMANCE (ACTIVE CLIENT)'))
+        <div class="col-lg-6">
+            <div class="dash-panel">
+                <div class="dash-panel-title">Company Performance (Active Client)</div>
+                <div style="height: 260px;"><canvas id="companyPerformanceChart"></canvas></div>
+            </div>
         </div>
-    </div>
-    <div class="col-lg-6">
-        <div class="bg-white rounded shadow-sm border overflow-hidden h-100">
-            <div class="unpaid-box-header">TOP 20 UNPAID CLIENT</div>
+    @endif
+    @if($authUser->hasDashboardCard('TOP 20 UNPAID CLIENT'))
+        <div class="col-lg-6">
+            <div class="bg-white rounded shadow-sm border overflow-hidden h-100">
+                <div class="unpaid-box-header">TOP 20 UNPAID CLIENT</div>
             <div class="table-responsive" style="max-height: 270px; overflow-y: auto;">
                 <table class="table table-bordered table-hover table-unpaid mb-0">
                     <thead>
@@ -319,23 +347,26 @@
             </div>
         </div>
     </div>
+    @endif
 </div>
 
 {{-- Part 3: 20 Financial Tiles --}}
 <div class="row g-2 mb-3">
     @foreach ($part3 as $f)
-        <div class="col-6 col-md-3">
-            <a href="{{ $f[4] }}" target="_blank" rel="noopener noreferrer" class="kpi-tile {{ $f[3] }}">
-                <div class="kpi-tile-body">
-                    <div class="kpi-tile-icon"><i class="bi {{ $f[2] }}"></i></div>
-                    <div class="overflow-hidden">
-                        <div class="kpi-tile-title">{{ $f[0] }}</div>
-                        <div class="kpi-tile-value">{{ $f[1] }}</div>
+        @if($authUser->hasDashboardCard($f[0]))
+            <div class="col-6 col-md-3">
+                <a href="{{ $f[4] }}" target="_blank" rel="noopener noreferrer" class="kpi-tile {{ $f[3] }}">
+                    <div class="kpi-tile-body">
+                        <div class="kpi-tile-icon"><i class="bi {{ $f[2] }}"></i></div>
+                        <div class="overflow-hidden">
+                            <div class="kpi-tile-title">{{ $f[0] }}</div>
+                            <div class="kpi-tile-value">{{ $f[1] }}</div>
+                        </div>
                     </div>
-                </div>
-                <div class="kpi-tile-footer">{{ $f[5] }}</div>
-            </a>
-        </div>
+                    <div class="kpi-tile-footer">{{ $f[5] }}</div>
+                </a>
+            </div>
+        @endif
     @endforeach
 </div>
 @endsection

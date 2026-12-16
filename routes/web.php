@@ -187,6 +187,8 @@ Route::middleware('auth')->group(function () {
                 Route::put('/roles/{role}', [SystemController::class, 'updateRole'])->name('roles.update');
                 Route::delete('/roles/{role}', [SystemController::class, 'destroyRole'])->name('roles.destroy');
                 Route::put('/roles/{role}/permissions', [SystemController::class, 'updateRolePermissions'])->name('roles.permissions');
+                Route::post('/role-modules', [SystemController::class, 'storeRoleModules'])->name('roleModules.store');
+                Route::delete('/role-modules/{role}', [SystemController::class, 'destroyRoleModules'])->name('roleModules.destroy');
 
                 Route::put('/portal-menus', [SystemController::class, 'updatePortalMenus'])->name('portalMenus.update');
             });

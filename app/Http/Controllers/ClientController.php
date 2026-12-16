@@ -81,9 +81,28 @@ class ClientController extends Controller
         return null;
     }
 
-    protected function applyClientVisibilityScope(Builder $query, ?User $user): Builder
+    protected function hasRoleWideClientAccess(?User $user): bool
     {
         if ($this->isAdminUser($user)) {
+            return true;
+        }
+
+        if (! $user || $user->isPopUser()) {
+            return false;
+        }
+
+        if (is_array($user->role?->module_matrix) && ! empty($user->role->module_matrix)) {
+            return $user->hasPermission('clients.view') || $user->hasPermission('clients.manage');
+        }
+
+        $roleName = strtolower((string) ($user->role?->name ?? ''));
+
+        return $roleName !== '' && $roleName !== 'technician' && $user->hasPermission('clients.view');
+    }
+
+    protected function applyClientVisibilityScope(Builder $query, ?User $user): Builder
+    {
+        if ($this->hasRoleWideClientAccess($user)) {
             return $query;
         }
 
@@ -104,7 +123,7 @@ class ClientController extends Controller
 
     protected function ensureEmployeeAccess(?User $user, Client $client): void
     {
-        if ($this->isAdminUser($user)) {
+        if ($this->hasRoleWideClientAccess($user)) {
             return;
         }
 

@@ -123,7 +123,85 @@ class User extends Authenticatable
 
         $this->loadMissing('role.permissions');
 
-        return $this->role->permissions->contains('key', $permissionKey);
+        if (! $this->role->permissions->contains('key', $permissionKey)) {
+            return false;
+        }
+
+        if (is_array($this->role->module_matrix) && ! empty($this->role->module_matrix)) {
+            return \App\Support\RoleModuleCatalog::permissionLevelForRole($this->role, $permissionKey) !== 'none';
+        }
+
+        return true;
+    }
+
+    /**
+     * Check whether the user meets a minimum access level ('read' | 'write' | 'full')
+     * for the given permission key.
+     */
+    public function canPerformAction(string $permissionKey, string $level = 'full'): bool
+    {
+        if (! $this->role || $this->status !== 'active') {
+            return false;
+        }
+
+        if ($this->role->name === 'super_admin') {
+            return true;
+        }
+
+        if ($this->isPopUser()) {
+            return $this->hasPermission($permissionKey);
+        }
+
+        if (is_array($this->custom_modules) && count($this->custom_modules) > 0) {
+            return in_array($permissionKey, $this->custom_modules, true);
+        }
+
+        $this->loadMissing('role.permissions');
+        if (! $this->role->permissions->contains('key', $permissionKey)) {
+            return false;
+        }
+
+        if (is_array($this->role->module_matrix) && ! empty($this->role->module_matrix)) {
+            $rank = ['none' => 0, 'read' => 1, 'write' => 2, 'full' => 3];
+            $granted = \App\Support\RoleModuleCatalog::permissionLevelForRole($this->role, $permissionKey);
+
+            return ($rank[$granted] ?? 0) >= ($rank[$level] ?? 3);
+        }
+
+        return true;
+    }
+
+    /**
+     * Check whether the user is allowed to view a specific dashboard KPI card/chart.
+     */
+    public function hasDashboardCard(string $cardName): bool
+    {
+        if (! $this->role || $this->status !== 'active') {
+            return false;
+        }
+
+        if ($this->role->name === 'super_admin' || $this->isPopUser()) {
+            return true;
+        }
+
+        $cards = $this->role->module_matrix['sub_permissions']['dashboard_cards'] ?? null;
+        if (! is_array($cards) || count($cards) === 0) {
+            return true;
+        }
+
+        $normalize = static fn (string $v): string => match (strtoupper(trim($v))) {
+            'TOTAL POP CLIENTS' => 'TOTAL POP CLIENT',
+            default => strtoupper(trim($v)),
+        };
+
+        $needle = $normalize($cardName);
+        foreach ($cards as $c) {
+            if ($normalize((string) $c) === $needle) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function isCustomer(): bool

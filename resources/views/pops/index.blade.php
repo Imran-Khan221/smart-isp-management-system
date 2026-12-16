@@ -788,13 +788,15 @@
                                                         <i class="bi bi-wallet2 me-2"></i>Give Fund
                                                     </a>
                                                 </li>
-                                                <li><hr class="dropdown-divider"></li>
-                                                <li>
-                                                    <form action="{{ route('pops.destroy', $pop) }}" method="POST" onsubmit="return confirm('Delete POP {{ $pop->name }}?')">
-                                                        @csrf @method('DELETE')
-                                                        <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete POP</button>
-                                                    </form>
-                                                </li>
+                                                @if(auth()->user()->canPerformAction('pops.manage', 'full'))
+                                                    <li><hr class="dropdown-divider"></li>
+                                                    <li>
+                                                        <form action="{{ route('pops.destroy', $pop) }}" method="POST" onsubmit="return confirm('Delete POP {{ $pop->name }}?')">
+                                                            @csrf @method('DELETE')
+                                                            <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete POP</button>
+                                                        </form>
+                                                    </li>
+                                                @endif
                                             </ul>
                                         </div>
                                     </div>

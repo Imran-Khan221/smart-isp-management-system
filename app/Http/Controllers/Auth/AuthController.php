@@ -190,6 +190,11 @@ class AuthController extends Controller
             return redirect()->intended(route('portal.dashboard'));
         }
 
+        $redirectUrl = trim((string) ($user->role?->redirect_url ?? ''));
+        if ($redirectUrl !== '' && (str_starts_with($redirectUrl, '/') || str_starts_with($redirectUrl, url('/')))) {
+            return redirect()->intended($redirectUrl);
+        }
+
         return redirect()->intended(route('dashboard'));
     }
 }

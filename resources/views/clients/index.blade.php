@@ -549,17 +549,17 @@
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end small">
                                     <li><a class="dropdown-item" href="{{ route('clients.show', $client) }}"><i class="bi bi-eye me-2"></i>View Profile</a></li>
-                                    @if(auth()->user()->hasPermission('clients.manage'))
+                                    @if(auth()->user()->canPerformAction('clients.manage', 'write'))
                                         <li><a class="dropdown-item" href="{{ route('clients.edit', $client) }}"><i class="bi bi-pencil me-2"></i>Edit Client</a></li>
-                                        @if(!$isLeft)
-                                            <li><hr class="dropdown-divider"></li>
-                                            <li>
-                                                <form action="{{ route('clients.destroy', $client) }}" method="POST" onsubmit="return confirm('Move {{ $client->name }} to Left Client status?')">
-                                                    @csrf @method('DELETE')
-                                                    <button type="submit" class="dropdown-item text-danger"><i class="bi bi-person-dash me-2"></i>Mark as Left</button>
-                                                </form>
-                                            </li>
-                                        @endif
+                                    @endif
+                                    @if(auth()->user()->canPerformAction('clients.manage', 'full') && !$isLeft)
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            <form action="{{ route('clients.destroy', $client) }}" method="POST" onsubmit="return confirm('Move {{ $client->name }} to Left Client status?')">
+                                                @csrf @method('DELETE')
+                                                <button type="submit" class="dropdown-item text-danger"><i class="bi bi-person-dash me-2"></i>Mark as Left</button>
+                                            </form>
+                                        </li>
                                     @endif
                                 </ul>
                             </div>
