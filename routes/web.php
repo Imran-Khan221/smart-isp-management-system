@@ -175,8 +175,21 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::prefix('system')->name('system.')->group(function () {
-            Route::get('/roles', [SystemController::class, 'roles'])->middleware('permission:roles.manage')->name('roles');
-            Route::put('/roles/{role}/permissions', [SystemController::class, 'updateRolePermissions'])->middleware('permission:roles.manage')->name('roles.permissions');
+            Route::middleware('permission:roles.manage')->group(function () {
+                Route::get('/app-users', [SystemController::class, 'appUsers'])->name('appUsers');
+                Route::post('/app-users', [SystemController::class, 'storeAppUser'])->name('appUsers.store');
+                Route::put('/app-users/{user}', [SystemController::class, 'updateAppUser'])->name('appUsers.update');
+                Route::post('/app-users/{user}/toggle', [SystemController::class, 'toggleAppUserStatus'])->name('appUsers.toggle');
+                Route::delete('/app-users/{user}', [SystemController::class, 'destroyAppUser'])->name('appUsers.destroy');
+
+                Route::get('/roles', [SystemController::class, 'roles'])->name('roles');
+                Route::post('/roles', [SystemController::class, 'storeRole'])->name('roles.store');
+                Route::put('/roles/{role}', [SystemController::class, 'updateRole'])->name('roles.update');
+                Route::delete('/roles/{role}', [SystemController::class, 'destroyRole'])->name('roles.destroy');
+                Route::put('/roles/{role}/permissions', [SystemController::class, 'updateRolePermissions'])->name('roles.permissions');
+
+                Route::put('/portal-menus', [SystemController::class, 'updatePortalMenus'])->name('portalMenus.update');
+            });
             Route::get('/logs', [SystemController::class, 'activityLogs'])->middleware('permission:logs.view')->name('logs');
             Route::get('/settings', [SystemController::class, 'settings'])->middleware('permission:settings.manage')->name('settings');
             Route::put('/settings', [SystemController::class, 'updateSettings'])->middleware('permission:settings.manage')->name('settings.update');

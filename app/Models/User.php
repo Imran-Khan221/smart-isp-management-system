@@ -23,6 +23,7 @@ class User extends Authenticatable
         'email',
         'phone',
         'status',
+        'custom_modules',
         'avatar_path',
         'last_login_at',
         'password',
@@ -38,6 +39,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'custom_modules' => 'array',
             'password' => 'hashed',
         ];
     }
@@ -113,6 +115,10 @@ class User extends Authenticatable
             }
 
             return in_array($permissionKey, $pop->resolveAllowedPermissions(), true);
+        }
+
+        if (is_array($this->custom_modules) && count($this->custom_modules) > 0) {
+            return in_array($permissionKey, $this->custom_modules, true);
         }
 
         $this->loadMissing('role.permissions');

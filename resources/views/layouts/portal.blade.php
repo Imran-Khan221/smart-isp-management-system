@@ -24,26 +24,43 @@
                     <i class="bi bi-x-lg"></i>
                 </button>
             </div>
+            @php
+                $portalMenuRow = \App\Models\Setting::where('key', 'client_portal_menus')->first();
+                $portalMenusCfg = $portalMenuRow && $portalMenuRow->value ? (json_decode($portalMenuRow->value, true) ?: []) : [];
+                $portalMenuOn = fn (string $k) => ! array_key_exists($k, $portalMenusCfg) || (bool) $portalMenusCfg[$k];
+            @endphp
             <nav class="isp-sidebar-nav pt-3">
                 <div class="isp-nav-section">My Account Portal</div>
-                <a href="{{ route('portal.dashboard') }}" class="isp-nav-link {{ request()->routeIs('portal.dashboard') ? 'active' : '' }}">
-                    <i class="bi bi-grid-1x2"></i> <span>Dashboard</span>
-                </a>
-                <a href="{{ route('portal.profile') }}" class="isp-nav-link {{ request()->routeIs('portal.profile') ? 'active' : '' }}">
-                    <i class="bi bi-person-vcard"></i> <span>My Profile</span>
-                </a>
-                <a href="{{ route('portal.package') }}" class="isp-nav-link {{ request()->routeIs('portal.package') ? 'active' : '' }}">
-                    <i class="bi bi-speedometer"></i> <span>Package &amp; Plan</span>
-                </a>
-                <a href="{{ route('portal.invoices') }}" class="isp-nav-link {{ request()->routeIs('portal.invoices*') ? 'active' : '' }}">
-                    <i class="bi bi-file-earmark-text"></i> <span>My Invoices</span>
-                </a>
-                <a href="{{ route('portal.payments') }}" class="isp-nav-link {{ request()->routeIs('portal.payments*') ? 'active' : '' }}">
-                    <i class="bi bi-wallet2"></i> <span>Payment History</span>
-                </a>
-                <a href="{{ route('portal.tickets') }}" class="isp-nav-link {{ request()->routeIs('portal.tickets*') ? 'active' : '' }}">
-                    <i class="bi bi-life-preserver"></i> <span>Support Tickets</span>
-                </a>
+                @if($portalMenuOn('dashboard'))
+                    <a href="{{ route('portal.dashboard') }}" class="isp-nav-link {{ request()->routeIs('portal.dashboard') ? 'active' : '' }}">
+                        <i class="bi bi-grid-1x2"></i> <span>Dashboard</span>
+                    </a>
+                @endif
+                @if($portalMenuOn('profile'))
+                    <a href="{{ route('portal.profile') }}" class="isp-nav-link {{ request()->routeIs('portal.profile') ? 'active' : '' }}">
+                        <i class="bi bi-person-vcard"></i> <span>My Profile</span>
+                    </a>
+                @endif
+                @if($portalMenuOn('package'))
+                    <a href="{{ route('portal.package') }}" class="isp-nav-link {{ request()->routeIs('portal.package') ? 'active' : '' }}">
+                        <i class="bi bi-speedometer"></i> <span>Package &amp; Plan</span>
+                    </a>
+                @endif
+                @if($portalMenuOn('invoices'))
+                    <a href="{{ route('portal.invoices') }}" class="isp-nav-link {{ request()->routeIs('portal.invoices*') ? 'active' : '' }}">
+                        <i class="bi bi-file-earmark-text"></i> <span>My Invoices</span>
+                    </a>
+                @endif
+                @if($portalMenuOn('payments'))
+                    <a href="{{ route('portal.payments') }}" class="isp-nav-link {{ request()->routeIs('portal.payments*') ? 'active' : '' }}">
+                        <i class="bi bi-wallet2"></i> <span>Payment History</span>
+                    </a>
+                @endif
+                @if($portalMenuOn('tickets'))
+                    <a href="{{ route('portal.tickets') }}" class="isp-nav-link {{ request()->routeIs('portal.tickets*') ? 'active' : '' }}">
+                        <i class="bi bi-life-preserver"></i> <span>Support Tickets</span>
+                    </a>
+                @endif
             </nav>
         </aside>
 

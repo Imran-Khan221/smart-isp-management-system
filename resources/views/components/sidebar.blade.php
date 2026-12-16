@@ -5,9 +5,11 @@
     $activePop = $isPopUser ? $user->activePop() : null;
 
     // Active menu states for collapsible groups
-    $isConfigOpen = request()->routeIs('pops.index', 'pops.diagram', 'packages.*', 'system.settings*') && !in_array(request('tab'), ['pop-package', 'tariff-config', 'add-pop', 'pop-list', 'pop-funding', 'pgw-payments', 'pgw-settlement', 'pop-notice']);
+    $systemSetupTabs = ['company-setup', 'payment-gateways', 'email-setup', 'system-setup', 'general'];
+    $isSystemOpen = request()->routeIs('system.appUsers*', 'system.roles*', 'system.logs') || (request()->routeIs('system.settings*') && in_array(request('tab', 'system-setup'), $systemSetupTabs, true));
+    $isConfigOpen = (request()->routeIs('pops.index', 'pops.diagram', 'packages.*') || (request()->routeIs('system.settings*') && !in_array(request('tab', 'system-setup'), $systemSetupTabs, true))) && !in_array(request('tab'), ['pop-package', 'tariff-config', 'add-pop', 'pop-list', 'pop-funding', 'pgw-payments', 'pgw-settlement', 'pop-notice']);
     $isPopMenuOpen = in_array(request('tab'), ['pop-package', 'tariff-config', 'add-pop', 'pop-list', 'pop-funding', 'pgw-payments', 'pgw-settlement', 'pop-notice']);
-    $isClientOpen = request()->routeIs('requests.*', 'clients.*', 'subscriptions.*', 'system.roles*');
+    $isClientOpen = request()->routeIs('requests.*', 'clients.*', 'subscriptions.*');
     $isMikrotikOpen = request()->routeIs('mikrotik.*');
     $isBillingOpen = request()->routeIs('billing.*');
     $isSupportOpen = request()->routeIs('support.*');
@@ -406,16 +408,47 @@
             </div>
         @endif
 
-        {{-- Reports & Activity Logs --}}
+        {{-- Reports & Analytics --}}
         @if($can('reports.view'))
             <a href="{{ route('reports.index') }}" class="isp-nav-link {{ request()->routeIs('reports.*') ? 'active' : '' }}">
                 <i class="bi bi-bar-chart-line"></i> <span>Reports &amp; Analytics</span>
             </a>
         @endif
-        @if($can('logs.view'))
-            <a href="{{ route('system.logs') }}" class="isp-nav-link {{ request()->routeIs('system.logs') ? 'active' : '' }}">
-                <i class="bi bi-journal-text"></i> <span>Activity Logs</span>
-            </a>
+
+        {{-- System --}}
+        @if(!$isPopUser && ($can('roles.manage') || $can('settings.manage') || $can('logs.view')))
+            <div class="isp-menu-group">
+                <button type="button" class="isp-menu-group-btn isp-nav-link" data-bs-toggle="collapse" data-bs-target="#menuSystem" aria-expanded="{{ $isSystemOpen ? 'true' : 'false' }}">
+                    <span class="menu-left"><i class="bi bi-gear-wide-connected"></i> <span>System</span></span>
+                    <i class="bi bi-caret-down-fill small"></i>
+                </button>
+                <div class="collapse {{ $isSystemOpen ? 'show' : '' }} isp-submenu" id="menuSystem">
+                    @if($can('roles.manage'))
+                        <a href="{{ route('system.appUsers') }}" class="isp-submenu-link {{ request()->routeIs('system.appUsers*', 'system.roles*') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>App Users</span>
+                        </a>
+                    @endif
+                    @if($can('settings.manage'))
+                        <a href="{{ route('system.settings', ['tab' => 'company-setup']) }}" class="isp-submenu-link {{ request('tab') === 'company-setup' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Company SetUp</span>
+                        </a>
+                        <a href="{{ route('system.settings', ['tab' => 'payment-gateways']) }}" class="isp-submenu-link {{ request('tab') === 'payment-gateways' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Payment Gateways</span>
+                        </a>
+                        <a href="{{ route('system.settings', ['tab' => 'email-setup']) }}" class="isp-submenu-link {{ request('tab') === 'email-setup' ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>EMail SetUp</span>
+                        </a>
+                        <a href="{{ route('system.settings', ['tab' => 'system-setup']) }}" class="isp-submenu-link {{ request()->routeIs('system.settings*') && in_array(request('tab', 'system-setup'), ['system-setup', 'general'], true) ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>System SetUp</span>
+                        </a>
+                    @endif
+                    @if($can('logs.view'))
+                        <a href="{{ route('system.logs') }}" class="isp-submenu-link {{ request()->routeIs('system.logs') ? 'active' : '' }}">
+                            <i class="bi bi-record-circle"></i> <span>Activity Logs</span>
+                        </a>
+                    @endif
+                </div>
+            </div>
         @endif
     </nav>
 </aside>

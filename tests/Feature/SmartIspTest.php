@@ -889,4 +889,109 @@ class SmartIspTest extends TestCase
             ->assertSee('Version 7.0')
             ->assertSee('Version 7.0+ (7.1 - Latest)');
     }
+
+    public function test_system_app_users_roles_permissions_portal_menus_and_setups(): void
+    {
+        $this->seed(DemoDataSeeder::class);
+        $superAdmin = User::where('username', 'superadmin')->firstOrFail();
+
+        // 1. All 4 App Users tabs render HTTP 200
+        foreach (['users', 'roles', 'permissions', 'portal-menus'] as $tab) {
+            $this->actingAs($superAdmin)->get("/system/app-users?tab={$tab}")->assertOk();
+        }
+
+        // 2. Create custom Role and assign specific app modules
+        $this->actingAs($superAdmin)->post('/system/roles', [
+            'display_name' => 'Support and Bill',
+            'description' => 'Scoped billing and client support team',
+        ])->assertRedirect(route('system.appUsers', ['tab' => 'roles']));
+
+        $customRole = Role::where('display_name', 'Support and Bill')->firstOrFail();
+        $permIds = \App\Models\Permission::whereIn('key', ['dashboard.view', 'clients.view', 'invoices.view'])->pluck('id')->all();
+
+        $this->actingAs($superAdmin)->put("/system/roles/{$customRole->id}/permissions", [
+            'permissions' => $permIds,
+        ])->assertRedirect();
+
+        // 3. Create App User linked to an employee under the custom role
+        $emp = Employee::firstOrFail();
+        $this->actingAs($superAdmin)->post('/system/app-users', [
+            'name' => 'Belal Operator',
+            'username' => 'mdbelal',
+            'password' => 'Secret@123',
+            'role_id' => $customRole->id,
+            'employee_id' => $emp->id,
+            'status' => 'active',
+        ])->assertRedirect(route('system.appUsers', ['tab' => 'users']));
+
+        $belal = User::where('username', 'mdbelal')->firstOrFail();
+
+        // 4. Scoped user sees & accesses ONLY assigned role modules
+        $this->actingAs($belal)->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Client List')
+            ->assertSee('Billing List')
+            ->assertDontSee('Company SetUp');
+        $this->actingAs($belal)->get('/clients')->assertOk();
+        $this->actingAs($belal)->get('/billing')->assertOk();
+        $this->actingAs($belal)->get('/employees')->assertForbidden();
+        $this->actingAs($belal)->get('/system/settings')->assertForbidden();
+
+        // Filter App Users by Role & toggle Active/InActive
+        $this->actingAs($superAdmin)->get("/system/app-users?tab=users&role_id={$customRole->id}")
+            ->assertOk()
+            ->assertSee('mdbelal')
+            ->assertSee('Support and Bill');
+
+        $this->actingAs($superAdmin)->post("/system/app-users/{$belal->id}/toggle")->assertRedirect();
+        $this->assertEquals('inactive', $belal->fresh()->status);
+
+        // 5. Client Portal Menus setting toggles portal navigation items live
+        $this->actingAs($superAdmin)->put('/system/portal-menus', [
+            'portal_menus' => ['dashboard', 'invoices'],
+        ])->assertRedirect(route('system.appUsers', ['tab' => 'portal-menus']));
+
+        [$custUser] = $this->createCustomerWithClient('portal_chk', 'ISP-9955');
+        $this->actingAs($custUser)->get('/portal')
+            ->assertOk()
+            ->assertSee('<span>My Invoices</span>', false)
+            ->assertDontSee('<span>Support Tickets</span>', false);
+
+        // 6. Company SetUp, Payment Gateways, EMail SetUp, and System SetUp save cleanly
+        foreach (['company-setup', 'payment-gateways', 'email-setup', 'system-setup'] as $sTab) {
+            $this->actingAs($superAdmin)->get("/system/settings?tab={$sTab}")->assertOk();
+        }
+
+        $this->actingAs($superAdmin)->put('/system/settings', [
+            'setup_section' => 'company-setup',
+            'company_name' => 'Chahat Fiber ISP',
+            'phone' => '01756272363',
+        ])->assertRedirect(route('system.settings', ['tab' => 'company-setup']));
+        $this->assertDatabaseHas('settings', ['key' => 'company_name', 'value' => 'Chahat Fiber ISP']);
+
+        $this->actingAs($superAdmin)->put('/system/settings', [
+            'setup_section' => 'payment-gateways',
+            'gateways' => ['bkash' => ['enabled' => '1', 'mode' => 'live', 'merchant_number' => '01711112222']],
+        ])->assertRedirect(route('system.settings', ['tab' => 'payment-gateways']));
+
+        $this->actingAs($superAdmin)->put('/system/settings', [
+            'setup_section' => 'email-setup',
+            'mailer' => 'smtp',
+            'host' => 'smtp.mailtrap.io',
+            'port' => 587,
+            'encryption' => 'tls',
+            'from_address' => 'billing@chahat.isp',
+        ])->assertRedirect(route('system.settings', ['tab' => 'email-setup']));
+
+        $this->actingAs($superAdmin)->put('/system/settings', [
+            'setup_section' => 'system-setup',
+            'app_name' => 'Smart ISP Core',
+            'timezone' => 'Asia/Dhaka',
+            'currency_symbol' => '৳',
+            'auto_invoice_day' => 1,
+            'grace_days' => 5,
+            'mikrotik_default_mode' => 'live',
+            'portal_enabled' => '1',
+        ])->assertRedirect(route('system.settings', ['tab' => 'system-setup']));
+    }
 }

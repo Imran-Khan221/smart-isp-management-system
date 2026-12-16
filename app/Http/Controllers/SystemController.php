@@ -3,23 +3,269 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\Employee;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Setting;
 use App\Models\SystemNotification;
+use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SystemController extends Controller
 {
+    public const PORTAL_MENU_DEFAULTS = [
+        'dashboard' => ['label' => 'Dashboard', 'icon' => 'bi-grid-1x2', 'enabled' => true],
+        'profile' => ['label' => 'My Profile', 'icon' => 'bi-person-vcard', 'enabled' => true],
+        'package' => ['label' => 'Package & Plan', 'icon' => 'bi-speedometer', 'enabled' => true],
+        'invoices' => ['label' => 'My Invoices', 'icon' => 'bi-file-earmark-text', 'enabled' => true],
+        'payments' => ['label' => 'Payment History', 'icon' => 'bi-wallet2', 'enabled' => true],
+        'tickets' => ['label' => 'Support Tickets', 'icon' => 'bi-life-preserver', 'enabled' => true],
+    ];
+
+    protected function getPortalMenusConfig(): array
+    {
+        $row = Setting::where('key', 'client_portal_menus')->first();
+        $saved = $row && $row->value ? (json_decode($row->value, true) ?: []) : [];
+        $result = [];
+        foreach (self::PORTAL_MENU_DEFAULTS as $key => $meta) {
+            $result[$key] = array_merge($meta, [
+                'enabled' => array_key_exists($key, $saved) ? (bool) $saved[$key] : $meta['enabled'],
+            ]);
+        }
+
+        return $result;
+    }
+
+    public function appUsers(Request $request): View
+    {
+        $activeTab = $request->string('tab')->toString() ?: 'users';
+
+        $usersQuery = User::with(['role.permissions', 'employee'])
+            ->whereHas('role', fn ($q) => $q->where('name', '!=', 'customer'));
+
+        if ($status = $request->string('status')->toString()) {
+            $usersQuery->where('status', strtolower($status) === 'inactive' ? 'inactive' : 'active');
+        }
+        if ($employeeId = $request->integer('employee_id')) {
+            $usersQuery->whereHas('employee', fn ($q) => $q->where('id', $employeeId));
+        }
+        if ($roleId = $request->integer('role_id')) {
+            $usersQuery->where('role_id', $roleId);
+        }
+        if ($search = $request->string('search')->trim()->toString()) {
+            $usersQuery->where(function ($q) use ($search) {
+                $q->where('username', 'like', "%{$search}%")
+                    ->orWhere('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
+            });
+        }
+
+        $perPage = in_array((int) $request->get('per_page'), [10, 25, 50, 100], true) ? (int) $request->get('per_page') : 25;
+        $users = $usersQuery->orderBy('id')->paginate($perPage)->withQueryString();
+
+        $roles = Role::with('permissions')->withCount('users')->orderBy('id')->get();
+        $staffRoles = $roles->where('name', '!=', 'customer')->values();
+        $employees = Employee::orderBy('name')->get();
+        $permissionsByModule = Permission::orderBy('module')->orderBy('id')->get()->groupBy('module');
+        $portalMenus = $this->getPortalMenusConfig();
+
+        return view('system.app-users', compact(
+            'activeTab',
+            'users',
+            'roles',
+            'staffRoles',
+            'employees',
+            'permissionsByModule',
+            'portalMenus',
+            'perPage'
+        ));
+    }
+
+    public function storeAppUser(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'username' => ['required', 'string', 'max:80', 'unique:users,username'],
+            'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'password' => ['required', 'string', 'min:6'],
+            'role_id' => ['required', 'exists:roles,id'],
+            'employee_id' => ['nullable', 'exists:employees,id'],
+            'status' => ['required', Rule::in(['active', 'inactive'])],
+            'override_modules' => ['nullable', 'boolean'],
+            'custom_modules' => ['nullable', 'array'],
+            'custom_modules.*' => ['string', 'max:80'],
+        ]);
+
+        $email = ! empty($data['email']) ? $data['email'] : ($data['username'].'@staff.smartisp.local');
+        $customModules = $request->boolean('override_modules')
+            ? array_values(array_unique($data['custom_modules'] ?? []))
+            : null;
+
+        $newUser = User::create([
+            'role_id' => $data['role_id'],
+            'name' => $data['name'],
+            'username' => $data['username'],
+            'email' => $email,
+            'phone' => $data['phone'] ?? '01700000000',
+            'status' => $data['status'],
+            'custom_modules' => $customModules,
+            'password' => Hash::make($data['password']),
+        ]);
+
+        if (! empty($data['employee_id'])) {
+            Employee::whereKey($data['employee_id'])->update(['user_id' => $newUser->id]);
+        }
+
+        ActivityLogger::log('user.created', "Created application user {$newUser->username}", $newUser);
+
+        return redirect()->route('system.appUsers', ['tab' => 'users'])->with('success', "Application user '{$newUser->username}' created.");
+    }
+
+    public function updateAppUser(Request $request, User $user): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'username' => ['required', 'string', 'max:80', Rule::unique('users', 'username')->ignore($user->id)],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'password' => ['nullable', 'string', 'min:6'],
+            'role_id' => ['required', 'exists:roles,id'],
+            'employee_id' => ['nullable', 'exists:employees,id'],
+            'status' => ['required', Rule::in(['active', 'inactive'])],
+            'override_modules' => ['nullable', 'boolean'],
+            'custom_modules' => ['nullable', 'array'],
+            'custom_modules.*' => ['string', 'max:80'],
+        ]);
+
+        $updates = [
+            'name' => $data['name'],
+            'username' => $data['username'],
+            'role_id' => $data['role_id'],
+            'phone' => $data['phone'] ?? $user->phone,
+            'status' => $data['status'],
+            'custom_modules' => $request->boolean('override_modules')
+                ? array_values(array_unique($data['custom_modules'] ?? []))
+                : null,
+        ];
+        if (! empty($data['email'])) {
+            $updates['email'] = $data['email'];
+        }
+        if (! empty($data['password'])) {
+            $updates['password'] = Hash::make($data['password']);
+        }
+
+        $user->update($updates);
+
+        Employee::where('user_id', $user->id)->update(['user_id' => null]);
+        if (! empty($data['employee_id'])) {
+            Employee::whereKey($data['employee_id'])->update(['user_id' => $user->id]);
+        }
+
+        ActivityLogger::log('user.updated', "Updated application user {$user->username}", $user);
+
+        return redirect()->route('system.appUsers', ['tab' => 'users'])->with('success', "Application user '{$user->username}' updated.");
+    }
+
+    public function toggleAppUserStatus(Request $request, User $user): RedirectResponse
+    {
+        if ($user->id === $request->user()?->id) {
+            return back()->with('error', 'You cannot deactivate your own active session account.');
+        }
+
+        $newStatus = $user->status === 'active' ? 'inactive' : 'active';
+        $user->update(['status' => $newStatus]);
+        ActivityLogger::log('user.status_toggled', "Changed status of {$user->username} to {$newStatus}", $user);
+
+        return back()->with('success', "User '{$user->username}' is now {$newStatus}.");
+    }
+
+    public function destroyAppUser(Request $request, User $user): RedirectResponse
+    {
+        if ($user->id === $request->user()?->id || $user->hasRole('super_admin')) {
+            return back()->with('error', 'Cannot delete your own or core Super Admin user.');
+        }
+
+        $uname = $user->username;
+        Employee::where('user_id', $user->id)->update(['user_id' => null]);
+        $user->delete();
+        ActivityLogger::log('user.deleted', "Deleted application user {$uname}");
+
+        return redirect()->route('system.appUsers', ['tab' => 'users'])->with('success', "Application user '{$uname}' deleted.");
+    }
+
     public function roles(): View
     {
         $roles = Role::with('permissions')->withCount('users')->orderBy('id')->get();
         $permissionsByModule = Permission::orderBy('module')->orderBy('id')->get()->groupBy('module');
 
         return view('system.roles', compact('roles', 'permissionsByModule'));
+    }
+
+    public function storeRole(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'display_name' => ['required', 'string', 'max:80'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => ['exists:permissions,id'],
+        ]);
+
+        $slug = Str::slug($data['display_name'], '_');
+        if ($slug === '' || Role::where('name', $slug)->exists()) {
+            $slug .= '_'.Str::lower(Str::random(3));
+        }
+
+        $role = Role::create([
+            'name' => $slug,
+            'display_name' => $data['display_name'],
+            'description' => $data['description'] ?? 'Custom application staff group',
+        ]);
+
+        if (! empty($data['permissions'])) {
+            $role->permissions()->sync($data['permissions']);
+        }
+
+        ActivityLogger::log('role.created', "Created role {$role->display_name}", $role);
+
+        return redirect()->route('system.appUsers', ['tab' => 'roles'])->with('success', "Role '{$role->display_name}' created.");
+    }
+
+    public function updateRole(Request $request, Role $role): RedirectResponse
+    {
+        $data = $request->validate([
+            'display_name' => ['required', 'string', 'max:80'],
+            'description' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $role->update($data);
+        ActivityLogger::log('role.updated', "Updated role {$role->display_name}", $role);
+
+        return redirect()->route('system.appUsers', ['tab' => 'roles'])->with('success', "Role '{$role->display_name}' updated.");
+    }
+
+    public function destroyRole(Role $role): RedirectResponse
+    {
+        if (in_array($role->name, ['super_admin', 'admin', 'customer', 'pop_user'], true)) {
+            return back()->with('error', 'Core system roles cannot be deleted.');
+        }
+        if ($role->users()->exists()) {
+            return back()->with('error', 'Reassign users in this role before deleting it.');
+        }
+
+        $label = $role->display_name;
+        $role->permissions()->detach();
+        $role->delete();
+        ActivityLogger::log('role.deleted', "Deleted role {$label}");
+
+        return redirect()->route('system.appUsers', ['tab' => 'roles'])->with('success', "Role '{$label}' deleted.");
     }
 
     public function updateRolePermissions(Request $request, Role $role): RedirectResponse
@@ -37,6 +283,24 @@ class SystemController extends Controller
         ActivityLogger::log('role.permissions_updated', "Updated permissions for role {$role->display_name}", $role);
 
         return back()->with('success', "Permissions updated for {$role->display_name}.");
+    }
+
+    public function updatePortalMenus(Request $request): RedirectResponse
+    {
+        $enabled = array_map('strval', $request->input('portal_menus', []));
+        $saved = [];
+        foreach (array_keys(self::PORTAL_MENU_DEFAULTS) as $key) {
+            $saved[$key] = in_array($key, $enabled, true);
+        }
+
+        Setting::updateOrCreate(
+            ['key' => 'client_portal_menus'],
+            ['group' => 'portal', 'value' => json_encode($saved)]
+        );
+
+        ActivityLogger::log('portal.menus_updated', 'Updated Customer Portal visible menus');
+
+        return redirect()->route('system.appUsers', ['tab' => 'portal-menus'])->with('success', 'Client Portal menus updated.');
     }
 
     public function activityLogs(Request $request): View
@@ -59,11 +323,12 @@ class SystemController extends Controller
         $isPopUser = $user?->isPopUser() ?? false;
         $activePop = $isPopUser ? $user->activePop() : null;
 
-        $activeTab = $request->string('tab')->toString() ?: ($isPopUser ? 'zone' : 'general');
-        if ($isPopUser && $activeTab === 'general') {
+        $activeTab = $request->string('tab')->toString() ?: ($isPopUser ? 'zone' : 'system-setup');
+        if ($isPopUser && in_array($activeTab, ['general', 'company-setup', 'payment-gateways', 'email-setup', 'system-setup'], true)) {
             $activeTab = 'zone';
         }
         $settings = Setting::orderBy('group')->orderBy('key')->get()->groupBy('group');
+        $settingsMap = Setting::pluck('value', 'key')->all();
 
         $defaults = [
             'zone' => [
@@ -153,7 +418,54 @@ class SystemController extends Controller
             }
         }
 
-        return view('system.settings', compact('settings', 'activeTab', 'tabItems'));
+        $companyConfig = json_decode($settingsMap['company_setup_config'] ?? '{}', true) ?: [
+            'company_name' => $settingsMap['company_name'] ?? 'Smart ISP Network',
+            'tagline' => 'High-Speed Fiber Broadband Provider',
+            'phone' => $settingsMap['company_phone'] ?? '01700000000',
+            'email' => $settingsMap['company_email'] ?? 'support@smartisp.local',
+            'address' => $settingsMap['company_address'] ?? 'Mirpur-10, Dhaka-1216',
+            'website' => 'https://smartisp.local',
+            'invoice_footer' => 'Thank you for choosing Smart ISP.',
+        ];
+
+        $gatewayConfig = json_decode($settingsMap['payment_gateways_config'] ?? '{}', true) ?: [
+            'bkash' => ['enabled' => true, 'mode' => 'sandbox', 'merchant_number' => '01700000001', 'app_key' => ''],
+            'nagad' => ['enabled' => true, 'mode' => 'sandbox', 'merchant_number' => '01700000002', 'app_key' => ''],
+            'sslcommerz' => ['enabled' => false, 'mode' => 'sandbox', 'merchant_number' => '', 'app_key' => ''],
+            'rocket' => ['enabled' => false, 'mode' => 'sandbox', 'merchant_number' => '', 'app_key' => ''],
+            'bank_transfer' => ['enabled' => true, 'mode' => 'live', 'merchant_number' => 'DBBL-1011200044', 'app_key' => 'Dhaka Main Branch'],
+        ];
+
+        $emailConfig = json_decode($settingsMap['email_smtp_config'] ?? '{}', true) ?: [
+            'mailer' => 'smtp',
+            'host' => 'smtp.gmail.com',
+            'port' => '587',
+            'encryption' => 'tls',
+            'username' => '',
+            'from_address' => 'noreply@smartisp.local',
+            'from_name' => 'Smart ISP Billing',
+        ];
+
+        $systemConfig = json_decode($settingsMap['system_setup_config'] ?? '{}', true) ?: [
+            'app_name' => 'Smart ISP Management System',
+            'timezone' => 'Asia/Dhaka',
+            'currency_symbol' => '৳',
+            'auto_invoice_day' => '1',
+            'grace_days' => '5',
+            'mikrotik_default_mode' => $settingsMap['mikrotik_default_mode'] ?? 'live',
+            'portal_enabled' => '1',
+            'sms_enabled' => '0',
+        ];
+
+        return view('system.settings', compact(
+            'settings',
+            'activeTab',
+            'tabItems',
+            'companyConfig',
+            'gatewayConfig',
+            'emailConfig',
+            'systemConfig'
+        ));
     }
 
     public function updateSettings(Request $request): RedirectResponse
@@ -202,13 +514,95 @@ class SystemController extends Controller
 
         abort_if($isPopUser, 403, 'Only Admin can modify global system settings.');
 
+        $setupSection = $request->string('setup_section')->toString();
+
+        if ($setupSection === 'company-setup') {
+            $company = $request->validate([
+                'company_name' => ['required', 'string', 'max:150'],
+                'tagline' => ['nullable', 'string', 'max:200'],
+                'phone' => ['nullable', 'string', 'max:50'],
+                'email' => ['nullable', 'email', 'max:150'],
+                'address' => ['nullable', 'string', 'max:300'],
+                'website' => ['nullable', 'string', 'max:150'],
+                'invoice_footer' => ['nullable', 'string', 'max:300'],
+            ]);
+            Setting::updateOrCreate(['key' => 'company_setup_config'], ['group' => 'company', 'value' => json_encode($company)]);
+            Setting::updateOrCreate(['key' => 'company_name'], ['group' => 'company', 'value' => $company['company_name']]);
+            ActivityLogger::log('settings.company_updated', 'Updated Company SetUp profile');
+
+            return redirect()->route('system.settings', ['tab' => 'company-setup'])->with('success', 'Company SetUp saved successfully.');
+        }
+
+        if ($setupSection === 'payment-gateways') {
+            $existing = json_decode((string) Setting::where('key', 'payment_gateways_config')->value('value'), true) ?: [];
+            $inputGws = $request->input('gateways', []);
+            $payload = [];
+            foreach (['bkash', 'nagad', 'sslcommerz', 'rocket', 'bank_transfer'] as $gw) {
+                $row = $inputGws[$gw] ?? [];
+                $prev = $existing[$gw] ?? [];
+                $mode = $row['mode'] ?? ($prev['mode'] ?? 'sandbox');
+                $payload[$gw] = [
+                    'enabled' => ! empty($row['enabled']),
+                    'mode' => in_array($mode, ['sandbox', 'live'], true) ? $mode : 'sandbox',
+                    'merchant_number' => trim((string) ($row['merchant_number'] ?? '')),
+                    'app_key' => trim((string) ($row['app_key'] ?? '')),
+                    'app_secret' => ! empty($row['app_secret']) ? trim((string) $row['app_secret']) : ($prev['app_secret'] ?? ''),
+                ];
+            }
+            Setting::updateOrCreate(['key' => 'payment_gateways_config'], ['group' => 'billing', 'value' => json_encode($payload)]);
+            ActivityLogger::log('settings.gateways_updated', 'Updated Payment Gateways configuration');
+
+            return redirect()->route('system.settings', ['tab' => 'payment-gateways'])->with('success', 'Payment Gateways saved successfully.');
+        }
+
+        if ($setupSection === 'email-setup') {
+            $existing = json_decode((string) Setting::where('key', 'email_smtp_config')->value('value'), true) ?: [];
+            $mail = $request->validate([
+                'mailer' => ['required', Rule::in(['smtp', 'sendmail', 'log'])],
+                'host' => ['nullable', 'string', 'max:150'],
+                'port' => ['nullable', 'integer', 'min:1', 'max:65535'],
+                'encryption' => ['nullable', Rule::in(['tls', 'ssl', 'none'])],
+                'username' => ['nullable', 'string', 'max:150'],
+                'password' => ['nullable', 'string', 'max:150'],
+                'from_address' => ['nullable', 'email', 'max:150'],
+                'from_name' => ['nullable', 'string', 'max:150'],
+            ]);
+            if (empty($mail['password'])) {
+                $mail['password'] = $existing['password'] ?? '';
+            }
+            Setting::updateOrCreate(['key' => 'email_smtp_config'], ['group' => 'email', 'value' => json_encode($mail)]);
+            ActivityLogger::log('settings.email_updated', 'Updated EMail SetUp SMTP settings');
+
+            return redirect()->route('system.settings', ['tab' => 'email-setup'])->with('success', 'EMail SetUp saved successfully.');
+        }
+
+        if ($setupSection === 'system-setup') {
+            $sys = $request->validate([
+                'app_name' => ['required', 'string', 'max:150'],
+                'timezone' => ['required', 'string', 'max:80'],
+                'currency_symbol' => ['required', 'string', 'max:10'],
+                'auto_invoice_day' => ['required', 'integer', 'min:1', 'max:28'],
+                'grace_days' => ['required', 'integer', 'min:0', 'max:31'],
+                'mikrotik_default_mode' => ['required', Rule::in(['live'])],
+                'portal_enabled' => ['nullable'],
+                'sms_enabled' => ['nullable'],
+            ]);
+            $sys['portal_enabled'] = $request->boolean('portal_enabled') ? '1' : '0';
+            $sys['sms_enabled'] = $request->boolean('sms_enabled') ? '1' : '0';
+            Setting::updateOrCreate(['key' => 'system_setup_config'], ['group' => 'system', 'value' => json_encode($sys)]);
+            Setting::updateOrCreate(['key' => 'mikrotik_default_mode'], ['group' => 'mikrotik', 'value' => $sys['mikrotik_default_mode']]);
+            ActivityLogger::log('settings.system_updated', 'Updated System SetUp configuration');
+
+            return redirect()->route('system.settings', ['tab' => 'system-setup'])->with('success', 'System SetUp saved successfully.');
+        }
+
         $data = $request->validate([
             'settings' => ['required', 'array'],
             'settings.*' => ['nullable', 'string', 'max:500'],
         ]);
 
         foreach ($data['settings'] as $key => $value) {
-            Setting::where('key', $key)->update(['value' => $value ?? '']);
+            Setting::updateOrCreate(['key' => $key], ['value' => $value ?? '']);
         }
 
         ActivityLogger::log('settings.updated', 'Updated system configuration settings');
