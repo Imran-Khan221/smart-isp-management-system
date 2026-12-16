@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('employees', function (Blueprint $table) {
-            $table->foreignId('user_id')->nullable()->change();
+            $table->unsignedBigInteger('user_id')->nullable()->change();
 
             $table->date('date_of_birth')->nullable()->after('name');
             $table->string('gender', 30)->nullable()->after('date_of_birth');
