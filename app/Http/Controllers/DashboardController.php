@@ -24,18 +24,23 @@ class DashboardController extends Controller
         $isPopUser = $user?->isPopUser() ?? false;
         $activePop = $isPopUser ? $user->activePop() : null;
         $popId = $activePop?->id;
+        $empId = $isPopUser ? $user->assignedEmployeeId() : null;
 
         $now = now();
         $monthStart = $now->copy()->startOfMonth();
         $monthEnd = $now->copy()->endOfMonth();
         $currentYm = $now->format('Y-m');
 
-        $clientBase = fn () => Client::when($isPopUser, fn ($q) => $q->where('pop_id', $popId ?? 0));
-        $invoiceBase = fn () => Invoice::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId ?? 0)));
-        $paymentBase = fn () => Payment::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId ?? 0)));
-        $ticketBase = fn () => SupportTicket::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId ?? 0)));
-        $employeeBase = fn () => Employee::when($isPopUser, fn ($q) => $q->where('pop_id', $popId ?? 0));
-        $taskBase = fn () => EmployeeTask::when($isPopUser, fn ($q) => $q->whereHas('employee', fn ($eq) => $eq->where('pop_id', $popId ?? 0)));
+        $clientBase = fn () => Client::when($isPopUser, fn ($q) => $user->scopeClientsForUser($q));
+        $invoiceBase = fn () => Invoice::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)));
+        $paymentBase = fn () => Payment::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)));
+        $ticketBase = fn () => SupportTicket::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)));
+        $employeeBase = fn () => Employee::when($isPopUser, fn ($q) => $popId
+            ? $q->where('pop_id', $popId)
+            : ($empId ? $q->whereKey($empId) : $q->whereRaw('1 = 0')));
+        $taskBase = fn () => EmployeeTask::when($isPopUser, fn ($q) => $popId
+            ? $q->whereHas('employee', fn ($eq) => $eq->where('pop_id', $popId))
+            : ($empId ? $q->where('employee_id', $empId) : $q->whereRaw('1 = 0')));
 
         // Part 1: Client & POP Summary Stats
         $totalClients = $clientBase()->count();

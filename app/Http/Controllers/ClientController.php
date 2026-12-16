@@ -107,12 +107,10 @@ class ClientController extends Controller
         }
 
         if ($user?->isPopUser()) {
-            $popId = $user->activePop()?->id;
-
-            return $popId ? $query->where('pop_id', $popId) : $query->whereRaw('1 = 0');
+            return $user->scopeClientsForUser($query);
         }
 
-        $employeeId = $this->resolveLoggedInEmployeeId($user);
+        $employeeId = $user?->assignedEmployeeId() ?? $this->resolveLoggedInEmployeeId($user);
 
         if (! $employeeId) {
             return $query->whereRaw('1 = 0');
@@ -128,15 +126,14 @@ class ClientController extends Controller
         }
 
         if ($user?->isPopUser()) {
-            $popId = $user->activePop()?->id;
-            if (! $popId || (int) $client->pop_id !== (int) $popId) {
+            if (! $user->canAccessClient($client)) {
                 abort(403, 'You are not authorized to view or modify clients outside your POP.');
             }
 
             return;
         }
 
-        $employeeId = $this->resolveLoggedInEmployeeId($user);
+        $employeeId = $user?->assignedEmployeeId() ?? $this->resolveLoggedInEmployeeId($user);
 
         if (! $employeeId) {
             abort(403, 'You are not authorized to view or modify this client.');

@@ -28,7 +28,7 @@ class SubscriptionController extends Controller
 
         $query = Subscription::with(['client', 'package']);
         if ($isPopUser) {
-            $query->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId));
+            $query->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq));
         }
         if ($status = $request->string('status')->toString()) {
             $query->where('status', $status);
@@ -52,7 +52,7 @@ class SubscriptionController extends Controller
 
         $clients = Client::with('activeSubscription.package')
             ->where('status', '!=', 'left')
-            ->when($isPopUser, fn ($q) => $q->where('pop_id', $activePop?->id ?? 0))
+            ->when($isPopUser, fn ($q) => $user->scopeClientsForUser($q))
             ->orderBy('name')
             ->get();
 
@@ -81,7 +81,7 @@ class SubscriptionController extends Controller
 
         $client = Client::with('pop')->findOrFail($data['client_id']);
         $user = $request->user();
-        if ($user?->isPopUser() && (int) $client->pop_id !== (int) ($user->activePop()?->id ?? 0)) {
+        if ($user?->isPopUser() && ! $user->canAccessClient($client)) {
             abort(403, 'You can only manage subscriptions for your own POP clients.');
         }
 
@@ -95,7 +95,7 @@ class SubscriptionController extends Controller
     public function renew(Request $request, Subscription $subscription): RedirectResponse
     {
         $user = $request->user();
-        if ($user?->isPopUser() && (int) $subscription->client?->pop_id !== (int) ($user->activePop()?->id ?? 0)) {
+        if ($user?->isPopUser() && ! $user->canAccessClient($subscription->client)) {
             abort(403, 'Unauthorized subscription access.');
         }
 
@@ -107,7 +107,7 @@ class SubscriptionController extends Controller
     public function cancel(Request $request, Subscription $subscription): RedirectResponse
     {
         $user = $request->user();
-        if ($user?->isPopUser() && (int) $subscription->client?->pop_id !== (int) ($user->activePop()?->id ?? 0)) {
+        if ($user?->isPopUser() && ! $user->canAccessClient($subscription->client)) {
             abort(403, 'Unauthorized subscription access.');
         }
 

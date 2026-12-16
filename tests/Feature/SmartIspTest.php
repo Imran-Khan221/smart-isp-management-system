@@ -1538,4 +1538,138 @@ class SmartIspTest extends TestCase
             ->assertSessionHas('success');
         $this->assertFalse((bool) $lockClient->fresh()->mac_locked);
     }
+
+    public function test_assign_to_employee_transfers_clients_visible_in_assigned_users_dashboard_lists_and_monitoring(): void
+    {
+        $admin = $this->createStaffUser('super_admin', 'admin_assign_owner');
+
+        $hanifUser = $this->createStaffUser('pop_user', 'hanif');
+        $hanifUser->update([
+            'custom_modules' => ['dashboard.view', 'clients.view', 'clients.manage', 'invoices.view', 'invoices.manage', 'payments.record', 'mikrotik.view', 'support.view'],
+        ]);
+        $hanifEmployee = Employee::create([
+            'user_id' => $hanifUser->id,
+            'employee_code' => 'EMP-9001',
+            'name' => 'MD: Hanif',
+            'phone' => '01711009900',
+            'designation' => 'POP Operator',
+            'department' => 'Operations',
+            'joining_date' => now()->toDateString(),
+            'salary' => 15000,
+            'status' => 'active',
+        ]);
+
+        $srv = Server::create([
+            'name' => 'MG-Assign-Srv',
+            'host' => '10.10.20.1',
+            'api_port' => 8728,
+            'username_encrypted' => 'u',
+            'password_encrypted' => 'p',
+            'routeros_version' => 'Version 7.0+ (7.1 - Latest)',
+            'timeout_seconds' => 5,
+            'mode' => 'demo',
+            'is_enabled' => true,
+            'connection_status' => 'demo',
+        ]);
+        $pkg = Package::create([
+            'code' => 'PACK-500-ASSIGN',
+            'name' => 'Pack-500TK',
+            'download_speed_mbps' => 10,
+            'upload_speed_mbps' => 10,
+            'monthly_price' => 500,
+            'status' => 'active',
+        ]);
+
+        $makeClient = function (string $code, string $name, string $pppoe, bool $online) use ($pkg, $srv) {
+            $u = $this->createStaffUser('customer', $pppoe);
+            $c = Client::create([
+                'user_id' => $u->id,
+                'package_id' => $pkg->id,
+                'server_id' => $srv->id,
+                'customer_id' => $code,
+                'name' => $name,
+                'phone' => '0170000'.str_pad($code, 4, '0', STR_PAD_LEFT),
+                'address' => 'Dhaka',
+                'area' => 'Dhaka',
+                'zone' => 'DHAKA',
+                'pppoe_username' => $pppoe,
+                'ip_address' => '10.60.1.'.((int) $code - 290),
+                'connection_type' => 'Optical Fiber',
+                'monthly_fee' => 500,
+                'status' => 'active',
+                'mikrotik_status' => 'active',
+                'is_online' => $online,
+                'joining_date' => now()->toDateString(),
+            ]);
+            $inv = Invoice::create([
+                'invoice_number' => 'INV-ASSIGN-'.$code,
+                'client_id' => $c->id,
+                'billing_month' => now()->format('Y-m'),
+                'billing_period_start' => now()->startOfMonth()->toDateString(),
+                'billing_period_end' => now()->endOfMonth()->toDateString(),
+                'invoice_date' => now()->toDateString(),
+                'due_date' => now()->addDays(10)->toDateString(),
+                'subtotal' => 500,
+                'total_amount' => 500,
+                'paid_amount' => 0,
+                'due_amount' => 500,
+                'status' => 'unpaid',
+                'generated_by' => 1,
+            ]);
+
+            return [$c, $inv];
+        };
+
+        [$c1, $inv1] = $makeClient('301', 'Assigned Client One', 'assigned_u1', true);
+        [$c2, $inv2] = $makeClient('302', 'Assigned Client Two', 'assigned_u2', false);
+        [$c3, $inv3] = $makeClient('303', 'Other Unassigned Client', 'other_u3', true);
+
+        // Assign c1 via Client List bulk action and c2 via Billing List bulk action
+        $this->actingAs($admin)->post('/clients/bulk-action', [
+            'action' => 'assign_employee',
+            'employee_id' => $hanifEmployee->id,
+            'client_ids' => [$c1->id],
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->actingAs($admin)->post('/billing/bulk-action', [
+            'action' => 'assign_employee',
+            'employee_id' => $hanifEmployee->id,
+            'invoice_ids' => [$inv2->id],
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertEquals($hanifEmployee->id, $c1->fresh()->assigned_technician_id);
+        $this->assertEquals($hanifEmployee->id, $c2->fresh()->assigned_technician_id);
+        $this->assertNull($c3->fresh()->assigned_technician_id);
+
+        // Dashboard reflects transferred clients + online count + navbar monitoring badge
+        $dashResp = $this->actingAs($hanifUser)->get('/dashboard')->assertOk();
+        $stats = $dashResp->viewData('stats');
+        $this->assertSame(2, $stats['total_clients']);
+        $this->assertSame(2, $stats['running_clients']);
+        $this->assertSame(1, $stats['online_clients']);
+        $dashResp->assertSee('Online Client Monitoring', false);
+
+        // Client List & Billing List show transferred clients only (never unassigned c3)
+        $this->actingAs($hanifUser)->get('/clients')
+            ->assertOk()
+            ->assertSee('Assigned Client One')
+            ->assertSee('Assigned Client Two')
+            ->assertDontSee('Other Unassigned Client');
+
+        $this->actingAs($hanifUser)->get('/billing')
+            ->assertOk()
+            ->assertSee('Assigned Client One')
+            ->assertSee('Assigned Client Two')
+            ->assertDontSee('Other Unassigned Client');
+
+        // Direct client profile & controls allowed for assigned clients, forbidden for unassigned
+        $this->actingAs($hanifUser)->get("/clients/{$c1->id}")->assertOk()->assertSee('Assigned Client One');
+        $this->actingAs($hanifUser)->get("/clients/{$c3->id}")->assertForbidden();
+
+        // Online Client Monitoring shows online assigned client on shared server
+        $this->actingAs($hanifUser)->get('/mikrotik/connections')
+            ->assertOk()
+            ->assertSee('Assigned Client One')
+            ->assertDontSee('Other Unassigned Client');
+    }
 }

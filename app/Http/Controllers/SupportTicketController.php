@@ -54,7 +54,7 @@ class SupportTicketController extends Controller
 
         $query = SupportTicket::with(['client', 'category', 'assignedEmployee']);
         if ($isPopUser) {
-            $query->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId));
+            $query->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq));
         }
 
         if ($search = $request->string('search')->trim()->toString()) {
@@ -85,7 +85,7 @@ class SupportTicketController extends Controller
             ->when($isPopUser, fn ($q) => $q->where('pop_id', $popId))
             ->orderBy('name')->get();
         $clients = Client::where('status', '!=', 'left')
-            ->when($isPopUser, fn ($q) => $q->where('pop_id', $popId))
+            ->when($isPopUser, fn ($q) => $user->scopeClientsForUser($q))
             ->orderBy('name')->get();
 
         return view('support.index', compact('tickets', 'categories', 'employees', 'clients'));
@@ -98,7 +98,7 @@ class SupportTicketController extends Controller
         $popId = $isPopUser ? ($user->activePop()?->id ?? 0) : null;
 
         $tickets = SupportTicket::with(['client', 'category', 'assignedEmployee'])
-            ->when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId)))
+            ->when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)))
             ->whereIn('status', ['resolved', 'closed'])
             ->latest('updated_at')
             ->paginate(15);
@@ -119,7 +119,7 @@ class SupportTicketController extends Controller
 
         if ($request->user()?->isPopUser()) {
             $client = Client::findOrFail($data['client_id']);
-            if ((int) $client->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+            if (! $request->user()->canAccessClient($client)) {
                 abort(403, 'Unauthorized client for this POP.');
             }
         }
@@ -149,7 +149,7 @@ class SupportTicketController extends Controller
 
     public function show(Request $request, SupportTicket $ticket): View
     {
-        if ($request->user()?->isPopUser() && (int) $ticket->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+        if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($ticket->client)) {
             abort(403, 'Unauthorized ticket access.');
         }
         $ticket->load(['client.package', 'client.pop', 'category', 'assignedEmployee', 'replies.user.role']);
@@ -162,7 +162,7 @@ class SupportTicketController extends Controller
 
     public function reply(Request $request, SupportTicket $ticket): RedirectResponse
     {
-        if ($request->user()?->isPopUser() && (int) $ticket->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+        if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($ticket->client)) {
             abort(403, 'Unauthorized ticket access.');
         }
         $data = $request->validate([
@@ -213,7 +213,7 @@ class SupportTicketController extends Controller
 
     public function updateStatus(Request $request, SupportTicket $ticket): RedirectResponse
     {
-        if ($request->user()?->isPopUser() && (int) $ticket->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+        if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($ticket->client)) {
             abort(403, 'Unauthorized ticket access.');
         }
         $data = $request->validate([

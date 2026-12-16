@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Schema;
 
 class User extends Authenticatable
 {
@@ -79,6 +81,95 @@ class User extends Authenticatable
     public function isPopUser(): bool
     {
         return $this->hasRole('pop_user') || $this->pop_id !== null;
+    }
+
+    public function assignedEmployeeId(): ?int
+    {
+        if (! Schema::hasTable('employees')) {
+            return null;
+        }
+
+        if (Schema::hasColumn('employees', 'user_id')) {
+            $empId = Employee::where('user_id', $this->id)->value('id');
+            if ($empId) {
+                return (int) $empId;
+            }
+
+            $unlinkedId = Employee::whereKey($this->id)->whereNull('user_id')->value('id');
+
+            return $unlinkedId ? (int) $unlinkedId : null;
+        }
+
+        return Employee::whereKey($this->id)->exists() ? (int) $this->id : null;
+    }
+
+    public function scopeClientsForUser(Builder $query): Builder
+    {
+        if ($this->hasRole('super_admin') || $this->hasRole('admin')) {
+            return $query;
+        }
+
+        $empId = $this->assignedEmployeeId();
+
+        if ($this->isPopUser()) {
+            $popId = $this->activePop()?->id;
+
+            if ($popId && $empId) {
+                return $query->where(function (Builder $q) use ($popId, $empId) {
+                    $q->where('pop_id', $popId)
+                        ->orWhere('assigned_technician_id', $empId);
+                });
+            }
+
+            if ($popId) {
+                return $query->where('pop_id', $popId);
+            }
+
+            if ($empId) {
+                return $query->where('assigned_technician_id', $empId);
+            }
+
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($this->hasRole('technician')) {
+            return $empId ? $query->where('assigned_technician_id', $empId) : $query->whereRaw('1 = 0');
+        }
+
+        return $query;
+    }
+
+    public function canAccessClient(?Client $client): bool
+    {
+        if (! $client) {
+            return false;
+        }
+
+        if ($this->hasRole('super_admin') || $this->hasRole('admin')) {
+            return true;
+        }
+
+        $empId = $this->assignedEmployeeId();
+
+        if ($this->isPopUser()) {
+            $popId = $this->activePop()?->id;
+
+            if ($popId && (int) $client->pop_id === (int) $popId) {
+                return true;
+            }
+
+            if ($empId && (int) $client->assigned_technician_id === (int) $empId) {
+                return true;
+            }
+
+            return false;
+        }
+
+        if ($this->hasRole('technician')) {
+            return $empId !== null && (int) $client->assigned_technician_id === $empId;
+        }
+
+        return true;
     }
 
     public function employee(): HasOne

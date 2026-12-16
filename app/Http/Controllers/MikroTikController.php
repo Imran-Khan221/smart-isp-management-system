@@ -32,10 +32,17 @@ class MikroTikController extends Controller
 
         $query = Server::with('pop')->withCount(['clients', 'backups']);
         if ($isPopUser) {
-            $query->where(function ($q) use ($activePop) {
+            $clientServerIds = $user->scopeClientsForUser(Client::query())
+                ->whereNotNull('server_id')
+                ->distinct()
+                ->pluck('server_id');
+            $query->where(function ($q) use ($activePop, $clientServerIds) {
                 $q->where('pop_id', $activePop?->id ?? 0);
                 if ($activePop?->server_id) {
                     $q->orWhere('id', $activePop->server_id);
+                }
+                if ($clientServerIds->isNotEmpty()) {
+                    $q->orWhereIn('id', $clientServerIds);
                 }
             });
         }
@@ -194,11 +201,18 @@ class MikroTikController extends Controller
         $activePop = $isPopUser ? $user->activePop() : null;
 
         $servers = Server::where('is_enabled', true)
-            ->when($isPopUser, function ($q) use ($activePop) {
-                $q->where(function ($sq) use ($activePop) {
+            ->when($isPopUser, function ($q) use ($activePop, $user) {
+                $clientServerIds = $user->scopeClientsForUser(Client::query())
+                    ->whereNotNull('server_id')
+                    ->distinct()
+                    ->pluck('server_id');
+                $q->where(function ($sq) use ($activePop, $clientServerIds) {
                     $sq->where('pop_id', $activePop?->id ?? 0);
                     if ($activePop?->server_id) {
                         $sq->orWhere('id', $activePop->server_id);
+                    }
+                    if ($clientServerIds->isNotEmpty()) {
+                        $sq->orWhereIn('id', $clientServerIds);
                     }
                 });
             })
@@ -239,7 +253,7 @@ class MikroTikController extends Controller
 
         $scopedBase = Client::with(['package', 'server', 'pop'])
             ->where('status', '!=', 'left')
-            ->when($isPopUser, fn ($q) => $q->where('pop_id', $activePop?->id ?? 0));
+            ->when($isPopUser, fn ($q) => $user->scopeClientsForUser($q));
 
         // Dynamic dropdown filter options
         $allScopedClients = (clone $scopedBase)->get();
@@ -438,11 +452,18 @@ class MikroTikController extends Controller
         $activePop = $isPopUser ? $user->activePop() : null;
 
         $servers = Server::where('is_enabled', true)
-            ->when($isPopUser, function ($q) use ($activePop) {
-                $q->where(function ($sq) use ($activePop) {
+            ->when($isPopUser, function ($q) use ($activePop, $user) {
+                $clientServerIds = $user->scopeClientsForUser(Client::query())
+                    ->whereNotNull('server_id')
+                    ->distinct()
+                    ->pluck('server_id');
+                $q->where(function ($sq) use ($activePop, $clientServerIds) {
                     $sq->where('pop_id', $activePop?->id ?? 0);
                     if ($activePop?->server_id) {
                         $sq->orWhere('id', $activePop->server_id);
+                    }
+                    if ($clientServerIds->isNotEmpty()) {
+                        $sq->orWhereIn('id', $clientServerIds);
                     }
                 });
             })

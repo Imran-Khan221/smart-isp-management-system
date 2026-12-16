@@ -24,8 +24,8 @@ class ReportController extends Controller
         $periodStart = Carbon::createFromFormat('Y-m', $month)->startOfMonth();
         $periodEnd = $periodStart->copy()->endOfMonth();
 
-        $invScope = fn ($q) => $q->when($isPopUser, fn ($iq) => $iq->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId)));
-        $payScope = fn ($q) => $q->when($isPopUser, fn ($pq) => $pq->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId)));
+        $invScope = fn ($q) => $q->when($isPopUser, fn ($iq) => $iq->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)));
+        $payScope = fn ($q) => $q->when($isPopUser, fn ($pq) => $pq->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)));
 
         $financial = [
             'billed_month' => (float) $invScope(Invoice::query())->where('billing_month', $month)->sum('total_amount'),
@@ -51,7 +51,7 @@ class ReportController extends Controller
                 'clients as total_clients_count',
             ])->get();
 
-        $ticketSummary = SupportTicket::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId)))
+        $ticketSummary = SupportTicket::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)))
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
@@ -73,7 +73,7 @@ class ReportController extends Controller
         $popId = $isPopUser ? ($user->activePop()?->id ?? 0) : null;
 
         $invoices = Invoice::with('client')
-            ->when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popId)))
+            ->when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)))
             ->whereIn('status', ['unpaid', 'partial', 'overdue'])
             ->get();
 

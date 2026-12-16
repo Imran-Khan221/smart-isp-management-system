@@ -61,7 +61,7 @@ class BillingController extends Controller
         ]);
 
         if ($isPopUser) {
-            $query->whereHas('client', fn ($cq) => $cq->where('pop_id', $popScopeId));
+            $query->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq));
         }
 
         if ($search = $request->string('search')->trim()->toString()) {
@@ -225,8 +225,8 @@ class BillingController extends Controller
             ->groupBy('client_id')
             ->pluck('total_due', 'client_id');
 
-        $invScope = fn () => Invoice::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popScopeId)));
-        $payScope = fn () => Payment::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popScopeId)));
+        $invScope = fn () => Invoice::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)));
+        $payScope = fn () => Payment::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)));
 
         $summary = [
             'paid_clients' => $invScope()->where('billing_month', $currentMonth)->where('status', 'paid')->distinct('client_id')->count('client_id'),
@@ -240,13 +240,13 @@ class BillingController extends Controller
 
         $clients = Client::with('package')
             ->where('status', '!=', 'left')
-            ->when($isPopUser, fn ($q) => $q->where('pop_id', $popScopeId))
+            ->when($isPopUser, fn ($q) => $user->scopeClientsForUser($q))
             ->orderBy('name')->get();
         $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
         $servers = Server::orderBy('name')->get();
         $packages = Package::where('status', 'active')->orderBy('monthly_price')->get();
         $employees = Employee::where('status', 'active')->orderBy('name')->get();
-        $areas = Client::when($isPopUser, fn ($q) => $q->where('pop_id', $popScopeId))
+        $areas = Client::when($isPopUser, fn ($q) => $user->scopeClientsForUser($q))
             ->whereNotNull('area')->where('area', '!=', '')->distinct()->pluck('area');
 
         return view('billing.index', compact(
@@ -281,7 +281,7 @@ class BillingController extends Controller
 
     public function toggleMikrotikStatus(Request $request, Client $client): JsonResponse|RedirectResponse
     {
-        if ($request->user()?->isPopUser() && (int) $client->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+        if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($client)) {
             abort(403, 'Unauthorized client access.');
         }
         $enable = $request->boolean('enable', $client->status !== 'active');
@@ -470,7 +470,7 @@ class BillingController extends Controller
 
     public function show(Request $request, Invoice $invoice): View
     {
-        if ($request->user()?->isPopUser() && (int) $invoice->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+        if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($invoice->client)) {
             abort(403, 'Unauthorized invoice access.');
         }
         $invoice->load(['client.package', 'client.pop', 'items', 'payments.receiver', 'generator']);
@@ -480,7 +480,7 @@ class BillingController extends Controller
 
     public function print(Request $request, Invoice $invoice): View
     {
-        if ($request->user()?->isPopUser() && (int) $invoice->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+        if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($invoice->client)) {
             abort(403, 'Unauthorized invoice access.');
         }
         $invoice->load(['client.package', 'client.pop', 'items', 'payments.receiver']);
@@ -491,7 +491,7 @@ class BillingController extends Controller
 
     public function downloadPdf(Request $request, Invoice $invoice): Response
     {
-        if ($request->user()?->isPopUser() && (int) $invoice->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+        if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($invoice->client)) {
             abort(403, 'Unauthorized invoice access.');
         }
         $invoice->load(['client.package', 'client.pop', 'items', 'payments.receiver']);
@@ -503,7 +503,7 @@ class BillingController extends Controller
 
     public function void(Request $request, Invoice $invoice): RedirectResponse
     {
-        if ($request->user()?->isPopUser() && (int) $invoice->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+        if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($invoice->client)) {
             abort(403, 'Unauthorized invoice access.');
         }
         if ((float) $invoice->paid_amount > 0) {
@@ -531,7 +531,7 @@ class BillingController extends Controller
 
         $query = Payment::with(['client.user', 'client.package', 'invoice', 'receiver', 'approver']);
         if ($isPopUser) {
-            $query->whereHas('client', fn ($cq) => $cq->where('pop_id', $popScopeId));
+            $query->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq));
         }
 
         if ($clientId = $request->string('client_id')->toString()) {
@@ -619,7 +619,7 @@ class BillingController extends Controller
         $filteredPayments = (clone $query)->get();
         $totalReceived = (float) $filteredPayments->sum('amount');
         $totalDiscount = (float) $filteredPayments->sum(fn ($p) => (float) ($p->invoice?->discount ?? 0));
-        $totalDue = (float) Invoice::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popScopeId)))
+        $totalDue = (float) Invoice::when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)))
             ->whereIn('status', ['unpaid', 'partial', 'overdue'])
             ->sum('due_amount');
 
@@ -628,12 +628,12 @@ class BillingController extends Controller
 
         $allClients = Client::with(['user', 'package', 'invoices' => function ($q) {
             $q->whereIn('status', ['unpaid', 'partial', 'overdue'])->latest();
-        }])->when($isPopUser, fn ($q) => $q->where('pop_id', $popScopeId))
+        }])->when($isPopUser, fn ($q) => $user->scopeClientsForUser($q))
             ->orderBy('name')->get();
 
         $staffUsers = User::whereHas('role', fn ($q) => $q->where('name', '!=', 'customer'))->orderBy('name')->get();
         $openInvoices = Invoice::with('client')
-            ->when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $cq->where('pop_id', $popScopeId)))
+            ->when($isPopUser, fn ($q) => $q->whereHas('client', fn ($cq) => $user->scopeClientsForUser($cq)))
             ->whereIn('status', ['unpaid', 'partial', 'overdue'])->latest()->get();
 
         return view('billing.payments', compact(
@@ -707,12 +707,12 @@ class BillingController extends Controller
 
             if (! empty($data['invoice_id'])) {
                 $invoice = Invoice::with('client')->findOrFail($data['invoice_id']);
-                if ($request->user()?->isPopUser() && (int) $invoice->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+                if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($invoice->client)) {
                     abort(403, 'Unauthorized invoice payment.');
                 }
             } elseif (! empty($data['client_id'])) {
                 $client = Client::with('package')->findOrFail($data['client_id']);
-                if ($request->user()?->isPopUser() && (int) $client->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+                if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($client)) {
                     abort(403, 'Unauthorized client payment.');
                 }
                 $invoice = Invoice::where('client_id', $client->id)
@@ -761,7 +761,7 @@ class BillingController extends Controller
 
     public function receipt(Request $request, Payment $payment): View
     {
-        if ($request->user()?->isPopUser() && (int) $payment->client?->pop_id !== (int) ($request->user()->activePop()?->id ?? 0)) {
+        if ($request->user()?->isPopUser() && ! $request->user()->canAccessClient($payment->client)) {
             abort(403, 'Unauthorized receipt access.');
         }
         $payment->load(['client.package', 'invoice', 'receiver']);

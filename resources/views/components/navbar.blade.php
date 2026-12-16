@@ -6,7 +6,7 @@
     $activePop = $isPopUser ? $user->activePop() : null;
     $onlineMonitoringCount = ($user && $user->isStaff() && $user->hasPermission('mikrotik.view'))
         ? \App\Models\Client::where('is_online', true)
-            ->when($isPopUser, fn ($q) => $q->where('pop_id', $activePop?->id ?? 0))
+            ->when($isPopUser, fn ($q) => $user->scopeClientsForUser($q))
             ->count()
         : 0;
 @endphp
