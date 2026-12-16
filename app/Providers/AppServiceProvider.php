@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Paginator::defaultView('vendor.pagination.numbers-only');
+
         try {
             // ১. প্রজেক্টের সব আসল টেবিল ও কলাম (last_login_at, activity_logs সহ) অটোমেটিক তৈরি করবে
             if (!Schema::hasTable('users') || !Schema::hasColumn('users', 'last_login_at')) {

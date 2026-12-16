@@ -6,7 +6,7 @@
             Showing {{ $paginator->firstItem() }} to {{ $paginator->lastItem() }} of {{ $paginator->total() }} entries
         </div>
         <div>
-            {{ $paginator->links('pagination::bootstrap-5') }}
+            {{ $paginator->links('vendor.pagination.numbers-only') }}
         </div>
     </div>
 @endif

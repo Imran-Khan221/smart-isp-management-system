@@ -429,7 +429,10 @@
 
         <div class="d-flex align-items-center gap-2">
             <label class="text-muted fw-semibold mb-0">SEARCH:</label>
-            <input type="text" name="search" id="liveClientSearch" class="form-control form-control-sm" style="width: 230px;" placeholder="C.Code, ID/IP, Name, Mobile..." value="{{ request('search') }}">
+            <div class="input-group input-group-sm" style="width: 260px;">
+                <input type="search" name="search" id="liveClientSearch" class="form-control form-control-sm" placeholder="C.Code, ID/IP, Name, Mobile..." value="{{ request('search') }}" autocomplete="off">
+                <button type="submit" class="btn btn-navy btn-sm px-2" title="Search"><i class="bi bi-search"></i></button>
+            </div>
         </div>
     </form>
 

@@ -245,9 +245,13 @@
     {{-- 22 Filter Grid (Exact Match to Screenshot 1) --}}
     <div class="collapse show mb-3 no-print" id="advancedBillingFilters">
         <form method="GET" action="{{ route('billing.index') }}" id="billingFilterForm" class="row g-2 p-2">
+            <input type="hidden" name="per_page" value="{{ request('per_page', 100) }}">
+            @if(request('search'))
+                <input type="hidden" name="search" value="{{ request('search') }}">
+            @endif
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">SERVER</label>
-                <select name="server_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="server_id" class="form-select form-select-sm">
                     <option value="">Select</option>
                     @foreach($servers as $srv)
                         <option value="{{ $srv->id }}" @selected(request('server_id') == $srv->id)>{{ $srv->name }}</option>
@@ -256,7 +260,7 @@
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">PROTOCOL TYPE</label>
-                <select name="connection_type" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="connection_type" class="form-select form-select-sm">
                     <option value="">Select</option>
                     <option value="PPPoE" @selected(request('connection_type') === 'PPPoE')>PPPoE</option>
                     <option value="Static IP" @selected(request('connection_type') === 'Static IP')>Static IP</option>
@@ -265,7 +269,7 @@
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">PROFILES <i class="bi bi-info-circle-fill"></i></label>
-                <select name="profile_filter" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="profile_filter" class="form-select form-select-sm">
                     <option value="">Select</option>
                     @foreach($packages as $pkg)
                         <option value="{{ $pkg->mikrotik_profile ?: $pkg->name }}" @selected(request('profile_filter') === ($pkg->mikrotik_profile ?: $pkg->name))>{{ $pkg->mikrotik_profile ?: $pkg->name }}</option>
@@ -274,7 +278,7 @@
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">ZONE</label>
-                <select name="pop_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="pop_id" class="form-select form-select-sm">
                     <option value="">Select</option>
                     @foreach($pops as $pop)
                         <option value="{{ $pop->id }}" @selected(request('pop_id') == $pop->id)>{{ $pop->name }}</option>
@@ -283,7 +287,7 @@
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">SUB ZONE</label>
-                <select name="sub_zone" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="sub_zone" class="form-select form-select-sm">
                     <option value="">Select</option>
                     @foreach($areas as $area)
                         <option value="{{ $area }}" @selected(request('sub_zone') === $area)>{{ $area }}</option>
@@ -294,12 +298,14 @@
                 <label class="filter-label">BOX</label>
                 <select name="box" class="form-select form-select-sm">
                     <option value="">Select</option>
+                    <option value="TJ-Box-01" @selected(request('box') === 'TJ-Box-01')>TJ-Box-01</option>
+                    <option value="Splitter-Box-02" @selected(request('box') === 'Splitter-Box-02')>Splitter-Box-02</option>
                 </select>
             </div>
 
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">PACKAGE</label>
-                <select name="package_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="package_id" class="form-select form-select-sm">
                     <option value="">Select</option>
                     @foreach($packages as $pkg)
                         <option value="{{ $pkg->id }}" @selected(request('package_id') == $pkg->id)>{{ $pkg->name }} ({{ number_format((float)$pkg->monthly_price, 0) }})</option>
@@ -308,7 +314,7 @@
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">BILLING STATUS</label>
-                <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="status" id="billingStatusSelect" class="form-select form-select-sm">
                     <option value="">Select</option>
                     <option value="paid" @selected(request('status') === 'paid')>Paid</option>
                     <option value="due" @selected(request('status') === 'due')>Due</option>
@@ -318,7 +324,7 @@
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">PAYMENT STATUS</label>
-                <select name="payment_status" class="form-select form-select-sm" onchange="document.querySelector('[name=status]').value=this.value; this.form.submit();">
+                <select name="payment_status" class="form-select form-select-sm" onchange="if(this.value) document.getElementById('billingStatusSelect').value=this.value;">
                     <option value="">Select</option>
                     <option value="paid" @selected(request('status') === 'paid')>Paid</option>
                     <option value="due" @selected(request('status') === 'due')>Unpaid / Due</option>
@@ -326,7 +332,7 @@
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">MIKROTIK STATUS</label>
-                <select name="mikrotik_status" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="mikrotik_status" class="form-select form-select-sm">
                     <option value="">Select</option>
                     <option value="active" @selected(request('mikrotik_status') === 'active')>Enabled</option>
                     <option value="suspended" @selected(request('mikrotik_status') === 'suspended')>Disabled</option>
@@ -336,22 +342,24 @@
                 <label class="filter-label">CONNECTION TYPE</label>
                 <select name="conn_media" class="form-select form-select-sm">
                     <option value="">Select</option>
-                    <option value="Optical Fiber">Optical Fiber</option>
-                    <option value="CAT-5">CAT-5</option>
+                    <option value="Optical Fiber" @selected(request('conn_media') === 'Optical Fiber')>Optical Fiber</option>
+                    <option value="UTP Cable" @selected(request('conn_media') === 'UTP Cable')>UTP Cable</option>
+                    <option value="CAT-5" @selected(request('conn_media') === 'CAT-5')>CAT-5</option>
                 </select>
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">CLIENT TYPE</label>
                 <select name="client_type" class="form-select form-select-sm">
                     <option value="">Select</option>
-                    <option value="Home">Home</option>
-                    <option value="Corporate">Corporate</option>
+                    <option value="Home" @selected(request('client_type') === 'Home')>Home</option>
+                    <option value="Corporate" @selected(request('client_type') === 'Corporate')>Corporate</option>
+                    <option value="VIP" @selected(request('client_type') === 'VIP')>VIP / Free</option>
                 </select>
             </div>
 
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">FROM EX.DATE</label>
-                <select name="from_ex_date" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="from_ex_date" class="form-select form-select-sm">
                     <option value="">Select</option>
                     @for($d = 1; $d <= 31; $d++)
                         <option value="{{ $d }}" @selected((int)request('from_ex_date') === $d)>{{ str_pad((string)$d, 2, '0', STR_PAD_LEFT) }}</option>
@@ -360,7 +368,7 @@
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">TO EX.DATE</label>
-                <select name="to_ex_date" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="to_ex_date" class="form-select form-select-sm">
                     <option value="">Select</option>
                     @for($d = 1; $d <= 31; $d++)
                         <option value="{{ $d }}" @selected((int)request('to_ex_date') === $d)>{{ str_pad((string)$d, 2, '0', STR_PAD_LEFT) }}</option>
@@ -390,7 +398,7 @@
 
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">ASGN.CUS.FOR <i class="bi bi-info-circle-fill"></i></label>
-                <select name="employee_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="employee_id" class="form-select form-select-sm">
                     <option value="">Select</option>
                     @foreach($employees as $emp)
                         <option value="{{ $emp->id }}" @selected(request('employee_id') == $emp->id)>{{ $emp->name }}</option>
@@ -401,23 +409,26 @@
                 <label class="filter-label">CUSTOM STATUS</label>
                 <select name="custom_status" class="form-select form-select-sm">
                     <option value="">Select</option>
-                    <option value="vip">VIP Client</option>
+                    <option value="vip" @selected(request('custom_status') === 'vip')>VIP Client</option>
                 </select>
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">FROM DATE</label>
-                <input type="text" onfocus="(this.type='date')" name="from_date" class="form-control form-control-sm" placeholder="select custom status" value="{{ request('from_date') }}" onchange="this.form.submit()">
+                <input type="{{ request('from_date') ? 'date' : 'text' }}" onfocus="(this.type='date')" name="from_date" class="form-control form-control-sm" placeholder="select custom status" value="{{ request('from_date') }}">
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">TO DATE</label>
-                <input type="text" onfocus="(this.type='date')" name="to_date" class="form-control form-control-sm" placeholder="select from date" value="{{ request('to_date') }}" onchange="this.form.submit()">
+                <input type="{{ request('to_date') ? 'date' : 'text' }}" onfocus="(this.type='date')" name="to_date" class="form-control form-control-sm" placeholder="select from date" value="{{ request('to_date') }}">
             </div>
             <div class="col-md-2 col-sm-6">
                 <label class="filter-label">BILLING MONTH</label>
-                <input type="month" name="billing_month" class="form-control form-control-sm" value="{{ request('billing_month', now()->format('Y-m')) }}" onchange="this.form.submit()">
+                <input type="month" name="billing_month" class="form-control form-control-sm" value="{{ request('billing_month', now()->format('Y-m')) }}">
             </div>
-            <div class="col-md-2 col-sm-6 d-flex align-items-end">
+            <div class="col-md-2 col-sm-6 d-flex flex-column justify-content-end gap-1">
                 <a href="{{ route('billing.index') }}" class="btn btn-outline-secondary btn-sm w-100">Reset Filters</a>
+                <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold">
+                    <i class="bi bi-funnel-fill me-1"></i> Apply Filter
+                </button>
             </div>
         </form>
     </div>
@@ -430,11 +441,16 @@
     </div>
 
     {{-- Show Entries & Search Bar --}}
-    <form method="GET" action="{{ route('billing.index') }}" id="billingSearchForm" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small no-print">
+    <form method="GET" action="{{ route('billing.index') }}" id="billingSearchForm" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small no-print" autocomplete="off">
+        @foreach(request()->except(['per_page', 'search', 'page']) as $fk => $fv)
+            @if(is_scalar($fv) && $fv !== '')
+                <input type="hidden" name="{{ $fk }}" value="{{ $fv }}">
+            @endif
+        @endforeach
         <div class="d-flex align-items-center gap-2">
             <span class="text-muted fw-semibold">SHOW</span>
-            <select name="per_page" class="form-select form-select-sm" style="width: 75px;" onchange="this.form.submit()">
-                @foreach([15, 25, 50, 100] as $size)
+            <select name="per_page" class="form-select form-select-sm" style="width: 82px;" onchange="this.form.submit()">
+                @foreach([15, 25, 50, 100, 500, 1000] as $size)
                     <option value="{{ $size }}" @selected((int) request('per_page', 100) === $size)>{{ $size }}</option>
                 @endforeach
             </select>
@@ -443,7 +459,10 @@
 
         <div class="d-flex align-items-center gap-2">
             <label class="text-muted fw-semibold mb-0">SEARCH:</label>
-            <input type="text" name="search" id="liveBillingSearch" class="form-control form-control-sm" style="width: 230px;" placeholder="C.Code, ID/IP, Name, Mobile..." value="{{ request('search') }}">
+            <div class="input-group input-group-sm" style="width: 260px;">
+                <input type="search" name="search" id="liveBillingSearch" class="form-control form-control-sm" placeholder="C.Code, ID/IP, Name, Mobile..." value="{{ request('search') }}" autocomplete="off">
+                <button type="submit" class="btn btn-navy btn-sm px-2" title="Search across all entries"><i class="bi bi-search"></i></button>
+            </div>
         </div>
     </form>
 

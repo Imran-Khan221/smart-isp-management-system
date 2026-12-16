@@ -1422,4 +1422,58 @@ class SmartIspTest extends TestCase
             ->assertDontSee('fresh_u2')
             ->assertSee('fresh_u3');
     }
+
+    public function test_billing_list_500_1000_apply_filter_search_and_numbers_only_pagination(): void
+    {
+        $admin = $this->createStaffUser('super_admin', 'bl_admin');
+        $pkg = Package::create([
+            'code' => 'PKG-BL1',
+            'name' => 'Gold 15M',
+            'download_speed_mbps' => 15,
+            'upload_speed_mbps' => 15,
+            'monthly_price' => 600,
+            'validity_days' => 30,
+            'mikrotik_profile' => '15M',
+            'status' => 'active',
+        ]);
+
+        $clientService = app(\App\Services\ClientService::class);
+        for ($i = 1; $i <= 16; $i++) {
+            $clientService->createClient([
+                'customer_id' => (string) (50 + $i),
+                'name' => $i === 2 ? 'Special Billing Client' : "Regular Client {$i}",
+                'phone' => $i === 2 ? '01899887766' : '0170000'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
+                'address' => 'Mirpur',
+                'area' => 'Mirpur',
+                'package_id' => $pkg->id,
+                'connection_type' => 'Optical Fiber',
+                'protocol' => 'PPPoE',
+                'pppoe_username' => $i === 2 ? 'bl_special_user' : "bl_reg_{$i}",
+                'monthly_fee' => 600,
+                'status' => 'active',
+            ], $admin);
+        }
+        app(\App\Services\BillingService::class)->generateMonthlyInvoices(now()->format('Y-m'), null, $admin);
+
+        // 1. Billing List renders 500, 1000, Apply Filter, and numbers-only pagination (no giant < > SVG arrows!)
+        $html = $this->actingAs($admin)->get('/billing?per_page=15')
+            ->assertOk()
+            ->assertSee('value="500"', false)
+            ->assertSee('value="1000"', false)
+            ->assertSee('Apply Filter')
+            ->assertSee('Pagination Navigation')
+            ->getContent();
+
+        $navPos = strpos($html, 'aria-label="Pagination Navigation"');
+        $this->assertNotFalse($navPos);
+        $navSlice = substr($html, $navPos, strpos($html, '</nav>', $navPos) - $navPos);
+        $this->assertStringNotContainsString('<svg', $navSlice);
+        $this->assertStringContainsString('>1<', $navSlice);
+        $this->assertStringContainsString('>2<', $navSlice);
+
+        // 2. Search matches by C.Code, PPPoE Username, or Phone
+        $this->actingAs($admin)->get('/billing?search=52')->assertOk()->assertSee('Special Billing Client');
+        $this->actingAs($admin)->get('/billing?search=BL_SPECIAL_USER')->assertOk()->assertSee('Special Billing Client');
+        $this->actingAs($admin)->get('/billing?search=01899887766')->assertOk()->assertSee('Special Billing Client');
+    }
 }

@@ -65,14 +65,16 @@ class BillingController extends Controller
         }
 
         if ($search = $request->string('search')->trim()->toString()) {
-            $query->where(function ($q) use ($search) {
-                $q->where('invoice_number', 'like', "%{$search}%")
-                    ->orWhereHas('client', function ($cq) use ($search) {
-                        $cq->where('name', 'like', "%{$search}%")
-                            ->orWhere('customer_id', 'like', "%{$search}%")
-                            ->orWhere('phone', 'like', "%{$search}%")
-                            ->orWhere('pppoe_username', 'like', "%{$search}%")
-                            ->orWhere('ip_address', 'like', "%{$search}%");
+            $like = '%'.mb_strtolower($search).'%';
+            $query->where(function ($q) use ($like) {
+                $q->whereRaw('LOWER(invoice_number) LIKE ?', [$like])
+                    ->orWhereHas('client', function ($cq) use ($like) {
+                        $cq->whereRaw('LOWER(name) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(customer_id) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(phone) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(COALESCE(pppoe_username, \'\')) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(COALESCE(ip_address, \'\')) LIKE ?', [$like])
+                            ->orWhereHas('user', fn ($uq) => $uq->whereRaw('LOWER(username) LIKE ?', [$like]));
                     });
             });
         }
@@ -114,7 +116,29 @@ class BillingController extends Controller
         }
 
         if ($connType = $request->string('connection_type')->toString()) {
-            $query->whereHas('client', fn ($cq) => $cq->where('connection_type', $connType));
+            $query->whereHas('client', fn ($cq) => $cq->where('protocol', $connType)->orWhere('connection_type', $connType));
+        }
+
+        if ($connMedia = $request->string('conn_media')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('connection_type', $connMedia));
+        }
+
+        if ($box = $request->string('box')->toString()) {
+            $query->whereHas('client', fn ($cq) => $cq->where('box', $box));
+        }
+
+        if ($clientType = $request->string('client_type')->toString()) {
+            if ($clientType === 'VIP') {
+                $query->whereHas('client', fn ($cq) => $cq->where('is_waiver', true));
+            } else {
+                $query->whereHas('client', fn ($cq) => $cq->where('notes', 'like', "%{$clientType}%"));
+            }
+        }
+
+        if ($customStatus = $request->string('custom_status')->toString()) {
+            if ($customStatus === 'vip') {
+                $query->whereHas('client', fn ($cq) => $cq->where('is_waiver', true));
+            }
         }
 
         if ($empId = $request->string('employee_id')->toString()) {
@@ -179,7 +203,7 @@ class BillingController extends Controller
             }, $filename);
         }
 
-        $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100]) ? (int) $request->get('per_page') : 100;
+        $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100, 500, 1000], true) ? (int) $request->get('per_page') : 100;
         $invoices = $query->latest('invoice_date')->latest('id')->paginate($perPage)->withQueryString();
 
         $clientIds = $invoices->pluck('client_id')->filter()->unique()->all();
