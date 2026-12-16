@@ -412,7 +412,7 @@
                             $hasCustom = is_array($u->custom_modules) && count($u->custom_modules) > 0;
                             if ($isSuperAdmin) {
                                 $moduleLabels = 'All System Modules (Super Admin)';
-                            } elseif ($u->isPopUser()) {
+                            } elseif ($u->isPopUser() && $u->activePop()) {
                                 $popObj = $u->activePop();
                                 $moduleLabels = $popObj?->full_permission
                                     ? 'Full POP Permission'

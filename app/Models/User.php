@@ -65,7 +65,15 @@ class User extends Authenticatable
             return $this->pop;
         }
 
-        return $this->managedPop;
+        if ($this->managedPop) {
+            return $this->managedPop;
+        }
+
+        if ($this->employee && $this->employee->pop_id) {
+            return $this->employee->pop;
+        }
+
+        return null;
     }
 
     public function isPopUser(): bool
@@ -110,11 +118,15 @@ class User extends Authenticatable
 
         if ($this->isPopUser()) {
             $pop = $this->activePop();
-            if (! $pop || $pop->is_locked) {
-                return false;
-            }
+            if ($pop) {
+                if ($pop->is_locked) {
+                    return false;
+                }
 
-            return in_array($permissionKey, $pop->resolveAllowedPermissions(), true);
+                return in_array($permissionKey, $pop->resolveAllowedPermissions(), true);
+            }
+            // App user assigned POP Operator role without a linked POP entity:
+            // allow checking custom_modules / role matrix / role permissions below.
         }
 
         if (is_array($this->custom_modules) && count($this->custom_modules) > 0) {
@@ -149,7 +161,10 @@ class User extends Authenticatable
         }
 
         if ($this->isPopUser()) {
-            return $this->hasPermission($permissionKey);
+            $pop = $this->activePop();
+            if ($pop) {
+                return $this->hasPermission($permissionKey);
+            }
         }
 
         if (is_array($this->custom_modules) && count($this->custom_modules) > 0) {

@@ -195,6 +195,37 @@ class AuthController extends Controller
             return redirect()->intended($redirectUrl);
         }
 
-        return redirect()->intended(route('dashboard'));
+        $landingMap = [
+            'dashboard.view' => route('dashboard'),
+            'clients.view' => route('clients.index'),
+            'requests.manage' => route('requests.index'),
+            'invoices.view' => route('billing.index'),
+            'packages.view' => route('packages.index'),
+            'mikrotik.view' => route('mikrotik.index'),
+            'pops.manage' => route('pops.index'),
+            'employees.manage' => route('employees.index'),
+            'tasks.view' => route('employees.tasks'),
+            'tickets.view' => route('support.index'),
+            'reports.view' => route('reports.index'),
+            'roles.manage' => route('system.appUsers'),
+            'settings.manage' => route('system.settings'),
+            'logs.view' => route('system.logs'),
+        ];
+
+        $fallbackUrl = route('profile.edit');
+        foreach ($landingMap as $perm => $url) {
+            if ($user->hasPermission($perm)) {
+                $fallbackUrl = $url;
+                break;
+            }
+        }
+
+        // Prevent redirecting a user without dashboard access to a stale /dashboard intended URL
+        $intended = (string) session('url.intended', '');
+        if ($intended !== '' && str_contains($intended, '/dashboard') && ! $user->hasPermission('dashboard.view')) {
+            session()->forget('url.intended');
+        }
+
+        return redirect()->intended($fallbackUrl);
     }
 }

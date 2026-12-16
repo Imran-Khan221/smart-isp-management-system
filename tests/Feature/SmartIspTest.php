@@ -1182,5 +1182,52 @@ class SmartIspTest extends TestCase
         $this->get('/clients')->assertOk();
         $this->get('/system/app-users')->assertForbidden();
         $this->get('/billing')->assertForbidden();
+
+        // 7. User assigned POP Operator role in App Users (without a POP record) can log in without 403
+        auth()->logout();
+        $popRole = Role::where('name', 'pop_user')->firstOrFail();
+        $this->actingAs($superAdmin)->post('/system/app-users', [
+            'name' => 'MD Hanif',
+            'username' => 'hanif_pop_op',
+            'password' => 'Hanif@1234',
+            'password_confirmation' => 'Hanif@1234',
+            'status' => 'active',
+            'role_id' => $popRole->id,
+        ])->assertRedirect(route('system.appUsers', ['tab' => 'users']));
+
+        auth()->logout();
+        $this->post('/login', [
+            'login' => 'hanif_pop_op',
+            'password' => 'Hanif@1234',
+        ])->assertRedirect('/dashboard');
+        $this->get('/dashboard')->assertOk();
+
+        // 8. User with role having Client List only (no Dashboard) lands cleanly on /clients after login (no 403!)
+        auth()->logout();
+        $clientOnlyRole = Role::create([
+            'name' => 'client_viewer_only',
+            'display_name' => 'Client Viewer Only',
+            'status' => 'active',
+        ]);
+        $this->actingAs($superAdmin)->post('/system/role-modules', [
+            'role_id' => $clientOnlyRole->id,
+            'modules' => ['client_list' => 'read'],
+        ])->assertRedirect();
+
+        $this->actingAs($superAdmin)->post('/system/app-users', [
+            'name' => 'Client Only User',
+            'username' => 'client_only_u',
+            'password' => 'Secret@1234',
+            'password_confirmation' => 'Secret@1234',
+            'status' => 'active',
+            'role_id' => $clientOnlyRole->id,
+        ])->assertRedirect();
+
+        auth()->logout();
+        $this->post('/login', [
+            'login' => 'client_only_u',
+            'password' => 'Secret@1234',
+        ])->assertRedirect('/clients');
+        $this->get('/clients')->assertOk();
     }
 }
