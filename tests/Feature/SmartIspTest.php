@@ -1102,4 +1102,85 @@ class SmartIspTest extends TestCase
         $this->assertNull($role->fresh()->module_matrix);
         $this->assertEquals('not_assigned', $role->fresh()->status);
     }
+
+    public function test_add_employee_standalone_and_assign_app_user_wizard_login(): void
+    {
+        $superAdmin = $this->createStaffUser('super_admin', 'emp_admin');
+
+        // 1. Add New Employee page renders all 4 sections without username/password fields
+        $this->actingAs($superAdmin)->get('/employees?tab=add')
+            ->assertOk()
+            ->assertSee('Basic Information')
+            ->assertSee('Attendance Information')
+            ->assertSee('Educational qualification')
+            ->assertSee('Posting information')
+            ->assertDontSee('Portal Password');
+
+        // 2. Store Employee ONLY (no login account or role required)
+        $this->actingAs($superAdmin)->post('/employees', [
+            'name' => 'Rahim Technician',
+            'phone' => '01755667788',
+            'office_phone' => '01755667799',
+            'gender' => 'Male',
+            'marital_status' => 'Married',
+            'district' => 'DHAKA',
+            'upazila' => 'Mirpur',
+            'in_time' => '09:00',
+            'out_time' => '18:00',
+            'joining_date' => '2026-12-01',
+            'department' => 'Support',
+            'designation' => 'Support Engineer',
+        ])->assertRedirect(route('employees.index'));
+
+        $employee = Employee::where('name', 'Rahim Technician')->firstOrFail();
+        $this->assertNull($employee->user_id);
+
+        // 3. Create Role & Role Module permissions for this employee's group
+        $this->actingAs($superAdmin)->post('/system/roles', [
+            'display_name' => 'Field Staff',
+            'status' => 'active',
+        ])->assertRedirect();
+        $fieldRole = Role::where('display_name', 'Field Staff')->firstOrFail();
+
+        $this->actingAs($superAdmin)->post('/system/role-modules', [
+            'role_id' => $fieldRole->id,
+            'modules' => [
+                'dashboard' => 'read',
+                'client_list' => 'read',
+            ],
+        ])->assertRedirect();
+
+        // 4. App Users 3-step modal renders Employee dropdown + User Info step
+        $this->actingAs($superAdmin)->get('/system/app-users?tab=users')
+            ->assertOk()
+            ->assertSee('Create New User')
+            ->assertSee('Employee Assign')
+            ->assertSee('Rahim Technician');
+
+        // 5. Submit Create New User selecting that Employee + username + password + Role
+        $this->actingAs($superAdmin)->post('/system/app-users', [
+            'username' => 'rahim_app',
+            'password' => 'Rahim@1234',
+            'password_confirmation' => 'Rahim@1234',
+            'status' => 'active',
+            'employee_id' => $employee->id,
+            'role_id' => $fieldRole->id,
+        ])->assertRedirect(route('system.appUsers', ['tab' => 'users']));
+
+        $employee->refresh();
+        $this->assertNotNull($employee->user_id);
+        $createdUser = User::where('username', 'rahim_app')->firstOrFail();
+        $this->assertEquals('Rahim Technician', $createdUser->name);
+
+        // 6. Log in using POST /login with the new username & password and verify permitted modules only
+        auth()->logout();
+        $this->post('/login', [
+            'login' => 'rahim_app',
+            'password' => 'Rahim@1234',
+        ])->assertRedirect('/dashboard');
+
+        $this->get('/clients')->assertOk();
+        $this->get('/system/app-users')->assertForbidden();
+        $this->get('/billing')->assertForbidden();
+    }
 }

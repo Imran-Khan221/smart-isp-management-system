@@ -54,7 +54,7 @@
         'payroll' => ['Payroll Processing', 'Generate and process monthly employee payroll'],
         'position' => ['Designation & Position', 'Manage job roles and organizational hierarchy'],
         'payslip' => ['Employee Payslips', 'View and print monthly salary payslips'],
-        'add' => ['Add New Employee', 'Register a new ISP staff member and system login'],
+        'add' => ['Add New Employee', 'Register employee profile (assign login credentials later from App Users)'],
         'list' => ['Employee List', 'All registered ISP staff members'],
         'salary-sheet' => ['Monthly Salary Sheet', 'Complete salary disbursement summary sheet'],
         'resign-rule' => ['Resignation Rules & Policy', 'Notice period and clearance rules'],
@@ -304,39 +304,226 @@
         @endif
     </div>
 
-{{-- 6. ADD EMPLOYEE TAB --}}
+{{-- 6. ADD EMPLOYEE TAB (Screenshot-Matched: Employee Only, 4 Cards) --}}
 @elseif($activeTab === 'add')
-    <div class="saas-card p-4">
-        <form action="{{ route('employees.store') }}" method="POST" class="row g-3 small">
-            @csrf
-            <div class="col-md-4"><label class="form-label fw-bold">Full Name *</label><input type="text" name="name" class="form-control form-control-sm" required></div>
-            <div class="col-md-4"><label class="form-label fw-bold">Login Username *</label><input type="text" name="username" class="form-control form-control-sm" required></div>
-            <div class="col-md-4"><label class="form-label fw-bold">Email Address *</label><input type="email" name="email" class="form-control form-control-sm" required></div>
-            <div class="col-md-4"><label class="form-label fw-bold">Mobile Number *</label><input type="text" name="phone" class="form-control form-control-sm" required></div>
-            <div class="col-md-4">
-                <label class="form-label fw-bold">System Role *</label>
-                <select name="role_id" class="form-select form-select-sm" required>
-                    @foreach($roles as $r)<option value="{{ $r->id }}">{{ $r->display_name }}</option>@endforeach
-                </select>
+    <form action="{{ route('employees.store') }}" method="POST" enctype="multipart/form-data">
+        @csrf
+        <style>
+            .emp-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 18px; overflow: hidden; }
+            .emp-card-hdr { padding: 12px 18px; border-bottom: 1px solid #f1f5f9; font-weight: 600; font-size: 15px; color: #334155; display: flex; align-items: center; gap: 10px; }
+            .emp-card-body { padding: 16px 18px; }
+            .emp-lbl { font-size: 10.5px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 4px; display: block; }
+            .emp-submit-pill { background-color: #16324f; color: #fff; border: none; border-radius: 22px; padding: 8px 26px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; }
+            .emp-submit-pill:hover { background-color: #0e243b; color: #fff; }
+        </style>
+
+        {{-- Card 1: Basic Information --}}
+        <div class="emp-card">
+            <div class="emp-card-hdr">
+                <i class="bi bi-person-lines-fill text-primary"></i>
+                <span>Basic Information</span>
             </div>
-            <div class="col-md-4">
-                <label class="form-label fw-bold">Assigned Zone / POP</label>
-                <select name="pop_id" class="form-select form-select-sm">
-                    <option value="">Head Office (HQ)</option>
-                    @foreach($pops as $pop)<option value="{{ $pop->id }}">{{ $pop->name }}</option>@endforeach
-                </select>
+            <div class="emp-card-body row g-3 small">
+                <div class="col-md-3">
+                    <label class="emp-lbl">EMPLOYEE NAME <span class="text-danger">*</span></label>
+                    <input type="text" name="name" class="form-control form-control-sm" value="{{ old('name') }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">DATE OF BIRTH</label>
+                    <input type="date" name="date_of_birth" class="form-control form-control-sm" value="{{ old('date_of_birth') }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">GENDER</label>
+                    <select name="gender" class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        @foreach(['Male', 'Female', 'Other'] as $g)
+                            <option value="{{ $g }}" @selected(old('gender') === $g)>{{ $g }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">PERSONAL CONTACT NO. <span class="text-danger">*</span></label>
+                    <input type="text" name="phone" class="form-control form-control-sm" value="{{ old('phone') }}" required>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="emp-lbl">OFFICE CONTACT NO. <span class="text-danger">*</span></label>
+                    <input type="text" name="office_phone" class="form-control form-control-sm" value="{{ old('office_phone') }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">GURDIAN CONTACT NO.</label>
+                    <input type="text" name="guardian_phone" class="form-control form-control-sm" value="{{ old('guardian_phone') }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">MARITAL STATUS</label>
+                    <select name="marital_status" class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        @foreach(['Single', 'Married', 'Divorced'] as $ms)
+                            <option value="{{ $ms }}" @selected(old('marital_status') === $ms)>{{ $ms }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">NID NUMBER/BIRTH CERTIFICATE</label>
+                    <input type="text" name="nid_number" class="form-control form-control-sm" value="{{ old('nid_number') }}">
+                </div>
+
+                <div class="col-md-3">
+                    <label class="emp-lbl">EMAIL</label>
+                    <input type="email" name="email" class="form-control form-control-sm" value="{{ old('email') }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">FACEBOOK ID LINK</label>
+                    <input type="text" name="facebook_link" class="form-control form-control-sm" value="{{ old('facebook_link') }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">REFERENCE</label>
+                    <input type="text" name="reference" class="form-control form-control-sm" value="{{ old('reference') }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">DISTRICT</label>
+                    <select name="district" class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        @foreach($districts as $dist)
+                            <option value="{{ $dist['name'] }}" @selected(old('district') === $dist['name'])>{{ $dist['name'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="emp-lbl">UPAZILA</label>
+                    <select name="upazila" class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        @foreach($upazilas as $upz)
+                            <option value="{{ $upz['name'] }}" @selected(old('upazila') === $upz['name'])>{{ $upz['name'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-9"></div>
+
+                <div class="col-md-4">
+                    <label class="emp-lbl">WORKING EXPERIENCE</label>
+                    <textarea name="working_experience" rows="2" class="form-control form-control-sm">{{ old('working_experience') }}</textarea>
+                </div>
+                <div class="col-md-4">
+                    <label class="emp-lbl">PRESENT ADDRESS</label>
+                    <textarea name="present_address" rows="2" class="form-control form-control-sm">{{ old('present_address') }}</textarea>
+                </div>
+                <div class="col-md-4">
+                    <label class="emp-lbl">PERMANENT ADDRESS</label>
+                    <textarea name="permanent_address" rows="2" class="form-control form-control-sm">{{ old('permanent_address') }}</textarea>
+                </div>
             </div>
-            <div class="col-md-3"><label class="form-label fw-bold">Department *</label><input type="text" name="department" class="form-control form-control-sm" value="Network Operations" required></div>
-            <div class="col-md-3"><label class="form-label fw-bold">Position / Designation *</label><input type="text" name="designation" class="form-control form-control-sm" value="Support Engineer" required></div>
-            <div class="col-md-3"><label class="form-label fw-bold">Monthly Salary (৳) *</label><input type="number" step="0.01" name="salary" class="form-control form-control-sm" value="25000" required></div>
-            <div class="col-md-3"><label class="form-label fw-bold">Joining Date</label><input type="date" name="joining_date" class="form-control form-control-sm" value="{{ now()->toDateString() }}"></div>
-            <div class="col-md-4"><label class="form-label fw-bold">Portal Password *</label><input type="password" name="password" class="form-control form-control-sm" minlength="8" required></div>
-            <div class="col-12 pt-2">
-                <button type="submit" class="btn btn-navy btn-sm px-4"><i class="bi bi-check-circle me-1"></i>Save Employee</button>
-                <a href="{{ route('employees.index') }}" class="btn btn-light btn-sm border ms-2">Back to List</a>
+        </div>
+
+        {{-- Card 2: Attendance Information --}}
+        <div class="emp-card">
+            <div class="emp-card-hdr">
+                <i class="bi bi-mortarboard-fill text-primary"></i>
+                <span>Attendance Information</span>
             </div>
-        </form>
-    </div>
+            <div class="emp-card-body row g-3 small">
+                <div class="col-md-3">
+                    <label class="emp-lbl">DEVICE</label>
+                    <select name="attendance_device" class="form-select form-select-sm">
+                        <option value="">Select Device</option>
+                        @foreach($deviceOptions as $dev)
+                            <option value="{{ $dev['name'] }}" @selected(old('attendance_device') === $dev['name'])>{{ $dev['name'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">PUNCH CARD ID</label>
+                    <input type="text" name="punch_card_id" class="form-control form-control-sm" value="{{ old('punch_card_id') }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">INTIME <span class="text-danger">*</span></label>
+                    <input type="time" name="in_time" class="form-control form-control-sm" value="{{ old('in_time', '09:00') }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">OUTTIME <span class="text-danger">*</span></label>
+                    <input type="time" name="out_time" class="form-control form-control-sm" value="{{ old('out_time', '18:00') }}" required>
+                </div>
+            </div>
+        </div>
+
+        {{-- Card 3: Educational qualification --}}
+        <div class="emp-card">
+            <div class="emp-card-hdr">
+                <i class="bi bi-mortarboard text-primary"></i>
+                <span>Educational qualification</span>
+            </div>
+            <div class="emp-card-body row g-3 small">
+                <div class="col-md-4">
+                    <label class="emp-lbl">LAST ACHIEVED DEGREE</label>
+                    <input type="text" name="last_degree" class="form-control form-control-sm" value="{{ old('last_degree') }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="emp-lbl">INSTITUTION/BOARD</label>
+                    <input type="text" name="institution_board" class="form-control form-control-sm" value="{{ old('institution_board') }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="emp-lbl">PASSING YEAR</label>
+                    <input type="text" name="passing_year" class="form-control form-control-sm" value="{{ old('passing_year') }}">
+                </div>
+            </div>
+        </div>
+
+        {{-- Card 4: Posting information --}}
+        <div class="emp-card">
+            <div class="emp-card-hdr">
+                <i class="bi bi-person-circle text-primary"></i>
+                <span>Posting information</span>
+            </div>
+            <div class="emp-card-body row g-3 small">
+                <div class="col-md-4">
+                    <label class="emp-lbl">JOINING DATE <span class="text-danger">*</span></label>
+                    <input type="date" name="joining_date" class="form-control form-control-sm" value="{{ old('joining_date', now()->toDateString()) }}" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="emp-lbl">DEPARTMENT</label>
+                    <select name="department" class="form-select form-select-sm">
+                        <option value="">Select</option>
+                        @foreach($departmentOptions as $dept)
+                            <option value="{{ $dept['name'] }}" @selected(old('department') === $dept['name'])>{{ $dept['name'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="emp-lbl">POSITION / DESIGNATION: <span class="text-danger">*</span></label>
+                    <select name="designation" class="form-select form-select-sm" required>
+                        <option value="">Select</option>
+                        @foreach($designationOptions as $desig)
+                            <option value="{{ $desig['name'] }}" @selected(old('designation') === $desig['name'])>{{ $desig['name'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">IMAGE</label>
+                    <input type="file" name="image" class="form-control form-control-sm" accept="image/*">
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">MONTHLY SALARY (৳)</label>
+                    <input type="number" step="0.01" name="salary" class="form-control form-control-sm" value="{{ old('salary', '0') }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="emp-lbl">ASSIGNED POP (OPTIONAL)</label>
+                    <select name="pop_id" class="form-select form-select-sm">
+                        <option value="">Head Office (HQ)</option>
+                        @foreach($pops as $pop)
+                            <option value="{{ $pop->id }}" @selected(old('pop_id') == $pop->id)>{{ $pop->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-end mb-4">
+            <button type="submit" class="emp-submit-pill">
+                <i class="bi bi-check-circle text-info"></i> Submit
+            </button>
+        </div>
+    </form>
 
 {{-- 9. RESIGN RULE TAB --}}
 @elseif($activeTab === 'resign-rule')
@@ -433,7 +620,14 @@
                                 <div class="fw-semibold">{{ $emp->name }}</div>
                                 <div class="text-muted" style="font-size: 0.74rem;">{{ $emp->phone }} &bull; {{ $emp->email }}</div>
                             </td>
-                            <td><span class="badge bg-primary-subtle text-primary">{{ $emp->user?->role?->display_name }}</span></td>
+                            <td>
+                                @if($emp->user?->role)
+                                    <span class="badge bg-primary-subtle text-primary">{{ $emp->user->role->display_name }}</span>
+                                    <div class="text-muted" style="font-size: 0.7rem;">User: {{ $emp->user->username }}</div>
+                                @else
+                                    <span class="badge bg-warning-subtle text-warning-emphasis">Not Assigned</span>
+                                @endif
+                            </td>
                             <td>{{ $emp->department }}<div class="text-muted" style="font-size: 0.74rem;">{{ $emp->designation }}</div></td>
                             <td>{{ $emp->pop?->name ?? 'HQ' }}</td>
                             <td class="fw-semibold">৳{{ number_format((float) $emp->salary, 0) }}</td>

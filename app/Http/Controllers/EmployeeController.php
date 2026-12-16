@@ -8,6 +8,7 @@ use App\Models\EmployeeLeave;
 use App\Models\EmployeeTask;
 use App\Models\Pop;
 use App\Models\Role;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Carbon\Carbon;
@@ -65,6 +66,29 @@ class EmployeeController extends Controller
             ->when($isPopUser, fn ($q) => $q->whereHas('employee', fn ($eq) => $eq->where('pop_id', $popId)))
             ->latest()->get();
 
+        $loadCfg = static function (string $key, array $fallback): array {
+            $row = Setting::where('key', $key)->first();
+            $parsed = $row && $row->value ? json_decode($row->value, true) : null;
+
+            return is_array($parsed) && count($parsed) > 0 ? $parsed : $fallback;
+        };
+
+        $districts = $loadCfg('config_list_district', [
+            ['name' => 'DHAKA'], ['name' => 'GAZIPUR'], ['name' => 'NARAYANGANJ'], ['name' => 'MAGURA'], ['name' => 'CHATTOGRAM'],
+        ]);
+        $upazilas = $loadCfg('config_list_upazila', [
+            ['name' => 'Mirpur'], ['name' => 'Uttara'], ['name' => 'Savar'], ['name' => 'Dhanmondi'], ['name' => 'Mohammadpur'],
+        ]);
+        $departmentOptions = $loadCfg('config_list_department', [
+            ['name' => 'Network Operations'], ['name' => 'Support'], ['name' => 'Billing & Accounts'], ['name' => 'Customer Care'], ['name' => 'HR & Admin'], ['name' => 'Sales & Marketing'],
+        ]);
+        $designationOptions = $loadCfg('config_list_designation', [
+            ['name' => 'Support Engineer'], ['name' => 'Network Engineer'], ['name' => 'Technician'], ['name' => 'Billing Officer'], ['name' => 'Customer Executive'], ['name' => 'NOC Operator'], ['name' => 'Manager'],
+        ]);
+        $deviceOptions = $loadCfg('config_list_device', [
+            ['name' => 'ZKTeco Main'], ['name' => 'Hikvision Biometric'], ['name' => 'Manual Punch'],
+        ]);
+
         return view('employees.index', compact(
             'activeTab',
             'employees',
@@ -73,68 +97,105 @@ class EmployeeController extends Controller
             'pops',
             'departments',
             'positions',
-            'leaves'
+            'leaves',
+            'districts',
+            'upazilas',
+            'departmentOptions',
+            'designationOptions',
+            'deviceOptions'
         ));
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $data =$request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'username' => ['required', 'string', 'max:80', 'unique:users,username'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'date_of_birth' => ['nullable', 'date'],
+            'gender' => ['nullable', 'string', 'max:30'],
             'phone' => ['required', 'string', 'max:30'],
-            'role_id' => ['required', 'exists:roles,id'],
-            'pop_id' => ['nullable', 'exists:pops,id'],
-            'department' => ['required', 'string', 'max:80'],
-            'designation' => ['required', 'string', 'max:100'],
-            'salary' => ['required', 'numeric', 'min:0'],
+            'office_phone' => ['nullable', 'string', 'max:30'],
+            'guardian_phone' => ['nullable', 'string', 'max:30'],
+            'marital_status' => ['nullable', 'string', 'max:30'],
+            'nid_number' => ['nullable', 'string', 'max:50'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'facebook_link' => ['nullable', 'string', 'max:255'],
+            'reference' => ['nullable', 'string', 'max:150'],
+            'district' => ['nullable', 'string', 'max:80'],
+            'upazila' => ['nullable', 'string', 'max:80'],
+            'working_experience' => ['nullable', 'string', 'max:1000'],
+            'present_address' => ['nullable', 'string', 'max:1000'],
+            'permanent_address' => ['nullable', 'string', 'max:1000'],
+            'attendance_device' => ['nullable', 'string', 'max:80'],
+            'punch_card_id' => ['nullable', 'string', 'max:80'],
+            'in_time' => ['nullable', 'string', 'max:20'],
+            'out_time' => ['nullable', 'string', 'max:20'],
+            'last_degree' => ['nullable', 'string', 'max:120'],
+            'institution_board' => ['nullable', 'string', 'max:150'],
+            'passing_year' => ['nullable', 'string', 'max:20'],
             'joining_date' => ['nullable', 'date'],
-            'password' => ['required', 'string', 'min:8'],
+            'department' => ['nullable', 'string', 'max:80'],
+            'designation' => ['required', 'string', 'max:100'],
+            'salary' => ['nullable', 'numeric', 'min:0'],
+            'pop_id' => ['nullable', 'exists:pops,id'],
+            'image' => ['nullable', 'image', 'max:2048'],
         ]);
 
-        $role = Role::findOrFail($data['role_id']);
-        if ($role->name === 'customer' || ($role->name === 'super_admin' && ! $request->user()->hasRole('super_admin'))) {
-            abort(403, 'You cannot assign that role.');
-        }
         if ($request->user()?->isPopUser()) {
-            if (in_array($role->name, ['admin', 'super_admin', 'pop_user'], true)) {
-                abort(403, 'POP users cannot assign administrative roles.');
-            }
             $data['pop_id'] = $request->user()->activePop()?->id;
         }
 
-        DB::transaction(function () use ($data) {$user = User::create([
-                'role_id' => $data['role_id'],
-                'name' => $data['name'],
-                'username' => $data['username'],
-                'email' => $data['email'],
-                'phone' => $data['phone'],
-                'status' => 'active',
-                'password' => Hash::make($data['password']),
-            ]);
+        $imagePath = null;
+        if ($request->hasFile('image')) {
+            $imagePath = $request->file('image')->store('employees', 'public');
+        }
 
+        DB::transaction(function () use ($data, $imagePath) {
             $num = (Employee::max('id') ?? 0) + 1;
-            while (Employee::where('employee_code', 'EMP-'.str_pad((string) $num, 3, '0', STR_PAD_LEFT))->exists()) {$num++;
+            while (Employee::where('employee_code', 'EMP-'.str_pad((string) $num, 3, '0', STR_PAD_LEFT))->exists()) {
+                $num++;
             }
-            $code = 'EMP-'.str_pad((string) $num, 3, '0', STR_PAD_LEFT);$emp = Employee::create([
-                'user_id' => $user->id,
+            $code = 'EMP-'.str_pad((string) $num, 3, '0', STR_PAD_LEFT);
+
+            $emp = Employee::create([
+                'user_id' => null,
                 'pop_id' => $data['pop_id'] ?? null,
                 'employee_code' => $code,
                 'name' => $data['name'],
+                'date_of_birth' => $data['date_of_birth'] ?? null,
+                'gender' => $data['gender'] ?? null,
                 'phone' => $data['phone'],
-                'email' => $data['email'],
-                'department' => $data['department'],
-                'designation' => $data['designation'],
-                'salary' => $data['salary'],
+                'office_phone' => $data['office_phone'] ?? null,
+                'guardian_phone' => $data['guardian_phone'] ?? null,
+                'marital_status' => $data['marital_status'] ?? null,
+                'nid_number' => $data['nid_number'] ?? null,
+                'email' => $data['email'] ?? null,
+                'facebook_link' => $data['facebook_link'] ?? null,
+                'reference' => $data['reference'] ?? null,
+                'district' => $data['district'] ?? null,
+                'upazila' => $data['upazila'] ?? null,
+                'working_experience' => $data['working_experience'] ?? null,
+                'address' => $data['present_address'] ?? null,
+                'present_address' => $data['present_address'] ?? null,
+                'permanent_address' => $data['permanent_address'] ?? null,
+                'attendance_device' => $data['attendance_device'] ?? null,
+                'punch_card_id' => $data['punch_card_id'] ?? null,
+                'in_time' => $data['in_time'] ?? null,
+                'out_time' => $data['out_time'] ?? null,
+                'last_degree' => $data['last_degree'] ?? null,
+                'institution_board' => $data['institution_board'] ?? null,
+                'passing_year' => $data['passing_year'] ?? null,
                 'joining_date' => $data['joining_date'] ?? now()->toDateString(),
+                'department' => $data['department'] ?: 'General',
+                'designation' => $data['designation'],
+                'salary' => $data['salary'] ?? 0,
+                'image_path' => $imagePath,
                 'status' => 'active',
             ]);
 
             ActivityLogger::log('employee.created', "Added employee {$emp->employee_code} ({$emp->name})", $emp);
         });
 
-        return redirect()->route('employees.index')->with('success', 'Employee account created successfully.');
+        return redirect()->route('employees.index')->with('success', 'Employee added successfully. You can now assign an Application User & Role from System > App Users.');
     }
 
     public function edit(Employee $employee): View
@@ -159,41 +220,50 @@ class EmployeeController extends Controller
             }
         }
 
-        $data =$request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'phone' => ['required', 'string', 'max:30'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($employee->user_id)],
-            'role_id' => ['required', 'exists:roles,id'],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($employee->user_id)],
+            'role_id' => ['nullable', 'exists:roles,id'],
             'pop_id' => ['nullable', 'exists:pops,id'],
             'department' => ['required', 'string', 'max:80'],
             'designation' => ['required', 'string', 'max:100'],
-            'salary' => ['required', 'numeric', 'min:0'],
+            'salary' => ['nullable', 'numeric', 'min:0'],
             'status' => ['required', Rule::in(['active', 'on_leave', 'inactive'])],
         ]);
 
-        $role = Role::findOrFail($data['role_id']);
-        if ($role->name === 'super_admin' && !$request->user()->hasRole('super_admin')) {
-            abort(403, 'Only Super Admin can assign Super Admin role.');
+        if (! empty($data['role_id'])) {
+            $role = Role::findOrFail($data['role_id']);
+            if ($role->name === 'super_admin' && ! $request->user()->hasRole('super_admin')) {
+                abort(403, 'Only Super Admin can assign Super Admin role.');
+            }
         }
 
         $employee->update([
             'pop_id' => $data['pop_id'] ?? null,
             'name' => $data['name'],
             'phone' => $data['phone'],
-            'email' => $data['email'],
+            'email' => $data['email'] ?? $employee->email,
             'department' => $data['department'],
             'designation' => $data['designation'],
-            'salary' => $data['salary'],
+            'salary' => $data['salary'] ?? $employee->salary,
             'status' => $data['status'],
         ]);
 
-        $employee->user->update([
-            'role_id' => $data['role_id'],
-            'name' => $data['name'],
-            'phone' => $data['phone'],
-            'email' => $data['email'],
-            'status' => $data['status'] === 'inactive' ? 'inactive' : 'active',
-        ]);
+        if ($employee->user) {
+            $userUpdates = [
+                'name' => $data['name'],
+                'phone' => $data['phone'],
+                'status' => $data['status'] === 'inactive' ? 'inactive' : 'active',
+            ];
+            if (! empty($data['role_id'])) {
+                $userUpdates['role_id'] = $data['role_id'];
+            }
+            if (! empty($data['email'])) {
+                $userUpdates['email'] = $data['email'];
+            }
+            $employee->user->update($userUpdates);
+        }
 
         ActivityLogger::log('employee.updated', "Updated employee {$employee->employee_code}", $employee);
 

@@ -96,11 +96,12 @@ class SystemController extends Controller
     public function storeAppUser(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['nullable', 'string', 'max:120'],
             'username' => ['required', 'string', 'max:80', 'unique:users,username'],
             'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'string', 'min:6'],
+            'password_confirmation' => ['nullable', 'same:password'],
             'role_id' => ['required', 'exists:roles,id'],
             'employee_id' => ['nullable', 'exists:employees,id'],
             'status' => ['required', Rule::in(['active', 'inactive'])],
@@ -109,24 +110,33 @@ class SystemController extends Controller
             'custom_modules.*' => ['string', 'max:80'],
         ]);
 
-        $email = ! empty($data['email']) ? $data['email'] : ($data['username'].'@staff.smartisp.local');
+        $employee = ! empty($data['employee_id']) ? Employee::find($data['employee_id']) : null;
+        $fullName = ! empty($data['name']) ? $data['name'] : ($employee?->name ?: $data['username']);
+
+        $email = ! empty($data['email']) ? $data['email'] : ($employee?->email ?: '');
+        if ($email === '' || User::where('email', $email)->exists()) {
+            $email = $data['username'].'@staff.smartisp.local';
+        }
+        $phone = ! empty($data['phone']) ? $data['phone'] : ($employee?->phone ?: '01700000000');
+
         $customModules = $request->boolean('override_modules')
             ? array_values(array_unique($data['custom_modules'] ?? []))
             : null;
 
         $newUser = User::create([
             'role_id' => $data['role_id'],
-            'name' => $data['name'],
+            'name' => $fullName,
             'username' => $data['username'],
             'email' => $email,
-            'phone' => $data['phone'] ?? '01700000000',
+            'phone' => $phone,
             'status' => $data['status'],
             'custom_modules' => $customModules,
             'password' => Hash::make($data['password']),
         ]);
 
-        if (! empty($data['employee_id'])) {
-            Employee::whereKey($data['employee_id'])->update(['user_id' => $newUser->id]);
+        if ($employee) {
+            Employee::where('user_id', $newUser->id)->update(['user_id' => null]);
+            $employee->update(['user_id' => $newUser->id]);
         }
 
         ActivityLogger::log('user.created', "Created application user {$newUser->username}", $newUser);

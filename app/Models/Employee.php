@@ -13,14 +13,34 @@ class Employee extends Model
         'pop_id',
         'employee_code',
         'name',
+        'date_of_birth',
+        'gender',
         'phone',
+        'office_phone',
+        'guardian_phone',
+        'marital_status',
         'email',
+        'facebook_link',
+        'reference',
+        'district',
+        'upazila',
+        'working_experience',
         'department',
         'designation',
         'salary',
         'joining_date',
         'nid_number',
         'address',
+        'present_address',
+        'permanent_address',
+        'attendance_device',
+        'punch_card_id',
+        'in_time',
+        'out_time',
+        'last_degree',
+        'institution_board',
+        'passing_year',
+        'image_path',
         'status',
     ];
 
@@ -29,6 +49,7 @@ class Employee extends Model
         return [
             'salary' => 'decimal:2',
             'joining_date' => 'date',
+            'date_of_birth' => 'date',
         ];
     }
 

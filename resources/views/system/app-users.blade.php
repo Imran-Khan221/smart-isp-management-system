@@ -228,6 +228,64 @@
         justify-content: flex-end;
         gap: 10px;
     }
+    .nu-wizard-steps {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        position: relative;
+        margin-bottom: 10px;
+        padding: 0 12px;
+    }
+    .nu-wizard-step {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #94a3b8;
+        cursor: pointer;
+        flex: 1;
+    }
+    .nu-wizard-step.active {
+        color: #16324f;
+    }
+    .nu-wizard-step.done {
+        color: #0284c7;
+    }
+    .nu-wizard-circle {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: #cbd5e1;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        transition: all 0.2s;
+    }
+    .nu-wizard-step.active .nu-wizard-circle {
+        background: #16324f;
+        box-shadow: 0 4px 12px rgba(22, 50, 79, 0.25);
+    }
+    .nu-wizard-step.done .nu-wizard-circle {
+        background: #0284c7;
+    }
+    .nu-wizard-progress {
+        height: 12px;
+        background-color: #e2e8f0;
+        border-radius: 10px;
+        overflow: hidden;
+        margin-bottom: 18px;
+    }
+    .nu-wizard-progress-bar {
+        height: 100%;
+        background-color: #16324f;
+        background-image: linear-gradient(45deg, rgba(255,255,255,.15) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.15) 50%, rgba(255,255,255,.15) 75%, transparent 75%, transparent);
+        background-size: 1rem 1rem;
+        transition: width 0.25s ease;
+    }
 </style>
 @endpush
 
@@ -665,90 +723,158 @@
     @endif
 </div>
 
-{{-- Create New App User Modal --}}
+{{-- Create New User (3-Step Wizard Modal matching Screenshots) --}}
 <div class="modal fade" id="newAppUserModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <form action="{{ route('system.appUsers.store') }}" method="POST" class="modal-content">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 540px;">
+        <form action="{{ route('system.appUsers.store') }}" method="POST" id="newAppUserWizardForm" class="modal-content" autocomplete="off">
             @csrf
-            <div class="modal-header text-white" style="background-color: #16324f;">
-                <h5 class="modal-title fw-bold">Create Application User</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            <div class="modal-header text-white justify-content-center position-relative" style="background-color: #16324f;">
+                <h5 class="modal-title fw-bold">Create New User</h5>
+                <button type="button" class="btn-close btn-close-white position-absolute end-0 me-3" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4 small">
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6">
+                {{-- 3-Step Stepper --}}
+                <div class="nu-wizard-steps">
+                    <div class="nu-wizard-step active" data-step="1" onclick="goToNuStep(1)">
+                        <div class="nu-wizard-circle"><i class="bi bi-person-fill"></i></div>
+                        <span>User Info</span>
+                    </div>
+                    <div class="nu-wizard-step" data-step="2" onclick="goToNuStep(2)">
+                        <div class="nu-wizard-circle"><i class="bi bi-briefcase-fill"></i></div>
+                        <span>Employee Assign</span>
+                    </div>
+                    <div class="nu-wizard-step" data-step="3" onclick="goToNuStep(3)">
+                        <div class="nu-wizard-circle"><i class="bi bi-grid-fill"></i></div>
+                        <span>User Role(Group)</span>
+                    </div>
+                </div>
+                <div class="nu-wizard-progress">
+                    <div class="nu-wizard-progress-bar" id="nuProgressBar" style="width: 33.33%;"></div>
+                </div>
+
+                <div class="alert alert-danger py-2 px-3 small d-none mb-3" id="nuWizardError"></div>
+
+                {{-- Step 1: User Information --}}
+                <div class="nu-step-pane" id="nuStepPane1">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-semibold text-primary-emphasis mb-0 fs-6">User Information</h6>
+                        <span class="text-secondary fw-semibold">Step 1 - 3</span>
+                    </div>
+                    <div class="mb-3">
+                        <label class="au-filter-lbl">USER NAME: <span class="text-danger">*</span></label>
+                        <input type="text" name="username" id="nuUsername" class="form-control form-control-sm"
+                               autocomplete="new-username" readonly onfocus="this.removeAttribute('readonly')" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="au-filter-lbl">PASSWORD: <span class="text-danger">*</span></label>
+                        <input type="password" name="password" id="nuPassword" class="form-control form-control-sm"
+                               minlength="6" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="au-filter-lbl">CONFIRM PASSWORD: <span class="text-danger">*</span></label>
+                        <input type="password" name="password_confirmation" id="nuPasswordConfirm" class="form-control form-control-sm"
+                               minlength="6" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="au-filter-lbl">ACTIVITY STATUS: <span class="text-danger">*</span></label>
+                        <select name="status" id="nuStatus" class="form-select form-select-sm" required>
+                            <option value="">Select</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">InActive</option>
+                        </select>
+                    </div>
+                    <div class="d-flex justify-content-end pt-2">
+                        <button type="button" class="btn btn-navy btn-sm rounded-3 px-4" onclick="nextFromNuStep1()">Next</button>
+                    </div>
+                </div>
+
+                {{-- Step 2: Employee Assign --}}
+                <div class="nu-step-pane d-none" id="nuStepPane2">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-semibold text-primary-emphasis mb-0 fs-6">Employee Assign</h6>
+                        <span class="text-secondary fw-semibold">Step 2 - 3</span>
+                    </div>
+                    <div class="mb-3">
+                        <label class="au-filter-lbl">SELECT EMPLOYEE <span class="text-danger">*</span></label>
+                        <select name="employee_id" id="nuEmployeeId" class="form-select form-select-sm">
+                            <option value="">Select</option>
+                            @foreach($employees as $emp)
+                                <option value="{{ $emp->id }}"
+                                        data-name="{{ $emp->name }}"
+                                        data-email="{{ $emp->email ?? '' }}"
+                                        data-phone="{{ $emp->phone ?? '' }}">
+                                    {{ $emp->name }} ({{ $emp->employee_code }}) - {{ $emp->designation }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <div class="text-muted mt-1" style="font-size: 11px;">Employees created under <strong>HR &amp; Payroll &rarr; Add Employee</strong> appear here.</div>
+                    </div>
+                    <div class="mb-3">
                         <label class="au-filter-lbl">FULL NAME <span class="text-danger">*</span></label>
-                        <input type="text" name="name" class="form-control form-control-sm" required>
+                        <input type="text" name="name" id="nuFullName" class="form-control form-control-sm" placeholder="Auto-filled from selected employee" required>
                     </div>
-                    <div class="col-md-6">
-                        <label class="au-filter-lbl">USER NAME <span class="text-danger">*</span></label>
-                        <input type="text" name="username" class="form-control form-control-sm" required>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="au-filter-lbl">EMAIL</label>
+                            <input type="email" name="email" id="nuEmail" class="form-control form-control-sm" placeholder="Optional">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="au-filter-lbl">PHONE</label>
+                            <input type="text" name="phone" id="nuPhone" class="form-control form-control-sm" placeholder="Auto-filled">
+                        </div>
                     </div>
-                    <div class="col-md-4">
-                        <label class="au-filter-lbl">EMAIL</label>
-                        <input type="email" name="email" class="form-control form-control-sm" placeholder="Optional auto email">
+                    <div class="d-flex justify-content-between pt-2">
+                        <button type="button" class="btn btn-light btn-sm border px-3" onclick="goToNuStep(1)">Previous</button>
+                        <button type="button" class="btn btn-navy btn-sm rounded-3 px-4" onclick="nextFromNuStep2()">Next</button>
                     </div>
-                    <div class="col-md-4">
-                        <label class="au-filter-lbl">PHONE</label>
-                        <input type="text" name="phone" class="form-control form-control-sm" placeholder="017XXXXXXXX">
+                </div>
+
+                {{-- Step 3: User Role(Group) --}}
+                <div class="nu-step-pane d-none" id="nuStepPane3">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-semibold text-primary-emphasis mb-0 fs-6">User Role(Group)</h6>
+                        <span class="text-secondary fw-semibold">Step 3 - 3</span>
                     </div>
-                    <div class="col-md-4">
-                        <label class="au-filter-lbl">PASSWORD <span class="text-danger">*</span></label>
-                        <input type="password" name="password" class="form-control form-control-sm" minlength="6" required>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="au-filter-lbl">USER ROLE / GROUP <span class="text-danger">*</span></label>
-                        <select name="role_id" class="form-select form-select-sm" required>
+                    <div class="mb-3">
+                        <label class="au-filter-lbl">USER ROLE(GROUP): <span class="text-danger">*</span></label>
+                        <select name="role_id" id="nuRoleId" class="form-select form-select-sm" required>
+                            <option value="">Select</option>
                             @foreach($staffRoles as $r)
                                 <option value="{{ $r->id }}">{{ $r->display_name }}</option>
                             @endforeach
                         </select>
+                        <div class="text-muted mt-1" style="font-size: 11px;">Upon login, this user will only see and access modules permitted for this Role(Group).</div>
                     </div>
-                    <div class="col-md-4">
-                        <label class="au-filter-lbl">LINK EMPLOYEE (OPTIONAL)</label>
-                        <select name="employee_id" class="form-select form-select-sm">
-                            <option value="">None</option>
-                            @foreach($employees as $emp)
-                                <option value="{{ $emp->id }}">{{ $emp->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="au-filter-lbl">STATUS</label>
-                        <select name="status" class="form-select form-select-sm">
-                            <option value="active" selected>Active</option>
-                            <option value="inactive">InActive</option>
-                        </select>
-                    </div>
-                </div>
 
-                <div class="border-top pt-3">
-                    <div class="form-check mb-2">
-                        <input class="form-check-input" type="checkbox" name="override_modules" value="1" id="nuOverrideCheck" onchange="document.getElementById('nuCustomModsBox').classList.toggle('d-none', !this.checked)">
-                        <label class="form-check-label fw-bold text-primary" for="nuOverrideCheck">
-                            Override Role Modules for this specific user (leave unchecked to inherit Role permissions)
-                        </label>
-                    </div>
-                    <div id="nuCustomModsBox" class="row g-2 d-none">
-                        @foreach($permissionsByModule as $module => $perms)
-                            <div class="col-md-4">
-                                <div class="p-2 border rounded bg-light h-100">
-                                    <div class="fw-bold text-uppercase text-muted mb-1" style="font-size: 10px;">{{ $module }}</div>
-                                    @foreach($perms as $perm)
-                                        <div class="form-check">
-                                            <input class="form-check-input" type="checkbox" name="custom_modules[]" value="{{ $perm->key }}" id="nu_pm_{{ $perm->id }}">
-                                            <label class="form-check-label" for="nu_pm_{{ $perm->id }}">{{ $perm->display_name }}</label>
-                                        </div>
-                                    @endforeach
+                    <div class="border-top pt-2 mb-3">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="override_modules" value="1" id="nuOverrideCheck" onchange="document.getElementById('nuCustomModsBox').classList.toggle('d-none', !this.checked)">
+                            <label class="form-check-label fw-semibold text-primary" for="nuOverrideCheck" style="font-size: 11.5px;">
+                                Override Role Modules for this specific user (optional)
+                            </label>
+                        </div>
+                        <div id="nuCustomModsBox" class="row g-2 d-none" style="max-height: 180px; overflow-y: auto;">
+                            @foreach($permissionsByModule as $module => $perms)
+                                <div class="col-md-6">
+                                    <div class="p-2 border rounded bg-light h-100">
+                                        <div class="fw-bold text-uppercase text-muted mb-1" style="font-size: 10px;">{{ $module }}</div>
+                                        @foreach($perms as $perm)
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="checkbox" name="custom_modules[]" value="{{ $perm->key }}" id="nu_pm_{{ $perm->id }}">
+                                                <label class="form-check-label" for="nu_pm_{{ $perm->id }}">{{ $perm->display_name }}</label>
+                                            </div>
+                                        @endforeach
+                                    </div>
                                 </div>
-                            </div>
-                        @endforeach
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between pt-2">
+                        <button type="button" class="btn btn-light btn-sm border px-3" onclick="goToNuStep(2)">Previous</button>
+                        <button type="submit" class="btn btn-navy btn-sm rounded-3 px-4">Submit</button>
                     </div>
                 </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-light btn-sm border" data-bs-dismiss="modal">Close</button>
-                <button type="submit" class="btn btn-primary btn-sm px-4">Create User</button>
             </div>
         </form>
     </div>
@@ -1192,7 +1318,72 @@ function saveSubPermModal() {
     closeSubPermModal();
 }
 
+function showNuErr(msg) {
+    const box = document.getElementById('nuWizardError');
+    if (!box) return;
+    if (!msg) {
+        box.textContent = '';
+        box.classList.add('d-none');
+    } else {
+        box.textContent = msg;
+        box.classList.remove('d-none');
+    }
+}
+
+function goToNuStep(step) {
+    showNuErr('');
+    [1, 2, 3].forEach(s => {
+        document.getElementById(`nuStepPane${s}`)?.classList.toggle('d-none', s !== step);
+        const tab = document.querySelector(`.nu-wizard-step[data-step="${s}"]`);
+        if (tab) {
+            tab.classList.toggle('active', s === step);
+            tab.classList.toggle('done', s < step);
+        }
+    });
+    const bar = document.getElementById('nuProgressBar');
+    if (bar) bar.style.width = `${(step / 3) * 100}%`;
+}
+
+function nextFromNuStep1() {
+    const uname = (document.getElementById('nuUsername')?.value || '').trim();
+    const pwd = document.getElementById('nuPassword')?.value || '';
+    const cpwd = document.getElementById('nuPasswordConfirm')?.value || '';
+    const st = document.getElementById('nuStatus')?.value || '';
+
+    if (!uname) { showNuErr('Please enter User Name.'); return; }
+    if (pwd.length < 6) { showNuErr('Password must be at least 6 characters.'); return; }
+    if (pwd !== cpwd) { showNuErr('Password and Confirm Password do not match.'); return; }
+    if (!st) { showNuErr('Please select Activity Status.'); return; }
+    goToNuStep(2);
+}
+
+function nextFromNuStep2() {
+    const fname = (document.getElementById('nuFullName')?.value || '').trim();
+    if (!fname) { showNuErr('Please select an Employee or enter Full Name.'); return; }
+    goToNuStep(3);
+}
+
 document.addEventListener('DOMContentLoaded', function () {
+    document.getElementById('newAppUserModal')?.addEventListener('show.bs.modal', function () {
+        document.getElementById('newAppUserWizardForm')?.reset();
+        ['nuUsername', 'nuPassword', 'nuPasswordConfirm', 'nuFullName', 'nuEmail', 'nuPhone'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        document.getElementById('nuStatus').value = '';
+        document.getElementById('nuEmployeeId').value = '';
+        document.getElementById('nuRoleId').value = '';
+        goToNuStep(1);
+    });
+
+    document.getElementById('nuEmployeeId')?.addEventListener('change', function () {
+        const opt = this.options[this.selectedIndex];
+        if (!opt || !opt.value) return;
+        document.getElementById('nuFullName').value = opt.dataset.name || '';
+        document.getElementById('nuEmail').value = opt.dataset.email || '';
+        document.getElementById('nuPhone').value = opt.dataset.phone || '';
+    });
+
     document.querySelectorAll('.edit-app-user-btn').forEach(btn => {
         btn.addEventListener('click', function () {
             document.getElementById('editAppUserForm').action = this.dataset.url;
