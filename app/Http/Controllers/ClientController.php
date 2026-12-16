@@ -913,7 +913,7 @@ class ClientController extends Controller
             'total_clients' => (clone $baseQuery)->count(),
         ];
 
-        $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100, 500, 1000], true) ? (int) $request->get('per_page') : 25;
+        $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100, 500, 1000], true) ? (int) $request->get('per_page') : 100;
         $clients = $query->latest('id')->paginate($perPage)->withQueryString();
         $isPopUser = $currentUser?->isPopUser() ?? false;
         $activePop = $isPopUser ? $currentUser->activePop() : null;

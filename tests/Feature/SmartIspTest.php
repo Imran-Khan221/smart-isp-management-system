@@ -1471,6 +1471,17 @@ class SmartIspTest extends TestCase
         $this->assertStringContainsString('>1<', $navSlice);
         $this->assertStringContainsString('>2<', $navSlice);
 
+        // Default per_page on both Client List and Billing List is 100; selecting another size reloads with that exact count
+        $this->actingAs($admin)->get('/clients')
+            ->assertOk()
+            ->assertSee('<option value="100" selected>100</option>', false);
+        $this->actingAs($admin)->get('/billing')
+            ->assertOk()
+            ->assertSee('<option value="100" selected>100</option>', false);
+        $this->actingAs($admin)->get('/clients?per_page=15')
+            ->assertOk()
+            ->assertSee('<option value="15" selected>15</option>', false);
+
         // 2. Search matches by C.Code, PPPoE Username, or Phone
         $this->actingAs($admin)->get('/billing?search=52')->assertOk()->assertSee('Special Billing Client');
         $this->actingAs($admin)->get('/billing?search=BL_SPECIAL_USER')->assertOk()->assertSee('Special Billing Client');

@@ -244,7 +244,7 @@
     {{-- Collapsible 15-Field Filter Panel (Matches Screenshot 2) --}}
     <div class="collapse show mb-2 no-print" id="clientListFilters">
         <form method="GET" action="{{ route('clients.index') }}" class="p-3 bg-white rounded border mb-2">
-            <input type="hidden" name="per_page" value="{{ request('per_page', 25) }}">
+            <input type="hidden" name="per_page" value="{{ request('per_page', 100) }}">
             @if(request('search'))
                 <input type="hidden" name="search" value="{{ request('search') }}">
             @endif
@@ -421,7 +421,7 @@
             <span class="text-muted fw-semibold">SHOW</span>
             <select name="per_page" class="form-select form-select-sm" style="width: 82px;" onchange="this.form.submit()">
                 @foreach ([15, 25, 50, 100, 500, 1000] as $size)
-                    <option value="{{ $size }}" @selected((int) request('per_page', 25) === $size)>{{ $size }}</option>
+                    <option value="{{ $size }}" @selected((int) request('per_page', 100) === $size)>{{ $size }}</option>
                 @endforeach
             </select>
             <span class="text-muted fw-semibold">ENTRIES</span>
