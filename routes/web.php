@@ -62,6 +62,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/', [ClientController::class, 'store'])->middleware('permission:clients.manage')->name('store');
             Route::get('/servers/{server}/profiles', [ClientController::class, 'serverProfiles'])->middleware('permission:clients.view')->name('serverProfiles');
             Route::post('/{client}/sync-mikrotik', [ClientController::class, 'syncMikrotikState'])->middleware('permission:clients.manage')->name('syncMikrotik');
+            Route::post('/{client}/toggle-mac-lock', [ClientController::class, 'toggleMacLock'])->middleware('permission:clients.manage')->name('toggleMacLock');
             Route::post('/{client}/toggle-mikrotik', [ClientController::class, 'toggleMikrotikStatus'])->middleware('permission:clients.manage')->name('toggleMikrotik');
             Route::get('/{client}', [ClientController::class, 'show'])->middleware('permission:clients.view')->name('show');
             Route::get('/{client}/edit', [ClientController::class, 'edit'])->middleware('permission:clients.manage')->name('edit');

@@ -456,9 +456,13 @@ class MikroTikService
         }
 
         try {
-            $ros = $this->buildRouterOsClient($server);
-            $query = (new RouterOsQuery('/ppp/active/print'))->where('name', $username);
-            $rows = $ros->query($query)->read();
+            if ($this->isRestApiPort($server)) {
+                $rows = $this->restRequest($server, 'ppp/active?name='.rawurlencode($username));
+            } else {
+                $ros = $this->buildRouterOsClient($server);
+                $query = (new RouterOsQuery('/ppp/active/print'))->where('name', $username);
+                $rows = $ros->query($query)->read();
+            }
 
             if (empty($rows)) {
                 return ['online' => false, 'caller_id' => null, 'address' => null, 'uptime' => null];
@@ -614,6 +618,7 @@ class MikroTikService
             if ($mac === '') {
                 return ['success' => false, 'message' => "Client {$client->pppoe_username} has no MAC address yet (must connect first)."];
             }
+            $client->update(['mac_locked' => true]);
 
             return $this->logResult(
                 $server,
@@ -647,13 +652,13 @@ class MikroTikService
                 ->equal('caller-id', $mac)
             )->read();
 
-            $client->update(['mac_address' => $mac]);
+            $client->update(['mac_address' => $mac, 'mac_locked' => true]);
 
             return $this->logResult(
                 $server,
                 'bind_mac',
                 'success',
-                "Bound MAC {$mac} for {$client->pppoe_username} on {$server->name}.",
+                "MAC Locked ({$mac}) as Caller-ID for {$client->pppoe_username} on {$server->name}.",
                 ['pppoe_username' => $client->pppoe_username, 'caller_id' => $mac],
                 $actor,
                 $client
@@ -671,23 +676,28 @@ class MikroTikService
         }
     }
 
-    public function unbindClientMac(Client $client, ?User $actor = null): array
+    public function unbindClientMac(Client $client, ?User $actor = null, bool $clearLocalMac = true): array
     {
         $server = $client->server;
-        if (! $server || ! $server->is_enabled || empty($client->pppoe_username)) {
-            $client->update(['mac_address' => null]);
+        $macUpdates = ['mac_locked' => false];
+        if ($clearLocalMac) {
+            $macUpdates['mac_address'] = null;
+        }
 
-            return ['success' => true, 'message' => "Cleared local MAC binding for {$client->name} (no active router linked)."];
+        if (! $server || ! $server->is_enabled || empty($client->pppoe_username)) {
+            $client->update($macUpdates);
+
+            return ['success' => true, 'message' => "Unlocked MAC binding for {$client->name}."];
         }
 
         if ($this->isDemoMode($server)) {
-            $client->update(['mac_address' => null]);
+            $client->update($macUpdates);
 
             return $this->logResult(
                 $server,
                 'unbind_mac',
                 'success',
-                "Unbound MAC for {$client->pppoe_username} on {$server->name}.",
+                "MAC Unlocked for {$client->pppoe_username} on {$server->name}.",
                 ['pppoe_username' => $client->pppoe_username, 'simulated' => true],
                 $actor,
                 $client
@@ -704,13 +714,13 @@ class MikroTikService
                 )->read();
             }
 
-            $client->update(['mac_address' => null]);
+            $client->update($macUpdates);
 
             return $this->logResult(
                 $server,
                 'unbind_mac',
                 'success',
-                "Unbound MAC for {$client->pppoe_username} on {$server->name}.",
+                "MAC Unlocked (Caller-ID cleared) for {$client->pppoe_username} on {$server->name}.",
                 ['pppoe_username' => $client->pppoe_username],
                 $actor,
                 $client

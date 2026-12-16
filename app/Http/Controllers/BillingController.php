@@ -203,8 +203,20 @@ class BillingController extends Controller
             }, $filename);
         }
 
+        $sort = $request->string('sort')->toString();
+        $dir = strtolower($request->string('dir')->toString()) === 'desc' ? 'desc' : 'asc';
+        if ($sort === 'pppoe_username') {
+            $query->orderByRaw("(SELECT LOWER(COALESCE(pppoe_username, customer_id, '')) FROM clients WHERE clients.id = invoices.client_id) {$dir}");
+        } elseif ($sort === 'zone') {
+            $query->orderByRaw("(SELECT LOWER(COALESCE(zone, area, '')) FROM clients WHERE clients.id = invoices.client_id) {$dir}");
+        } elseif ($sort === 'due_date') {
+            $query->orderBy('due_date', $dir)->orderBy('id', $dir);
+        } else {
+            $query->latest('invoice_date')->latest('id');
+        }
+
         $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100, 500, 1000], true) ? (int) $request->get('per_page') : 100;
-        $invoices = $query->latest('invoice_date')->latest('id')->paginate($perPage)->withQueryString();
+        $invoices = $query->paginate($perPage)->withQueryString();
 
         $clientIds = $invoices->pluck('client_id')->filter()->unique()->all();
         $clientTotalDues = Invoice::whereIn('client_id', $clientIds)

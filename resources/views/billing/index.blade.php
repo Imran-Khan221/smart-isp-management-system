@@ -59,8 +59,8 @@
         padding: 7px 7px;
         text-align: center;
     }
-    .status-dot-green { display: inline-block; width: 10px; height: 10px; background-color: #22c55e; border-radius: 50%; }
-    .status-dot-grey { display: inline-block; width: 10px; height: 10px; background-color: #94a3b8; border-radius: 50%; }
+    .status-dot-green { display: inline-block; width: 11px; height: 11px; background-color: #22c55e; border: 1.5px solid #16a34a; border-radius: 50%; }
+    .status-dot-grey { display: inline-block; width: 11px; height: 11px; background-color: #ffffff; border: 1.5px solid #94a3b8; border-radius: 50%; }
     .mk-switch { width: 2.3em !important; height: 1.2em !important; cursor: pointer; }
     @media print { .no-print { display: none !important; } }
 </style>
@@ -469,20 +469,48 @@
     {{-- Full 22-Column Billing List Table (Exact Match to Screenshot 2) --}}
     <div class="table-responsive">
         <table class="table table-bordered table-hover table-billing-list mb-0" id="billingListTable">
+            @php
+                $curSort = request('sort');
+                $curDir = request('dir', 'asc');
+                $bSortLink = function (string $col) use ($curSort, $curDir): string {
+                    $nextDir = ($curSort === $col && $curDir === 'asc') ? 'desc' : 'asc';
+
+                    return request()->fullUrlWithQuery(['sort' => $col, 'dir' => $nextDir, 'page' => 1]);
+                };
+                $bSortIcon = function (string $col) use ($curSort, $curDir): string {
+                    if ($curSort !== $col) {
+                        return 'bi-arrow-down-up opacity-75';
+                    }
+
+                    return $curDir === 'asc' ? 'bi-arrow-up text-info' : 'bi-arrow-down text-info';
+                };
+            @endphp
             <thead>
                 <tr>
                     <th class="no-print"><input type="checkbox" id="selectAllBillingRows" class="form-check-input"></th>
                     <th>C.Code</th>
-                    <th>ID/IP <i class="bi bi-arrow-down-up small opacity-75"></i></th>
+                    <th>
+                        <a href="{{ $bSortLink('pppoe_username') }}" class="text-white text-decoration-none d-inline-flex align-items-center gap-1">
+                            ID/IP <i class="bi {{ $bSortIcon('pppoe_username') }} small"></i>
+                        </a>
+                    </th>
                     <th>Cus. Name</th>
                     <th>MobileNumber</th>
-                    <th>Zone <i class="bi bi-arrow-down-up small opacity-75"></i></th>
+                    <th>
+                        <a href="{{ $bSortLink('zone') }}" class="text-white text-decoration-none d-inline-flex align-items-center gap-1">
+                            Zone <i class="bi {{ $bSortIcon('zone') }} small"></i>
+                        </a>
+                    </th>
                     <th>Cus.<br>Type</th>
                     <th>Conn.<br>Type</th>
                     <th>R.Address</th>
                     <th>Package</th>
                     <th>Speed</th>
-                    <th>Ex.Date <i class="bi bi-arrow-down-up small opacity-75"></i></th>
+                    <th>
+                        <a href="{{ $bSortLink('due_date') }}" class="text-white text-decoration-none d-inline-flex align-items-center gap-1">
+                            Ex.Date <i class="bi {{ $bSortIcon('due_date') }} small"></i>
+                        </a>
+                    </th>
                     <th>M.Bill</th>
                     <th>Received</th>
                     <th>VAT</th>
@@ -502,6 +530,7 @@
                         $pkg = $inv->subscription?->package ?? $c?->package;
                         $lastPayment = $inv->payments->first();
                         $isActive = ($c?->status ?? 'active') === 'active';
+                        $isOnlineNow = (bool) ($c?->is_online ?? false);
                         $isPaid = $inv->status === 'paid' || (float) $inv->due_amount <= 0;
                         $pppoeId = $c?->pppoe_username ?: ($c?->user?->username ?: ($c?->customer_id ?? '-'));
                         $pkgPrice = (float) ($pkg?->monthly_price ?? $inv->subtotal);
@@ -512,22 +541,22 @@
                             <input type="checkbox" class="form-check-input billing-row-cb" value="{{ $inv->id }}">
                         </td>
                         <td class="fw-bold">
-                            {{ $c?->customer_id ?? '-' }}<sup class="text-success fw-bold">&reg;</sup>
+                            {{ $c?->customer_id ?? '-' }}
                         </td>
                         <td>
                             <div class="fw-semibold text-dark">{{ $pppoeId }}</div>
                             <div class="d-flex justify-content-center align-items-center gap-2 mt-1">
-                                @if($c?->server)
-                                    <form action="{{ route('mikrotik.sync', $c->server) }}" method="POST" class="d-inline m-0 p-0">
+                                @if($c)
+                                    <form action="{{ route('clients.syncMikrotik', $c) }}" method="POST" class="d-inline m-0 p-0">
                                         @csrf
-                                        <button type="submit" class="btn btn-link p-0 text-primary" title="Sync Router">
+                                        <button type="submit" class="btn btn-link p-0 text-primary" title="Sync PPPoE & Online Status">
                                             <i class="bi bi-arrow-repeat"></i>
                                         </button>
                                     </form>
                                 @else
                                     <i class="bi bi-arrow-repeat text-primary"></i>
                                 @endif
-                                <span id="dot-client-{{ $c?->id }}" class="{{ $isActive ? 'status-dot-green' : 'status-dot-grey' }}" title="{{ $isActive ? 'Online / Enabled' : 'Disabled' }}"></span>
+                                <span id="dot-client-{{ $c?->id }}" class="{{ $isOnlineNow ? 'status-dot-green' : 'status-dot-grey' }}" title="{{ $isOnlineNow ? 'Online in MikroTik' : 'Offline (Not Connected)' }}"></span>
                             </div>
                         </td>
                         <td>

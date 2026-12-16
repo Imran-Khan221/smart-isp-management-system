@@ -548,7 +548,7 @@ class ClientController extends Controller
                     'is_online' => true,
                     'online_status' => 'online',
                     'mikrotik_status' => 'active',
-                    'mac_address' => $session['caller_id'] ?: null,
+                    'mac_address' => $session['caller_id'] ?: $client->mac_address,
                     'ip_address' => $session['address'] ?: $client->ip_address,
                     'session_uptime' => $session['uptime'] ?: null,
                 ]);
@@ -557,7 +557,7 @@ class ClientController extends Controller
                     'is_online' => false,
                     'online_status' => 'offline',
                     'mikrotik_status' => 'offline',
-                    'mac_address' => null,
+                    'mac_address' => $client->mac_locked ? $client->mac_address : null,
                     'session_uptime' => null,
                 ]);
             }
@@ -587,7 +587,7 @@ class ClientController extends Controller
 
     public function syncMikrotikState(Request $request, Client $client): RedirectResponse
     {
-        $this->authorizeClientAccess($request->user(), $client);
+        $this->ensureEmployeeAccess($request->user(), $client);
 
         if (! $client->server_id || empty($client->pppoe_username)) {
             return back()->with('error', 'Client has no assigned MikroTik server or PPPoE username.');
@@ -605,11 +605,32 @@ class ClientController extends Controller
         $this->syncLiveConnectionState($client, $request->user());
         $client->refresh();
 
-        $statusLabel = $client->is_online
-            ? 'Online (MAC: '.($client->mac_address ?: 'Connected').')'
-            : 'Offline (Not connected on MikroTik)';
+        if ($request->input('context') === 'mac') {
+            $macInfo = $client->mac_address ? "MAC: {$client->mac_address}" : 'Offline (No active MAC)';
 
-        return back()->with('success', "Synced {$client->pppoe_username} with {$server->name}: {$statusLabel}");
+            return back()->with('success', "MAC Refresh Successful ({$client->pppoe_username}): {$macInfo}");
+        }
+
+        $statusLabel = $client->is_online
+            ? 'Active / Online on MikroTik (MAC: '.($client->mac_address ?: 'Connected').')'
+            : 'Synced cleanly (Currently Offline on MikroTik)';
+
+        return back()->with('success', "Sync Successful for {$client->pppoe_username} ({$server->name}): {$statusLabel}");
+    }
+
+    public function toggleMacLock(Request $request, Client $client): RedirectResponse
+    {
+        $this->ensureEmployeeAccess($request->user(), $client);
+
+        if ($client->mac_locked) {
+            $res = $this->mikroTikService->unbindClientMac($client, $request->user(), false);
+
+            return back()->with($res['success'] ? 'success' : 'error', $res['message']);
+        }
+
+        $res = $this->mikroTikService->bindClientMac($client, $request->user());
+
+        return back()->with($res['success'] ? 'success' : 'error', $res['message']);
     }
 
     public function toggleMikrotikStatus(Request $request, Client $client): JsonResponse|RedirectResponse
@@ -913,8 +934,20 @@ class ClientController extends Controller
             'total_clients' => (clone $baseQuery)->count(),
         ];
 
+        $sort = $request->string('sort')->toString();
+        $dir = strtolower($request->string('dir')->toString()) === 'desc' ? 'desc' : 'asc';
+        if ($sort === 'customer_id') {
+            $query->orderByRaw("LENGTH(customer_id) {$dir}, customer_id {$dir}");
+        } elseif ($sort === 'pppoe_username') {
+            $query->orderByRaw("LOWER(COALESCE(pppoe_username, customer_id)) {$dir}");
+        } elseif ($sort === 'zone') {
+            $query->orderByRaw("LOWER(COALESCE(zone, area, '')) {$dir}");
+        } else {
+            $query->latest('id');
+        }
+
         $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100, 500, 1000], true) ? (int) $request->get('per_page') : 100;
-        $clients = $query->latest('id')->paginate($perPage)->withQueryString();
+        $clients = $query->paginate($perPage)->withQueryString();
         $isPopUser = $currentUser?->isPopUser() ?? false;
         $activePop = $isPopUser ? $currentUser->activePop() : null;
         $packages = $isPopUser

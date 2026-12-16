@@ -35,6 +35,7 @@ class Client extends Model
         'pppoe_password_encrypted',
         'ip_address',
         'mac_address',
+        'mac_locked',
         'installation_date',
         'subscription_start_date',
         'monthly_fee',
@@ -63,6 +64,7 @@ class Client extends Model
             'left_at' => 'date',
             'monthly_fee' => 'decimal:2',
             'is_waiver' => 'boolean',
+            'mac_locked' => 'boolean',
             'is_online' => 'boolean',
         ];
     }

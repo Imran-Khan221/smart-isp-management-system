@@ -1486,5 +1486,56 @@ class SmartIspTest extends TestCase
         $this->actingAs($admin)->get('/billing?search=52')->assertOk()->assertSee('Special Billing Client');
         $this->actingAs($admin)->get('/billing?search=BL_SPECIAL_USER')->assertOk()->assertSee('Special Billing Client');
         $this->actingAs($admin)->get('/billing?search=01899887766')->assertOk()->assertSee('Special Billing Client');
+
+        // 3. Billing List removes green ® from C.Code and supports sorting by ID/IP, Zone, Ex.Date
+        $this->actingAs($admin)->get('/billing?sort=pppoe_username&dir=asc')
+            ->assertOk()
+            ->assertDontSee('&reg;', false);
+        $this->actingAs($admin)->get('/billing?sort=zone&dir=desc')->assertOk();
+        $this->actingAs($admin)->get('/billing?sort=due_date&dir=asc')->assertOk();
+
+        // 4. Client List supports sorting by C.Code, ID/IP, Zone, plus PPPoE Sync, MAC Refresh, and Lock/Unlock toggle
+        $this->actingAs($admin)->get('/clients?sort=customer_id&dir=asc')->assertOk();
+        $this->actingAs($admin)->get('/clients?sort=pppoe_username&dir=desc')->assertOk();
+        $this->actingAs($admin)->get('/clients?sort=zone&dir=asc')->assertOk();
+
+        $srv = Server::create([
+            'name' => 'Demo-Lock-Srv',
+            'host' => '10.9.9.1',
+            'api_port' => 8728,
+            'username_encrypted' => 'u',
+            'password_encrypted' => 'p',
+            'routeros_version' => 'Version 7.0+ (7.1 - Latest)',
+            'timeout_seconds' => 5,
+            'mode' => 'demo',
+            'is_enabled' => true,
+            'connection_status' => 'demo',
+        ]);
+        $lockClient = Client::where('pppoe_username', 'bl_special_user')->firstOrFail();
+        $lockClient->update([
+            'server_id' => $srv->id,
+            'mac_address' => 'F0:B4:D2:0E:D0:FB',
+            'is_online' => false,
+            'mac_locked' => false,
+        ]);
+
+        // PPPoE sync & MAC refresh succeed cleanly even when client is offline (shows white dot)
+        $this->actingAs($admin)->post("/clients/{$lockClient->id}/sync-mikrotik")
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->actingAs($admin)->post("/clients/{$lockClient->id}/sync-mikrotik", ['context' => 'mac'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        // Click Lock -> binds MAC as caller-id (mac_locked = true), click again -> Unlocks (mac_locked = false)
+        $this->actingAs($admin)->post("/clients/{$lockClient->id}/toggle-mac-lock")
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertTrue((bool) $lockClient->fresh()->mac_locked);
+
+        $this->actingAs($admin)->post("/clients/{$lockClient->id}/toggle-mac-lock")
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertFalse((bool) $lockClient->fresh()->mac_locked);
     }
 }

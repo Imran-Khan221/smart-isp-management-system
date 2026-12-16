@@ -83,16 +83,18 @@
     }
     .dot-online {
         display: inline-block;
-        width: 10px;
-        height: 10px;
-        background-color: #16a34a;
+        width: 11px;
+        height: 11px;
+        background-color: #22c55e;
+        border: 1.5px solid #16a34a;
         border-radius: 50%;
     }
     .dot-offline {
         display: inline-block;
-        width: 10px;
-        height: 10px;
-        background-color: #94a3b8;
+        width: 11px;
+        height: 11px;
+        background-color: #ffffff;
+        border: 1.5px solid #94a3b8;
         border-radius: 50%;
     }
     .emp-assign-header {
@@ -439,15 +441,43 @@
     {{-- Full Client List Table (All Clients: Active, Free, Personal, Left) --}}
     <div class="table-responsive">
         <table class="table table-bordered table-hover table-client-list mb-0" id="clientListTable">
+            @php
+                $curSort = request('sort');
+                $curDir = request('dir', 'asc');
+                $sortLink = function (string $col) use ($curSort, $curDir): string {
+                    $nextDir = ($curSort === $col && $curDir === 'asc') ? 'desc' : 'asc';
+
+                    return request()->fullUrlWithQuery(['sort' => $col, 'dir' => $nextDir, 'page' => 1]);
+                };
+                $sortIcon = function (string $col) use ($curSort, $curDir): string {
+                    if ($curSort !== $col) {
+                        return 'bi-arrow-down-up opacity-75';
+                    }
+
+                    return $curDir === 'asc' ? 'bi-arrow-up text-info' : 'bi-arrow-down text-info';
+                };
+            @endphp
             <thead>
                 <tr>
                     <th class="no-print"><input type="checkbox" id="selectAllClients" class="form-check-input"></th>
-                    <th>C.Code <i class="bi bi-arrow-down-up small opacity-75"></i></th>
-                    <th>ID/IP <i class="bi bi-arrow-down-up small opacity-75"></i></th>
+                    <th>
+                        <a href="{{ $sortLink('customer_id') }}" class="text-white text-decoration-none d-inline-flex align-items-center gap-1">
+                            C.Code <i class="bi {{ $sortIcon('customer_id') }} small"></i>
+                        </a>
+                    </th>
+                    <th>
+                        <a href="{{ $sortLink('pppoe_username') }}" class="text-white text-decoration-none d-inline-flex align-items-center gap-1">
+                            ID/IP <i class="bi {{ $sortIcon('pppoe_username') }} small"></i>
+                        </a>
+                    </th>
                     <th>Password</th>
                     <th>Cus. Name</th>
                     <th>Mobile</th>
-                    <th>Zone <i class="bi bi-arrow-down-up small opacity-75"></i></th>
+                    <th>
+                        <a href="{{ $sortLink('zone') }}" class="text-white text-decoration-none d-inline-flex align-items-center gap-1">
+                            Zone <i class="bi {{ $sortIcon('zone') }} small"></i>
+                        </a>
+                    </th>
                     <th>Conn. Type</th>
                     <th>Cus. Type</th>
                     <th>R.Address</th>
@@ -525,13 +555,23 @@
                             @endif
                             <form action="{{ route('clients.syncMikrotik', $client) }}" method="POST" class="d-inline">
                                 @csrf
-                                <button type="submit" class="btn btn-link p-0 text-success ms-1" title="Refresh MAC & Session from MikroTik">
+                                <input type="hidden" name="context" value="mac">
+                                <button type="submit" class="btn btn-link p-0 text-success ms-1" title="Refresh MAC from MikroTik">
                                     <i class="bi bi-arrow-repeat"></i>
                                 </button>
                             </form>
-                            @if($client->mac_address)
-                                <i class="bi bi-unlock-fill text-success ms-1" title="MAC Detected from MikroTik"></i>
-                            @endif
+                            <form action="{{ route('clients.toggleMacLock', $client) }}" method="POST" class="d-inline">
+                                @csrf
+                                @if($client->mac_locked)
+                                    <button type="submit" class="btn btn-link p-0 text-danger ms-1" title="MAC Locked as Caller-ID on MikroTik (Click to Unlock)">
+                                        <i class="bi bi-lock-fill"></i>
+                                    </button>
+                                @else
+                                    <button type="submit" class="btn btn-link p-0 text-success ms-1" title="MAC Unlocked (Click to Lock as Caller-ID on MikroTik)">
+                                        <i class="bi bi-unlock-fill"></i>
+                                    </button>
+                                @endif
+                            </form>
                         </td>
                         <td>({{ $client->server?->name ?? 'MAIN_SERVER' }})</td>
                         <td>
