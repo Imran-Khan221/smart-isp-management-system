@@ -268,9 +268,9 @@ class ClientController extends Controller
         $existingCodes = Client::whereNotNull('customer_id')
             ->pluck('customer_id')
             ->map(function ($val) {
-                $clean = preg_replace('/\D+/', '', (string) $val);
+                $raw = trim((string) $val);
 
-                return $clean !== '' ? (int) $clean : 0;
+                return ctype_digit($raw) ? (int) $raw : 0;
             })
             ->filter(fn ($num) => $num > 0)
             ->all();
@@ -612,6 +612,103 @@ class ClientController extends Controller
         return back()->with('success', "Synced {$client->pppoe_username} with {$server->name}: {$statusLabel}");
     }
 
+    public function toggleMikrotikStatus(Request $request, Client $client): JsonResponse|RedirectResponse
+    {
+        $this->ensureEmployeeAccess($request->user(), $client);
+
+        $enable = $request->has('enable')
+            ? $request->boolean('enable')
+            : ($client->status !== 'active');
+
+        $client->update([
+            'status' => $enable ? 'active' : 'inactive',
+            'mikrotik_status' => $enable ? 'active' : 'disabled',
+            'is_online' => $enable ? $client->is_online : false,
+        ]);
+
+        $mkResult = $this->mikroTikService->toggleClientSecret($client, $enable, $request->user());
+        $msg = $mkResult['success']
+            ? $mkResult['message']
+            : "M.Status turned ".($enable ? 'ON' : 'OFF')." in Client List. ({$mkResult['message']})";
+
+        ActivityLogger::log('client.mikrotik_toggled', $msg, $client);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'enabled' => $enable,
+                'status' => $client->status,
+                'mikrotik_synced' => $mkResult['success'],
+                'message' => $msg,
+            ]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    public function bulkAction(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'action' => ['required', Rule::in(['bind_mac', 'unbind_mac', 'activate', 'deactivate', 'assign_employee', 'change_package'])],
+            'client_ids' => ['nullable', 'array'],
+            'client_ids.*' => ['integer', 'exists:clients,id'],
+            'employee_id' => ['nullable', 'exists:employees,id'],
+            'package_id' => ['nullable', 'exists:packages,id'],
+        ]);
+
+        $query = $this->applyClientVisibilityScope(Client::query(), $request->user())
+            ->with('server', 'package')
+            ->where('status', '!=', 'left');
+
+        if (! empty($data['client_ids'])) {
+            $query->whereIn('id', $data['client_ids']);
+        } elseif (! in_array($data['action'], ['bind_mac', 'unbind_mac'], true)) {
+            return back()->with('error', 'Please select at least one client first.');
+        }
+
+        $targets = $query->get();
+        if ($targets->isEmpty()) {
+            return back()->with('error', 'No matching clients found for this action.');
+        }
+
+        $okCount = 0;
+        $failCount = 0;
+
+        foreach ($targets as $c) {
+            if ($data['action'] === 'bind_mac') {
+                $res = $this->mikroTikService->bindClientMac($c, $request->user());
+                $res['success'] ? $okCount++ : $failCount++;
+            } elseif ($data['action'] === 'unbind_mac') {
+                $res = $this->mikroTikService->unbindClientMac($c, $request->user());
+                $res['success'] ? $okCount++ : $failCount++;
+            } elseif ($data['action'] === 'activate' || $data['action'] === 'deactivate') {
+                $enable = $data['action'] === 'activate';
+                $c->update([
+                    'status' => $enable ? 'active' : 'inactive',
+                    'mikrotik_status' => $enable ? 'active' : 'disabled',
+                    'is_online' => $enable ? $c->is_online : false,
+                ]);
+                $this->mikroTikService->toggleClientSecret($c, $enable, $request->user());
+                $okCount++;
+            } elseif ($data['action'] === 'assign_employee' && ! empty($data['employee_id'])) {
+                $c->update(['assigned_technician_id' => $data['employee_id']]);
+                $okCount++;
+            } elseif ($data['action'] === 'change_package' && ! empty($data['package_id'])) {
+                $pkg = Package::find($data['package_id']);
+                if ($pkg) {
+                    $c->update(['package_id' => $pkg->id, 'monthly_fee' => $pkg->monthly_price]);
+                    $okCount++;
+                }
+            }
+        }
+
+        $label = strtoupper(str_replace('_', ' ', $data['action']));
+        $summary = "{$label}: {$okCount} client(s) updated".($failCount > 0 ? " ({$failCount} skipped/offline)." : '.');
+        ActivityLogger::log('client.bulk_action', $summary);
+
+        return back()->with($okCount > 0 ? 'success' : 'error', $summary);
+    }
+
     protected function applySearchFilter(Builder $query, string $search): void
     {
         $like = '%'.mb_strtolower(trim($search)).'%';
@@ -709,6 +806,56 @@ class ClientController extends Controller
             $query->where('connection_type', $connType);
         }
 
+        if ($protocol = $request->string('protocol')->toString()) {
+            $query->where('protocol', $protocol);
+        }
+
+        if ($profile = $request->string('profile')->toString()) {
+            $query->whereHas('package', fn ($pq) => $pq->where('name', $profile)->orWhere('mikrotik_profile', $profile));
+        }
+
+        if ($subZone = $request->string('sub_zone')->toString()) {
+            $query->where('sub_zone', $subZone);
+        }
+
+        if ($box = $request->string('box')->toString()) {
+            $query->where('box', $box);
+        }
+
+        if ($clientType = $request->string('client_type')->toString()) {
+            if ($clientType === 'VIP') {
+                $query->where('is_waiver', true);
+            } else {
+                $query->where(fn ($cq) => $cq->where('notes', 'like', "%{$clientType}%")->orWhere('connection_type', 'like', "%{$clientType}%"));
+            }
+        }
+
+        if ($mStatus = $request->string('m_status')->toString()) {
+            if ($mStatus === 'online') {
+                $query->where(fn ($mq) => $mq->where('is_online', true)->orWhere('status', 'active'));
+            } elseif ($mStatus === 'offline') {
+                $query->where('is_online', false)->where('status', '!=', 'active');
+            }
+        }
+
+        if ($customStatus = $request->string('custom_status')->toString()) {
+            if ($customStatus === 'new') {
+                $query->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]);
+            } elseif ($customStatus === 'renewed') {
+                $query->where('status', 'active')->whereBetween('updated_at', [now()->startOfMonth(), now()->endOfMonth()]);
+            } elseif ($customStatus === 'due') {
+                $query->whereHas('invoices', fn ($iq) => $iq->whereIn('status', ['unpaid', 'partial', 'overdue']));
+            }
+        }
+
+        if ($fromDate = $request->string('from_date')->toString()) {
+            $query->whereDate('created_at', '>=', $fromDate);
+        }
+
+        if ($toDate = $request->string('to_date')->toString()) {
+            $query->whereDate('created_at', '<=', $toDate);
+        }
+
         if ($techId = $request->string('assigned_technician_id')->toString()) {
             $query->where('assigned_technician_id', $techId);
         }
@@ -766,7 +913,7 @@ class ClientController extends Controller
             'total_clients' => (clone $baseQuery)->count(),
         ];
 
-        $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100], true) ? (int) $request->get('per_page') : 25;
+        $perPage = in_array((int) $request->get('per_page'), [15, 25, 50, 100, 500, 1000], true) ? (int) $request->get('per_page') : 25;
         $clients = $query->latest('id')->paginate($perPage)->withQueryString();
         $isPopUser = $currentUser?->isPopUser() ?? false;
         $activePop = $isPopUser ? $currentUser->activePop() : null;

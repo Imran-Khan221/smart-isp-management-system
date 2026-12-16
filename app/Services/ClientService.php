@@ -21,13 +21,22 @@ class ClientService
     }
     public function generateCustomerId(): string
     {
-        $lastId = Client::max('id') ?? 0;
-        $num = 1001 + $lastId;
-        while (Client::where('customer_id', 'ISP-'.$num)->exists()) {
+        $existingCodes = Client::whereNotNull('customer_id')
+            ->pluck('customer_id')
+            ->map(function ($val) {
+                $raw = trim((string) $val);
+
+                return ctype_digit($raw) ? (int) $raw : 0;
+            })
+            ->filter(fn ($num) => $num > 0)
+            ->all();
+
+        $num = ! empty($existingCodes) ? (max($existingCodes) + 1) : 1;
+        while (Client::where('customer_id', (string) $num)->exists()) {
             $num++;
         }
 
-        return 'ISP-'.$num;
+        return (string) $num;
     }
 
     public function createClient(array $data, ?User $actor = null): Client

@@ -601,6 +601,133 @@ class MikroTikService
         }
     }
 
+    public function bindClientMac(Client $client, ?User $actor = null): array
+    {
+        $server = $client->server;
+        if (! $server || ! $server->is_enabled || empty($client->pppoe_username)) {
+            return ['success' => false, 'message' => "No active MikroTik server or PPPoE username for {$client->name}."];
+        }
+
+        $mac = trim((string) $client->mac_address);
+
+        if ($this->isDemoMode($server)) {
+            if ($mac === '') {
+                return ['success' => false, 'message' => "Client {$client->pppoe_username} has no MAC address yet (must connect first)."];
+            }
+
+            return $this->logResult(
+                $server,
+                'bind_mac',
+                'success',
+                "Bound MAC {$mac} for {$client->pppoe_username} on {$server->name}.",
+                ['pppoe_username' => $client->pppoe_username, 'caller_id' => $mac, 'simulated' => true],
+                $actor,
+                $client
+            );
+        }
+
+        try {
+            $ros = $this->buildRouterOsClient($server);
+            if ($mac === '') {
+                $actives = $ros->query((new RouterOsQuery('/ppp/active/print'))->where('name', $client->pppoe_username))->read();
+                $mac = trim((string) ($actives[0]['caller-id'] ?? ($actives[0]['caller_id'] ?? '')));
+            }
+
+            if ($mac === '') {
+                return ['success' => false, 'message' => "Cannot bind MAC for {$client->pppoe_username}: client is not currently connected with a caller-id MAC."];
+            }
+
+            $secrets = $ros->query((new RouterOsQuery('/ppp/secret/print'))->where('name', $client->pppoe_username))->read();
+            if (empty($secrets[0]['.id'])) {
+                return ['success' => false, 'message' => "PPPoE secret '{$client->pppoe_username}' not found on {$server->name}."];
+            }
+
+            $ros->query((new RouterOsQuery('/ppp/secret/set'))
+                ->equal('.id', $secrets[0]['.id'])
+                ->equal('caller-id', $mac)
+            )->read();
+
+            $client->update(['mac_address' => $mac]);
+
+            return $this->logResult(
+                $server,
+                'bind_mac',
+                'success',
+                "Bound MAC {$mac} for {$client->pppoe_username} on {$server->name}.",
+                ['pppoe_username' => $client->pppoe_username, 'caller_id' => $mac],
+                $actor,
+                $client
+            );
+        } catch (Throwable $e) {
+            return $this->logResult(
+                $server,
+                'bind_mac',
+                'failed',
+                "Bind MAC failed for {$client->pppoe_username}: ".$e->getMessage(),
+                [],
+                $actor,
+                $client
+            );
+        }
+    }
+
+    public function unbindClientMac(Client $client, ?User $actor = null): array
+    {
+        $server = $client->server;
+        if (! $server || ! $server->is_enabled || empty($client->pppoe_username)) {
+            $client->update(['mac_address' => null]);
+
+            return ['success' => true, 'message' => "Cleared local MAC binding for {$client->name} (no active router linked)."];
+        }
+
+        if ($this->isDemoMode($server)) {
+            $client->update(['mac_address' => null]);
+
+            return $this->logResult(
+                $server,
+                'unbind_mac',
+                'success',
+                "Unbound MAC for {$client->pppoe_username} on {$server->name}.",
+                ['pppoe_username' => $client->pppoe_username, 'simulated' => true],
+                $actor,
+                $client
+            );
+        }
+
+        try {
+            $ros = $this->buildRouterOsClient($server);
+            $secrets = $ros->query((new RouterOsQuery('/ppp/secret/print'))->where('name', $client->pppoe_username))->read();
+            if (! empty($secrets[0]['.id'])) {
+                $ros->query((new RouterOsQuery('/ppp/secret/set'))
+                    ->equal('.id', $secrets[0]['.id'])
+                    ->equal('caller-id', '')
+                )->read();
+            }
+
+            $client->update(['mac_address' => null]);
+
+            return $this->logResult(
+                $server,
+                'unbind_mac',
+                'success',
+                "Unbound MAC for {$client->pppoe_username} on {$server->name}.",
+                ['pppoe_username' => $client->pppoe_username],
+                $actor,
+                $client
+            );
+        } catch (Throwable $e) {
+            return $this->logResult(
+                $server,
+                'unbind_mac',
+                'failed',
+                "Unbind MAC failed for {$client->pppoe_username}: ".$e->getMessage(),
+                [],
+                $actor,
+                $client
+            );
+        }
+    }
+
     public function getImportPreview(Server $server): array
     {
         $isDemo = $this->isDemoMode($server);

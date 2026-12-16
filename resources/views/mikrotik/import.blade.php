@@ -121,19 +121,19 @@
             </div>
             <div class="col-md-3">
                 <label class="form-label fw-bold text-muted mb-1" style="font-size: 11px;">PROFILE</label>
-                <select id="profileFilterSelect" class="form-select form-select-sm">
+                <select name="profile" id="profileFilterSelect" class="form-select form-select-sm">
                     <option value="">Select</option>
                     @foreach($packages as $pkg)
-                        <option value="{{ $pkg->name }}">{{ $pkg->name }}</option>
+                        <option value="{{ $pkg->name }}" @selected(request('profile') === $pkg->name)>{{ $pkg->name }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="col-md-3">
                 <label class="form-label fw-bold text-muted mb-1" style="font-size: 11px;">USER TYPE</label>
-                <select id="userTypeFilterSelect" class="form-select form-select-sm">
-                    <option value="Unique" selected>Unique</option>
-                    <option value="All">All Users</option>
-                    <option value="Imported">Already Imported</option>
+                <select name="user_type" id="userTypeFilterSelect" class="form-select form-select-sm">
+                    <option value="Unique" @selected(($userType ?? 'Unique') === 'Unique')>Unique (Not Imported)</option>
+                    <option value="All" @selected(($userType ?? 'Unique') === 'All')>All Users</option>
+                    <option value="Imported" @selected(($userType ?? 'Unique') === 'Imported')>Already Imported</option>
                 </select>
             </div>
         </div>
@@ -152,10 +152,12 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small">
         <div class="d-flex align-items-center gap-2">
             <span class="text-muted fw-semibold">SHOW</span>
-            <select class="form-select form-select-sm" style="width: 80px;">
+            <select id="mkImportShowEntries" class="form-select form-select-sm" style="width: 85px;">
                 <option value="100" selected>100</option>
                 <option value="50">50</option>
                 <option value="25">25</option>
+                <option value="500">500</option>
+                <option value="1000">1000</option>
             </select>
             <span class="text-muted fw-semibold">ENTRIES</span>
         </div>
@@ -218,7 +220,13 @@
                             <td>{{ $uCaller }}</td>
                             <td>({{ $selectedServer?->name ?? 'Main-Server' }})</td>
                             <td>{{ $uLogout }}</td>
-                            <td><span class="badge-unique">Unique</span></td>
+                            <td>
+                                @if(!empty($sec['is_imported']))
+                                    <span class="badge bg-success">Imported</span>
+                                @else
+                                    <span class="badge-unique">Unique</span>
+                                @endif
+                            </td>
                             <td>{{ $selectedServer?->pop?->name ?? 'N/A' }}</td>
                             <td>
                                 <div class="form-check form-switch d-inline-block mb-0">

@@ -175,13 +175,13 @@
         <button type="button" onclick="handleClientBulk('Bulk Package Change')" class="btn-pill-navy">
             <i class="bi bi-box-seam"></i> Bulk Package Change
         </button>
-        <button type="button" onclick="handleClientBulk('Bulk Status Change')" class="btn-pill-navy">
+        <button type="button" onclick="openBulkStatusModal()" class="btn-pill-navy">
             <i class="bi bi-toggle-on"></i> Bulk Status Change
         </button>
-        <button type="button" onclick="handleClientBulk('Unbind All PPOE MAC Address')" class="btn-pill-navy">
+        <button type="button" onclick="submitBulkClientAction('unbind_mac', 'Unbind PPPoE MAC Address')" class="btn-pill-navy">
             <i class="bi bi-unlock-fill"></i> Unbind All PPOE MAC Address
         </button>
-        <button type="button" onclick="handleClientBulk('Bind All PPOE MAC Address')" class="btn-pill-navy">
+        <button type="button" onclick="submitBulkClientAction('bind_mac', 'Bind PPPoE MAC Address')" class="btn-pill-navy">
             <i class="bi bi-lock-fill"></i> Bind All PPOE MAC Address
         </button>
         <a href="{{ route('mikrotik.index') }}" class="btn-pill-navy">
@@ -244,69 +244,63 @@
     {{-- Collapsible 15-Field Filter Panel (Matches Screenshot 2) --}}
     <div class="collapse show mb-2 no-print" id="clientListFilters">
         <form method="GET" action="{{ route('clients.index') }}" class="p-3 bg-white rounded border mb-2">
+            <input type="hidden" name="per_page" value="{{ request('per_page', 25) }}">
+            @if(request('search'))
+                <input type="hidden" name="search" value="{{ request('search') }}">
+            @endif
             {{-- Row 1: SERVER, PROTOCOL TYPE, PROFILE, ZONE, SUB ZONE, BOX --}}
             <div class="row g-2 mb-2">
                 <div class="col-md-2">
                     <label class="filter-label-mini">SERVER</label>
-                    <select name="server_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <select name="server_id" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        @php
-                            foreach ($servers as $srv) {
-                                $sel = ((string) request('server_id') === (string) $srv->id) ? 'selected' : '';
-                                echo '<option value="'.$srv->id.'" '.$sel.'>'.e($srv->name).'</option>';
-                            }
-                        @endphp
+                        @foreach ($servers as $srv)
+                            <option value="{{ $srv->id }}" @selected((string) request('server_id') === (string) $srv->id)>{{ $srv->name }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label-mini">PROTOCOL TYPE</label>
-                    <select class="form-select form-select-sm">
+                    <select name="protocol" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        <option value="PPPoE">PPPoE</option>
-                        <option value="Static IP">Static IP</option>
-                        <option value="Hotspot">Hotspot</option>
+                        <option value="PPPoE" @selected(request('protocol') === 'PPPoE')>PPPoE</option>
+                        <option value="Static IP" @selected(request('protocol') === 'Static IP')>Static IP</option>
+                        <option value="Hotspot" @selected(request('protocol') === 'Hotspot')>Hotspot</option>
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label-mini">PROFILE <i class="bi bi-info-circle-fill text-dark"></i></label>
-                    <select class="form-select form-select-sm">
+                    <select name="profile" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        @php
-                            foreach ($packages as $pkg) {
-                                echo '<option value="'.e($pkg->name).'">'.e($pkg->name).'</option>';
-                            }
-                        @endphp
+                        @foreach ($packages as $pkg)
+                            <option value="{{ $pkg->name }}" @selected(request('profile') === $pkg->name)>{{ $pkg->name }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label-mini">ZONE</label>
-                    <select name="pop_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <select name="pop_id" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        @php
-                            foreach ($pops as $pop) {
-                                $sel = ((string) request('pop_id') === (string) $pop->id) ? 'selected' : '';
-                                echo '<option value="'.$pop->id.'" '.$sel.'>'.e($pop->name).'</option>';
-                            }
-                        @endphp
+                        @foreach ($pops as $pop)
+                            <option value="{{ $pop->id }}" @selected((string) request('pop_id') === (string) $pop->id)>{{ $pop->name }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label-mini">SUB ZONE</label>
-                    <select class="form-select form-select-sm">
+                    <select name="sub_zone" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        @php
-                            foreach ($pops as $pop) {
-                                echo '<option value="'.e($pop->name).'">'.e($pop->name).'</option>';
-                            }
-                        @endphp
+                        @foreach ($pops as $pop)
+                            <option value="{{ $pop->name }}" @selected(request('sub_zone') === $pop->name)>{{ $pop->name }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label-mini">BOX</label>
-                    <select class="form-select form-select-sm">
+                    <select name="box" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        <option value="TJ-Box-01">TJ-Box-01</option>
-                        <option value="Splitter-Box-02">Splitter-Box-02</option>
+                        <option value="TJ-Box-01" @selected(request('box') === 'TJ-Box-01')>TJ-Box-01</option>
+                        <option value="Splitter-Box-02" @selected(request('box') === 'Splitter-Box-02')>Splitter-Box-02</option>
                     </select>
                 </div>
             </div>
@@ -315,37 +309,34 @@
             <div class="row g-2 mb-2">
                 <div class="col-md-2">
                     <label class="filter-label-mini">PACKAGE</label>
-                    <select name="package_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <select name="package_id" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        @php
-                            foreach ($packages as $pkg) {
-                                $sel = ((string) request('package_id') === (string) $pkg->id) ? 'selected' : '';
-                                echo '<option value="'.$pkg->id.'" '.$sel.'>'.e($pkg->name).'</option>';
-                            }
-                        @endphp
+                        @foreach ($packages as $pkg)
+                            <option value="{{ $pkg->id }}" @selected((string) request('package_id') === (string) $pkg->id)>{{ $pkg->name }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label-mini">CLIENT TYPE</label>
-                    <select class="form-select form-select-sm">
+                    <select name="client_type" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        <option value="Home">Home</option>
-                        <option value="Corporate">Corporate</option>
-                        <option value="VIP">VIP / Free</option>
+                        <option value="Home" @selected(request('client_type') === 'Home')>Home</option>
+                        <option value="Corporate" @selected(request('client_type') === 'Corporate')>Corporate</option>
+                        <option value="VIP" @selected(request('client_type') === 'VIP')>VIP / Free</option>
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label-mini">CONNECTION TYPE</label>
-                    <select class="form-select form-select-sm">
+                    <select name="connection_type" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        <option value="Optical Fiber">Optical Fiber</option>
-                        <option value="UTP Cable">UTP Cable</option>
-                        <option value="Wireless">Wireless</option>
+                        <option value="Optical Fiber" @selected(request('connection_type') === 'Optical Fiber')>Optical Fiber</option>
+                        <option value="UTP Cable" @selected(request('connection_type') === 'UTP Cable')>UTP Cable</option>
+                        <option value="Wireless" @selected(request('connection_type') === 'Wireless')>Wireless</option>
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label-mini">B.STATUS</label>
-                    <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <select name="status" class="form-select form-select-sm">
                         <option value="">Select</option>
                         <option value="active" @selected(request('status') === 'active')>Active</option>
                         <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
@@ -355,10 +346,10 @@
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label-mini">M.STATUS</label>
-                    <select class="form-select form-select-sm">
+                    <select name="m_status" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        <option value="online">Online / Enabled</option>
-                        <option value="offline">Offline / Disabled</option>
+                        <option value="online" @selected(request('m_status') === 'online')>Online / Enabled</option>
+                        <option value="offline" @selected(request('m_status') === 'offline')>Offline / Disabled</option>
                     </select>
                 </div>
                 <div class="col-md-2 d-flex align-items-end">
@@ -366,39 +357,51 @@
                 </div>
             </div>
 
-            {{-- Row 3: ASGN.CUS.FOR, CUSTOM STATUS, FROM DATE, TO DATE --}}
+            {{-- Row 3: ASGN.CUS.FOR, CUSTOM STATUS, FROM DATE, TO DATE, APPLY FILTER --}}
             <div class="row g-2">
                 <div class="col-md-2">
                     <label class="filter-label-mini">ASGN.CUS.FOR <i class="bi bi-info-circle-fill text-dark"></i></label>
-                    <select class="form-select form-select-sm">
+                    <select name="assigned_technician_id" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        @php
-                            foreach ($employees as $emp) {
-                                echo '<option value="'.$emp->id.'">'.e($emp->name).'</option>';
-                            }
-                        @endphp
+                        @foreach ($employees as $emp)
+                            <option value="{{ $emp->id }}" @selected((string) request('assigned_technician_id') === (string) $emp->id)>{{ $emp->name }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label-mini">CUSTOM STATUS</label>
-                    <select class="form-select form-select-sm">
+                    <select name="custom_status" class="form-select form-select-sm">
                         <option value="">Select</option>
-                        <option value="new">New Clients</option>
-                        <option value="renewed">Renewed Clients</option>
-                        <option value="due">Due Clients</option>
+                        <option value="new" @selected(request('custom_status') === 'new')>New Clients</option>
+                        <option value="renewed" @selected(request('custom_status') === 'renewed')>Renewed Clients</option>
+                        <option value="due" @selected(request('custom_status') === 'due')>Due Clients</option>
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-md-3">
                     <label class="filter-label-mini">FROM DATE</label>
-                    <input type="text" onfocus="(this.type='date')" class="form-control form-control-sm" placeholder="select custom status">
+                    <input type="{{ request('from_date') ? 'date' : 'text' }}" name="from_date" value="{{ request('from_date') }}" onfocus="(this.type='date')" class="form-control form-control-sm" placeholder="select from date">
                 </div>
-                <div class="col-md-2">
+                <div class="col-md-3">
                     <label class="filter-label-mini">TO DATE</label>
-                    <input type="text" onfocus="(this.type='date')" class="form-control form-control-sm" placeholder="select from date">
+                    <input type="{{ request('to_date') ? 'date' : 'text' }}" name="to_date" value="{{ request('to_date') }}" onfocus="(this.type='date')" class="form-control form-control-sm" placeholder="select to date">
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold">
+                        <i class="bi bi-funnel-fill me-1"></i> Apply Filter
+                    </button>
                 </div>
             </div>
         </form>
     </div>
+
+    {{-- Hidden Bulk Action Form for Bind/Unbind MAC, Status, Package, Employee --}}
+    <form id="clientBulkActionForm" action="{{ route('clients.bulkAction') }}" method="POST" class="d-none">
+        @csrf
+        <input type="hidden" name="action" id="bulkActionType">
+        <input type="hidden" name="employee_id" id="bulkActionEmployeeId">
+        <input type="hidden" name="package_id" id="bulkActionPackageId">
+        <div id="bulkActionClientIdsContainer"></div>
+    </form>
 
     {{-- Centered "Hide ^ / Show v" Toggle Button --}}
     <div class="text-center mb-3 no-print">
@@ -409,15 +412,17 @@
 
     {{-- Show Entries & Search Bar --}}
     <form method="GET" action="{{ route('clients.index') }}" id="clientSearchForm" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small no-print">
+        @foreach(request()->except(['per_page', 'search', 'page']) as $fk => $fv)
+            @if(is_scalar($fv) && $fv !== '')
+                <input type="hidden" name="{{ $fk }}" value="{{ $fv }}">
+            @endif
+        @endforeach
         <div class="d-flex align-items-center gap-2">
             <span class="text-muted fw-semibold">SHOW</span>
-            <select name="per_page" class="form-select form-select-sm" style="width: 75px;" onchange="this.form.submit()">
-                @php
-                    foreach ([15, 25, 50, 100] as $size) {
-                        $sel = ((int) request('per_page', 25) === $size) ? 'selected' : '';
-                        echo '<option value="'.$size.'" '.$sel.'>'.$size.'</option>';
-                    }
-                @endphp
+            <select name="per_page" class="form-select form-select-sm" style="width: 82px;" onchange="this.form.submit()">
+                @foreach ([15, 25, 50, 100, 500, 1000] as $size)
+                    <option value="{{ $size }}" @selected((int) request('per_page', 25) === $size)>{{ $size }}</option>
+                @endforeach
             </select>
             <span class="text-muted fw-semibold">ENTRIES</span>
         </div>
@@ -539,7 +544,15 @@
                         </td>
                         <td>
                             <div class="form-check form-switch d-inline-block mb-0">
-                                <input class="form-check-input" type="checkbox" style="width: 2.3em; height: 1.2em;" {{ $isActive ? 'checked' : '' }} disabled>
+                                <input class="form-check-input mk-status-switch"
+                                       type="checkbox"
+                                       role="switch"
+                                       style="width: 2.3em; height: 1.2em; cursor: pointer;"
+                                       data-url="{{ route('clients.toggleMikrotik', $client) }}"
+                                       data-client-name="{{ $client->name }}"
+                                       {{ $isActive ? 'checked' : '' }}
+                                       {{ auth()->user()->canPerformAction('clients.manage', 'write') ? '' : 'disabled' }}
+                                       title="Toggle MikroTik PPPoE Secret On/Off">
                             </div>
                         </td>
                         <td class="no-print">
@@ -701,6 +714,41 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('selectAllClients')?.addEventListener('change', function () {
         document.querySelectorAll('.client-row-cb').forEach(cb => cb.checked = this.checked);
     });
+
+    // Interactive M.Status toggle right from Client List
+    document.querySelectorAll('.mk-status-switch').forEach(sw => {
+        sw.addEventListener('change', function () {
+            const checkbox = this;
+            const enable = checkbox.checked;
+            const url = checkbox.dataset.url;
+            checkbox.disabled = true;
+
+            fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}'
+                },
+                body: JSON.stringify({ enable: enable ? 1 : 0 })
+            })
+            .then(r => r.json())
+            .then(data => {
+                checkbox.disabled = false;
+                if (data.success) {
+                    window.location.reload();
+                } else {
+                    checkbox.checked = !enable;
+                    alert(data.message || 'Unable to update M.Status.');
+                }
+            })
+            .catch(() => {
+                checkbox.disabled = false;
+                checkbox.checked = !enable;
+                alert('Failed to update MikroTik status.');
+            });
+        });
+    });
 });
 
 function openAssignEmployeeModal() {
@@ -716,10 +764,46 @@ function confirmBulkEmployeeAssign() {
         alert('Please select an employee under ASSIGN TO EMPLOYEE *');
         return;
     }
-    const selectedClients = document.querySelectorAll('.client-row-cb:checked').length;
-    const empName = empSelect.options[empSelect.selectedIndex].text;
-    alert(`Assigned ${selectedClients > 0 ? selectedClients + ' selected client(s)' : 'filtered zone clients'} to ${empName}.`);
-    bootstrap.Modal.getInstance(document.getElementById('assignEmployeeModal'))?.hide();
+    const selected = Array.from(document.querySelectorAll('.client-row-cb:checked')).map(cb => cb.value);
+    if (selected.length === 0) {
+        alert('Please select at least one client checkbox first.');
+        return;
+    }
+    document.getElementById('bulkActionEmployeeId').value = empSelect.value;
+    submitBulkClientAction('assign_employee', 'Assign Employee', true);
+}
+
+function openBulkStatusModal() {
+    const selected = Array.from(document.querySelectorAll('.client-row-cb:checked')).map(cb => cb.value);
+    if (selected.length === 0) {
+        alert('Please select at least one client checkbox first.');
+        return;
+    }
+    const enable = confirm('Click OK to ACTIVATE selected clients on MikroTik, or Cancel to DEACTIVATE them.');
+    submitBulkClientAction(enable ? 'activate' : 'deactivate', enable ? 'Activate Clients' : 'Deactivate Clients', true);
+}
+
+function submitBulkClientAction(actionCode, label, requireSelection = false) {
+    const selected = Array.from(document.querySelectorAll('.client-row-cb:checked')).map(cb => cb.value);
+    if (requireSelection && selected.length === 0) {
+        alert('Please select at least one client checkbox first.');
+        return;
+    }
+    const targetDesc = selected.length > 0 ? `${selected.length} selected client(s)` : 'all active PPPoE clients';
+    if (!confirm(`Run "${label}" on ${targetDesc}?`)) {
+        return;
+    }
+    const container = document.getElementById('bulkActionClientIdsContainer');
+    container.innerHTML = '';
+    selected.forEach(id => {
+        const inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'client_ids[]';
+        inp.value = id;
+        container.appendChild(inp);
+    });
+    document.getElementById('bulkActionType').value = actionCode;
+    document.getElementById('clientBulkActionForm').submit();
 }
 
 function handleClientBulk(actionName) {
@@ -728,7 +812,7 @@ function handleClientBulk(actionName) {
         alert('Please select at least one client checkbox first.');
         return;
     }
-    alert(`${actionName} will be applied to ${selected.length} selected client(s).`);
+    alert(`${actionName}: select target package from Bulk action.`);
 }
 </script>
 @endpush

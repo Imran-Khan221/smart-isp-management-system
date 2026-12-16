@@ -461,12 +461,50 @@ class MikroTikController extends Controller
             ? $this->mikroTikService->getImportPreview($selectedServer)
             : ['secrets' => [], 'mode' => 'live', 'simulated' => false];
 
+        $importedPppoeSet = Client::whereNotNull('pppoe_username')
+            ->pluck('pppoe_username')
+            ->map(fn ($u) => strtolower(trim((string) $u)))
+            ->filter()
+            ->flip()
+            ->all();
+
+        $userType = $request->string('user_type')->toString() ?: 'Unique';
+        $profileFilter = $request->string('profile')->trim()->toString();
+        $protocolFilter = strtolower($request->string('protocol')->trim()->toString());
+
+        $preview['secrets'] = collect($preview['secrets'] ?? [])
+            ->map(function ($sec) use ($importedPppoeSet) {
+                $arr = is_array($sec) ? $sec : ['username' => (string) $sec];
+                $uname = strtolower(trim((string) ($arr['username'] ?? ($arr['name'] ?? ''))));
+                $arr['is_imported'] = $uname !== '' && isset($importedPppoeSet[$uname]);
+
+                return $arr;
+            })
+            ->filter(function ($arr) use ($userType, $profileFilter, $protocolFilter) {
+                if ($userType === 'Unique' && ! empty($arr['is_imported'])) {
+                    return false;
+                }
+                if ($userType === 'Imported' && empty($arr['is_imported'])) {
+                    return false;
+                }
+                if ($profileFilter !== '' && strcasecmp((string) ($arr['profile'] ?? ''), $profileFilter) !== 0) {
+                    return false;
+                }
+                if ($protocolFilter !== '' && $protocolFilter !== 'all' && strcasecmp((string) ($arr['service'] ?? 'pppoe'), $protocolFilter) !== 0) {
+                    return false;
+                }
+
+                return true;
+            })
+            ->values()
+            ->all();
+
         $packages = $isPopUser
             ? app(\App\Services\TariffService::class)->getPackagesForPop($activePop)
             : Package::where('status', 'active')->orderBy('monthly_price')->get();
         $pops = $isPopUser && $activePop ? collect([$activePop]) : Pop::orderBy('name')->get();
 
-        return view('mikrotik.import', compact('servers', 'selectedServer', 'preview', 'packages', 'pops', 'activePop'));
+        return view('mikrotik.import', compact('servers', 'selectedServer', 'preview', 'packages', 'pops', 'activePop', 'userType'));
     }
 
     public function executeImport(Request $request): RedirectResponse

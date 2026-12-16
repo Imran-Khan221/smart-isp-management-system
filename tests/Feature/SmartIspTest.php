@@ -1309,4 +1309,117 @@ class SmartIspTest extends TestCase
         $this->actingAs($admin)->post("/mikrotik/servers/{$server->id}/sync")->assertSessionHas('success');
         $this->assertDatabaseHas('packages', ['mikrotik_profile' => '20M-Profile']);
     }
+
+    public function test_client_list_filters_500_1000_mstatus_mac_bind_unbind_code_1_and_import_filtering(): void
+    {
+        $admin = $this->createStaffUser('super_admin', 'cl_admin');
+        $server = Server::create([
+            'name' => 'Demo-Server-CL',
+            'host' => '10.10.1.1',
+            'api_port' => 8728,
+            'username_encrypted' => 'mkuser',
+            'password_encrypted' => 'mkpass',
+            'routeros_version' => 'Version 7.0+ (7.1 - Latest)',
+            'timeout_seconds' => 5,
+            'mode' => 'demo',
+            'is_enabled' => true,
+            'connection_status' => 'demo',
+        ]);
+        $pkg = Package::create([
+            'code' => 'PKG-CL1',
+            'name' => 'Home 20M',
+            'download_speed_mbps' => 20,
+            'upload_speed_mbps' => 20,
+            'monthly_price' => 800,
+            'validity_days' => 30,
+            'mikrotik_profile' => '20M',
+            'status' => 'active',
+        ]);
+
+        // 1. C.Code generates sequentially starting from 1 (NOT ISP-1001)
+        $this->actingAs($admin)->post('/clients', [
+            'name' => 'First Sequential Client',
+            'phone' => '01711000001',
+            'address' => 'Mirpur',
+            'area' => 'Mirpur',
+            'server_id' => $server->id,
+            'package_id' => $pkg->id,
+            'connection_type' => 'Optical Fiber',
+            'protocol' => 'PPPoE',
+            'status' => 'active',
+            'pppoe_username' => 'seq_u1',
+            'pppoe_password' => 'Pass123',
+        ])->assertRedirect();
+
+        $c1 = Client::where('pppoe_username', 'seq_u1')->firstOrFail();
+        $this->assertEquals('1', $c1->customer_id);
+        $c1->update(['mac_address' => 'AA:BB:CC:11:22:33', 'is_online' => true]);
+
+        // 2. Client List shows 500, 1000, Apply Filter, interactive M.Status, Bind/Unbind MAC
+        $this->actingAs($admin)->get('/clients?per_page=500&connection_type=Optical+Fiber&m_status=online')
+            ->assertOk()
+            ->assertSee('value="500"', false)
+            ->assertSee('value="1000"', false)
+            ->assertSee('Apply Filter')
+            ->assertSee('mk-status-switch')
+            ->assertSee('First Sequential Client');
+
+        // 3. M.Status toggle switch disables then re-enables client cleanly
+        $this->actingAs($admin)->postJson("/clients/{$c1->id}/toggle-mikrotik", ['enable' => false])
+            ->assertOk()
+            ->assertJson(['success' => true, 'enabled' => false]);
+        $this->assertEquals('inactive', $c1->fresh()->status);
+        $this->assertEquals('disabled', $c1->fresh()->mikrotik_status);
+
+        $this->actingAs($admin)->postJson("/clients/{$c1->id}/toggle-mikrotik", ['enable' => true])
+            ->assertOk()
+            ->assertJson(['success' => true, 'enabled' => true]);
+        $this->assertEquals('active', $c1->fresh()->status);
+
+        // 4. Bind All & Unbind All PPPoE MAC Address work on backend
+        $this->actingAs($admin)->post('/clients/bulk-action', [
+            'action' => 'bind_mac',
+            'client_ids' => [$c1->id],
+        ])->assertSessionHas('success');
+
+        $this->actingAs($admin)->post('/clients/bulk-action', [
+            'action' => 'unbind_mac',
+            'client_ids' => [$c1->id],
+        ])->assertSessionHas('success');
+        $this->assertNull($c1->fresh()->mac_address);
+
+        // 5. MikroTik Import excludes already-imported users & keeps un-imported users; exported client gets C.Code = '2'
+        $server->update(['mode' => 'live', 'api_port' => 443, 'timeout_seconds' => 2]);
+        \Illuminate\Support\Facades\Http::fake([
+            'https://10.10.1.1/rest/system/resource' => \Illuminate\Support\Facades\Http::response(['version' => '7.16 (stable)']),
+            'https://10.10.1.1/rest/system/identity' => \Illuminate\Support\Facades\Http::response(['name' => 'Demo-Server-CL']),
+            'https://10.10.1.1/rest/ppp/profile' => \Illuminate\Support\Facades\Http::response([['name' => '20M', 'rate-limit' => '20M/20M']]),
+            'https://10.10.1.1/rest/ppp/secret' => \Illuminate\Support\Facades\Http::response([
+                ['name' => 'seq_u1', 'password' => 'Pass123', 'profile' => '20M', 'service' => 'pppoe', 'disabled' => 'false'],
+                ['name' => 'fresh_u2', 'password' => 'Pass222', 'profile' => '20M', 'service' => 'pppoe', 'disabled' => 'false'],
+                ['name' => 'fresh_u3', 'password' => 'Pass333', 'profile' => '20M', 'service' => 'pppoe', 'disabled' => 'false'],
+            ]),
+            'https://10.10.1.1/rest/ppp/active' => \Illuminate\Support\Facades\Http::response([]),
+        ]);
+        $this->actingAs($admin)->get("/mikrotik/import?server_id={$server->id}")
+            ->assertOk()
+            ->assertDontSee('seq_u1')
+            ->assertSee('fresh_u2')
+            ->assertSee('fresh_u3');
+
+        // Export ONLY fresh_u2 -> gets customer_id = '2', removed from import list, fresh_u3 remains!
+        $this->actingAs($admin)->post('/mikrotik/import', [
+            'server_id' => $server->id,
+            'package_id' => $pkg->id,
+            'selected' => ['fresh_u2'],
+        ])->assertRedirect(route('clients.index'));
+
+        $c2 = Client::where('pppoe_username', 'fresh_u2')->firstOrFail();
+        $this->assertEquals('2', $c2->customer_id);
+
+        $this->actingAs($admin)->get("/mikrotik/import?server_id={$server->id}")
+            ->assertOk()
+            ->assertDontSee('fresh_u2')
+            ->assertSee('fresh_u3');
+    }
 }
