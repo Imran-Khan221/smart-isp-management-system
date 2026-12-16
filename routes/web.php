@@ -56,6 +56,7 @@ Route::middleware('auth')->group(function () {
         Route::prefix('clients')->name('clients.')->group(function () {
             Route::get('/', [ClientController::class, 'index'])->middleware('permission:clients.view')->name('index');
             Route::get('/left', [ClientController::class, 'leftClients'])->middleware('permission:clients.view')->name('left');
+            Route::get('/quick-search', [ClientController::class, 'quickSearch'])->middleware('permission:clients.view')->name('quickSearch');
             Route::get('/create', [ClientController::class, 'create'])->middleware('permission:clients.manage')->name('create');
             Route::post('/', [ClientController::class, 'store'])->middleware('permission:clients.manage')->name('store');
             Route::get('/servers/{server}/profiles', [ClientController::class, 'serverProfiles'])->middleware('permission:clients.view')->name('serverProfiles');

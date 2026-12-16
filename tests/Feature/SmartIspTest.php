@@ -1230,4 +1230,40 @@ class SmartIspTest extends TestCase
         ])->assertRedirect('/clients');
         $this->get('/clients')->assertOk();
     }
+
+    public function test_navbar_quick_search_finds_users_and_links_to_full_profile(): void
+    {
+        $superAdmin = $this->createStaffUser('super_admin', 'qs_admin');
+        [, $client] = $this->createCustomerWithClient('arko_pppoe', 'ISP-7744');
+        $client->update([
+            'name' => 'Arko Chowdhury',
+            'pppoe_username' => 'ch0001_arko',
+            'ip_address' => '10.60.1.99',
+        ]);
+
+        // Quick search endpoint matches case-insensitively by name, PPPoE, customer_id, IP, phone
+        $res = $this->actingAs($superAdmin)->getJson('/clients/quick-search?q=arko')
+            ->assertOk()
+            ->assertJsonCount(1, 'results');
+
+        $this->assertEquals('Arko Chowdhury', $res->json('results.0.name'));
+        $this->assertEquals('ISP-7744', $res->json('results.0.customer_id'));
+        $profileUrl = $res->json('results.0.url');
+        $this->assertStringContainsString("/clients/{$client->id}", $profileUrl);
+
+        // Clicking the user ID / result opens complete user profile information
+        $this->actingAs($superAdmin)->get($profileUrl)
+            ->assertOk()
+            ->assertSee('Arko Chowdhury')
+            ->assertSee('ISP-7744')
+            ->assertSee('ch0001_arko')
+            ->assertSee('10.60.1.99')
+            ->assertSee('Billing History')
+            ->assertSee('Payment History');
+
+        // Normal client list search also matches by IP / PPPoE / name
+        $this->actingAs($superAdmin)->get('/clients?search=10.60.1.99')
+            ->assertOk()
+            ->assertSee('Arko Chowdhury');
+    }
 }

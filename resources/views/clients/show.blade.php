@@ -12,16 +12,21 @@
                 {{ strtoupper(substr($client->name, 0, 1)) }}
             </div>
             <div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
                     <h4 class="fw-bold mb-0">{{ $client->name }}</h4>
                     <x-status-badge :status="$client->status" />
+                    @if($client->is_online)
+                        <span class="badge bg-success"><i class="bi bi-circle-fill me-1" style="font-size: 7px;"></i>Online (Connected)</span>
+                    @else
+                        <span class="badge bg-secondary">Offline</span>
+                    @endif
                     @if($client->is_waiver)<span class="badge bg-info-subtle text-info-emphasis">Waiver</span>@endif
                 </div>
                 <div class="text-muted small mt-1">
                     ID: <strong>{{ $client->customer_id }}</strong> &bull;
                     Phone: <strong>{{ $client->phone }}</strong> &bull;
-                    Area: {{ $client->area }} &bull;
-                    POP: {{ $client->pop?->name ?? 'N/A' }}
+                    Zone/Area: <strong>{{ $client->zone ?: ($client->area ?: '-') }}</strong> &bull;
+                    POP: <strong>{{ $client->pop?->name ?? 'HQ' }}</strong>
                 </div>
             </div>
         </div>
@@ -29,7 +34,7 @@
             @if(auth()->user()->hasPermission('subscriptions.manage'))
                 <a href="{{ route('subscriptions.create', ['client_id' => $client->id]) }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Assign / Upgrade Plan</a>
             @endif
-            @if(auth()->user()->hasPermission('clients.manage'))
+            @if(auth()->user()->canPerformAction('clients.manage', 'write'))
                 <a href="{{ route('clients.edit', $client) }}" class="btn btn-navy btn-sm"><i class="bi bi-pencil me-1"></i>Edit Client</a>
             @endif
         </div>
@@ -40,21 +45,24 @@
     <div class="col-md-4">
         <div class="saas-card p-3 h-100 small">
             <h6 class="fw-bold border-bottom pb-2 mb-3"><i class="bi bi-person-lines-fill me-2 text-primary"></i>Personal &amp; Address</h6>
-            <div class="mb-2"><span class="text-muted">Address:</span> <div class="fw-medium">{{ $client->address }}</div></div>
+            <div class="mb-2"><span class="text-muted">Address:</span> <div class="fw-medium">{{ $client->address ?: '-' }}</div></div>
             <div class="mb-2"><span class="text-muted">Email:</span> <span class="fw-medium">{{ $client->email ?: 'N/A' }}</span></div>
+            <div class="mb-2"><span class="text-muted">Zone / Sub-Zone / Box:</span> <span class="fw-medium">{{ $client->zone ?: '-' }} / {{ $client->sub_zone ?: '-' }} / {{ $client->box ?: '-' }}</span></div>
+            <div class="mb-2"><span class="text-muted">NID / Reference:</span> <span class="fw-medium">{{ $client->nid_number ?: '-' }} / {{ $client->reference_by ?: '-' }}</span></div>
             <div class="mb-2"><span class="text-muted">Portal Login:</span> <span class="fw-medium">{{ $client->user?->username ?? 'No portal user' }}</span></div>
-            <div><span class="text-muted">Installed:</span> <span class="fw-medium">{{ $client->installation_date?->format('d M Y') ?? '-' }}</span></div>
+            <div><span class="text-muted">Installed / Technician:</span> <span class="fw-medium">{{ $client->installation_date?->format('d M Y') ?? '-' }} ({{ $client->assignedTechnician?->name ?? 'Unassigned' }})</span></div>
         </div>
     </div>
     <div class="col-md-4">
         <div class="saas-card p-3 h-100 small">
             <h6 class="fw-bold border-bottom pb-2 mb-3"><i class="bi bi-router me-2 text-info"></i>Technical &amp; Network</h6>
             <div class="mb-2"><span class="text-muted">Package:</span> <span class="fw-bold text-primary">{{ $client->package?->name ?? 'None' }}</span></div>
-            <div class="mb-2"><span class="text-muted">Monthly Fee:</span> <span class="fw-bold">৳{{ number_format((float) $client->monthly_fee, 2) }}</span></div>
-            <div class="mb-2"><span class="text-muted">Connection Type:</span> <span class="fw-medium">{{ $client->connection_type }}</span></div>
+            <div class="mb-2"><span class="text-muted">Monthly Fee / Discount:</span> <span class="fw-bold">৳{{ number_format((float) $client->monthly_fee, 2) }}</span> (Disc: ৳{{ number_format((float) ($client->discount_amount ?? 0), 2) }})</div>
+            <div class="mb-2"><span class="text-muted">Connection / Cable:</span> <span class="fw-medium">{{ $client->connection_type ?: '-' }} ({{ $client->cable_type ?: 'Standard' }})</span></div>
             <div class="mb-2"><span class="text-muted">PPPoE User:</span> <code>{{ $client->pppoe_username ?: '-' }}</code></div>
             <div class="mb-2"><span class="text-muted">Router:</span> <span class="fw-medium">{{ $client->server?->name ?? 'N/A' }}</span></div>
-            <div><span class="text-muted">IP / MAC:</span> <span class="fw-medium">{{ $client->ip_address ?: '-' }} / {{ $client->mac_address ?: '-' }}</span></div>
+            <div class="mb-2"><span class="text-muted">IP / MAC:</span> <span class="fw-medium">{{ $client->ip_address ?: '-' }} / {{ $client->mac_address ?: '-' }}</span></div>
+            <div><span class="text-muted">Uptime / Expire Date:</span> <span class="fw-medium">{{ $client->session_uptime ?: '-' }} / {{ $client->expire_date?->format('d M Y') ?? '-' }}</span></div>
         </div>
     </div>
     <div class="col-md-4">

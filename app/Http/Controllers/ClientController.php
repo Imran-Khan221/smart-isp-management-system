@@ -612,6 +612,62 @@ class ClientController extends Controller
         return back()->with('success', "Synced {$client->pppoe_username} with {$server->name}: {$statusLabel}");
     }
 
+    protected function applySearchFilter(Builder $query, string $search): void
+    {
+        $like = '%'.mb_strtolower(trim($search)).'%';
+        $query->where(function ($q) use ($like) {
+            $q->whereRaw('LOWER(name) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(customer_id) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(phone) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(COALESCE(pppoe_username, \'\')) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(COALESCE(ip_address, \'\')) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(COALESCE(mac_address, \'\')) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(COALESCE(email, \'\')) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(COALESCE(zone, \'\')) LIKE ?', [$like])
+                ->orWhereHas('user', fn ($uq) => $uq->whereRaw('LOWER(username) LIKE ?', [$like]));
+        });
+    }
+
+    public function quickSearch(Request $request): JsonResponse
+    {
+        $term = $request->string('q')->trim()->toString();
+        if ($term === '') {
+            return response()->json(['results' => []]);
+        }
+
+        $query = $this->applyClientVisibilityScope(Client::query(), $request->user())
+            ->with(['package:id,name', 'pop:id,name', 'invoices' => fn ($q) => $q->whereIn('status', ['unpaid', 'partial', 'overdue'])]);
+
+        $this->applySearchFilter($query, $term);
+
+        $clients = $query->orderByRaw('CASE WHEN LOWER(customer_id) = ? OR LOWER(COALESCE(pppoe_username, \'\')) = ? THEN 0 ELSE 1 END', [
+            mb_strtolower($term),
+            mb_strtolower($term),
+        ])
+            ->orderBy('name')
+            ->limit(15)
+            ->get();
+
+        $results = $clients->map(fn (Client $c) => [
+            'id' => $c->id,
+            'customer_id' => $c->customer_id,
+            'name' => $c->name,
+            'pppoe_username' => $c->pppoe_username,
+            'phone' => $c->phone,
+            'package' => $c->package?->name ?? 'N/A',
+            'zone' => $c->zone ?: ($c->area ?: '-'),
+            'pop' => $c->pop?->name,
+            'status' => $c->status,
+            'is_online' => (bool) $c->is_online,
+            'ip_address' => $c->ip_address,
+            'mac_address' => $c->mac_address,
+            'due_amount' => round((float) $c->invoices->sum('due_amount'), 2),
+            'url' => route('clients.show', $c),
+        ])->values();
+
+        return response()->json(['results' => $results]);
+    }
+
     public function index(Request $request): View|StreamedResponse
     {
         $currentUser = $request->user();
@@ -630,13 +686,7 @@ class ClientController extends Controller
         }
 
         if ($search = $request->string('search')->trim()->toString()) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('customer_id', 'like', "%{$search}%")
-                    ->orWhere('phone', 'like', "%{$search}%")
-                    ->orWhere('pppoe_username', 'like', "%{$search}%")
-                    ->orWhere('zone', 'like', "%{$search}%");
-            });
+            $this->applySearchFilter($query, $search);
         }
 
         if ($zone = $request->string('zone')->toString()) {
