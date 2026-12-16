@@ -151,7 +151,7 @@
                     @php
                         $isConnected = in_array($srv->connection_status, ['connected', 'demo', 'online']);
                         $verLabel = $srv->shortVersionLabel();
-                        $encUserDisplay = base64_encode($srv->maskedUsername().'-'.$srv->id.'-R1TSeLUKphTRaFu8=');
+                        $encUserDisplay = $srv->maskedUsername();
                     @endphp
                     <tr>
                         <td>{{ $servers->firstItem() + $idx }}</td>

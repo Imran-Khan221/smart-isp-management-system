@@ -1266,4 +1266,47 @@ class SmartIspTest extends TestCase
             ->assertOk()
             ->assertSee('Arko Chowdhury');
     }
+
+    public function test_routeros_v7_rest_api_connection_and_sync_work_cleanly(): void
+    {
+        $admin = $this->createStaffUser('super_admin', 'ros7_admin');
+        $server = Server::create([
+            'name' => 'ROS7-REST-Router',
+            'host' => '192.168.88.1',
+            'api_port' => 443,
+            'username_encrypted' => 'api_admin',
+            'password_encrypted' => 'SecretPass7',
+            'routeros_version' => 'Version 7.0+ (7.1 - Latest)',
+            'timeout_seconds' => 10,
+            'mode' => 'live',
+            'is_enabled' => true,
+            'connection_status' => 'disconnected',
+        ]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://192.168.88.1/rest/system/resource' => \Illuminate\Support\Facades\Http::response([
+                'version' => '7.16.1 (stable)',
+                'board-name' => 'CCR2004-16G-2S+',
+            ]),
+            'https://192.168.88.1/rest/system/identity' => \Illuminate\Support\Facades\Http::response([
+                'name' => 'Hanif-Core-v7',
+            ]),
+            'https://192.168.88.1/rest/ppp/profile' => \Illuminate\Support\Facades\Http::response([
+                ['name' => '20M-Profile', 'rate-limit' => '20M/20M'],
+            ]),
+            'https://192.168.88.1/rest/ppp/secret' => \Illuminate\Support\Facades\Http::response([
+                ['name' => 'v7_user1', 'password' => 'pass1', 'service' => 'pppoe', 'profile' => '20M-Profile', 'disabled' => 'false'],
+            ]),
+            'https://192.168.88.1/rest/ppp/active' => \Illuminate\Support\Facades\Http::response([
+                ['name' => 'v7_user1', 'address' => '10.10.10.2', 'caller-id' => 'AA:BB:CC:DD:EE:77', 'uptime' => '2h10m'],
+            ]),
+        ]);
+
+        $this->actingAs($admin)->post("/mikrotik/servers/{$server->id}/test")->assertSessionHas('success');
+        $this->assertEquals('connected', $server->fresh()->connection_status);
+        $this->assertEquals('7.16.1 (stable)', $server->fresh()->routeros_version);
+
+        $this->actingAs($admin)->post("/mikrotik/servers/{$server->id}/sync")->assertSessionHas('success');
+        $this->assertDatabaseHas('packages', ['mikrotik_profile' => '20M-Profile']);
+    }
 }

@@ -9,6 +9,7 @@ use App\Models\Server;
 use App\Models\ServerBackup;
 use App\Models\Setting;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RouterOS\Client as RouterOsClient;
 use RouterOS\Config as RouterOsConfig;
@@ -22,13 +23,56 @@ class MikroTikService
         return $server->mode === 'demo';
     }
 
+    protected function isRestApiPort(Server $server): bool
+    {
+        return in_array((int) $server->api_port, [80, 443, 8080, 8443], true);
+    }
+
+    protected function restRequest(Server $server, string $path): array
+    {
+        $host = trim((string) $server->host);
+        $port = (int) $server->api_port;
+        $scheme = in_array($port, [443, 8443], true) ? 'https' : 'http';
+        $portSuffix = in_array($port, [80, 443], true) ? '' : ":{$port}";
+        $timeout = max(2, min(60, (int) ($server->timeout_seconds ?: config('services.mikrotik.timeout', 5))));
+
+        $resp = Http::withBasicAuth(
+            trim((string) $server->username_encrypted),
+            trim((string) $server->password_encrypted)
+        )
+            ->withoutVerifying()
+            ->timeout($timeout)
+            ->connectTimeout($timeout)
+            ->acceptJson()
+            ->get("{$scheme}://{$host}{$portSuffix}/rest/".ltrim($path, '/'));
+
+        if ($resp->failed()) {
+            throw new \RuntimeException("RouterOS v7 REST API HTTP {$resp->status()}: ".$resp->body());
+        }
+
+        $json = $resp->json();
+
+        return is_array($json) ? $json : [];
+    }
+
+    protected function formatConnectionError(Server $server, Throwable $e): string
+    {
+        $msg = $e->getMessage();
+        $lower = strtolower($msg);
+        if (str_contains($lower, 'timed out') || str_contains($lower, 'refused') || str_contains($lower, 'socket')) {
+            return "{$msg} — Check MikroTik IP/port ({$server->host}:{$server->api_port}): ensure /ip/service 'api' (8728), 'api-ssl' (8729), or v7 REST 'www-ssl' (443) is enabled, 'Available From' allows this server IP, and /ip/firewall/filter permits TCP port {$server->api_port}.";
+        }
+
+        return $msg;
+    }
+
     protected function buildRouterOsClient(Server $server): RouterOsClient
     {
         $host = trim((string) $server->host);
         $port = (int) ($server->api_port ?: 8728);
         $user = trim((string) $server->username_encrypted);
         $pass = trim((string) $server->password_encrypted);
-        $timeout = max(1, min(15, (int) ($server->timeout_seconds ?: config('services.mikrotik.timeout', 5))));
+        $timeout = max(2, min(60, (int) ($server->timeout_seconds ?: config('services.mikrotik.timeout', 5))));
         $ver = strtolower((string) $server->routeros_version);
         $isLegacy = str_contains($ver, '6.42')
             || str_contains($ver, '6.41')
@@ -43,6 +87,11 @@ class MikroTikService
             'pass' => $pass,
             'port' => $port,
             'ssl' => $useSsl,
+            'ssl_options' => $useSsl ? [
+                'verify_peer' => false,
+                'verify_peer_name' => false,
+                'allow_self_signed' => true,
+            ] : [],
             'legacy' => $isLegacy,
             'timeout' => $timeout,
             'socket_timeout' => $timeout,
@@ -87,10 +136,17 @@ class MikroTikService
         }
 
         try {
-            $client = $this->buildRouterOsClient($server);
-            $resources = $client->query('/system/resource/print')->read();
-            $identityRows = $client->query('/system/identity/print')->read();
-            $identity = $identityRows[0]['name'] ?? $server->name;
+            if ($this->isRestApiPort($server)) {
+                $resource = $this->restRequest($server, 'system/resource');
+                $identityData = $this->restRequest($server, 'system/identity');
+                $resources = [is_array($resource) ? $resource : []];
+                $identity = $identityData['name'] ?? ($resources[0]['board-name'] ?? $server->name);
+            } else {
+                $client = $this->buildRouterOsClient($server);
+                $resources = $client->query('/system/resource/print')->read();
+                $identityRows = $client->query('/system/identity/print')->read();
+                $identity = $identityRows[0]['name'] ?? $server->name;
+            }
 
             $server->update([
                 'mode' => 'live',
@@ -109,16 +165,17 @@ class MikroTikService
                 $actor
             );
         } catch (Throwable $e) {
+            $errMsg = $this->formatConnectionError($server, $e);
             $server->update([
                 'connection_status' => 'error',
-                'last_error' => $e->getMessage(),
+                'last_error' => $errMsg,
             ]);
 
             return $this->logResult(
                 $server,
                 'test_connection',
                 'failed',
-                'RouterOS connection failed: '.$e->getMessage(),
+                'RouterOS connection failed: '.$errMsg,
                 ['simulated' => false],
                 $actor
             );
@@ -139,14 +196,7 @@ class MikroTikService
                 ['group' => 'mikrotik', 'value' => json_encode($secrets)]
             );
 
-            $activeRows = $client->query('/ppp/active/print')->read();
-            $mappedActive = collect($activeRows)->map(fn ($r) => [
-                'name' => $r['name'] ?? '',
-                'address' => $r['address'] ?? null,
-                'caller_id' => $r['caller-id'] ?? null,
-                'uptime' => $r['uptime'] ?? null,
-            ])->all();
-            $this->applyLiveSessionsToClients($server, $mappedActive, $secrets);
+            $this->applyLiveSessionsToClients($server, [], $secrets);
 
             $server->update([
                 'connection_status' => 'demo',
@@ -165,12 +215,23 @@ class MikroTikService
         }
 
         try {
-            $client = $this->buildRouterOsClient($server);
-            $identityRows = $client->query('/system/identity/print')->read();
-            $resources = $client->query('/system/resource/print')->read();
-            $routerIdentity = $identityRows[0]['name'] ?? $server->name;
-
-            $profiles = $client->query('/ppp/profile/print')->read();
+            if ($this->isRestApiPort($server)) {
+                $resource = $this->restRequest($server, 'system/resource');
+                $identityData = $this->restRequest($server, 'system/identity');
+                $resources = [is_array($resource) ? $resource : []];
+                $routerIdentity = $identityData['name'] ?? $server->name;
+                $profiles = $this->restRequest($server, 'ppp/profile');
+                $rows = $this->restRequest($server, 'ppp/secret');
+                $activeRows = $this->restRequest($server, 'ppp/active');
+            } else {
+                $client = $this->buildRouterOsClient($server);
+                $identityRows = $client->query('/system/identity/print')->read();
+                $resources = $client->query('/system/resource/print')->read();
+                $routerIdentity = $identityRows[0]['name'] ?? $server->name;
+                $profiles = $client->query('/ppp/profile/print')->read();
+                $rows = null;
+                $activeRows = null;
+            }
             $syncedProfilesCount = 0;
 
             foreach ($profiles as $prof) {
@@ -209,7 +270,9 @@ class MikroTikService
                 $syncedProfilesCount++;
             }
 
-            $rows = $client->query('/ppp/secret/print')->read();
+            if ($rows === null) {
+                $rows = $client->query('/ppp/secret/print')->read();
+            }
 
             $secrets = collect($rows)->map(function ($r) {
                 return [
@@ -230,7 +293,9 @@ class MikroTikService
                 ['group' => 'mikrotik', 'value' => json_encode($secrets)]
             );
 
-            $activeRows = $client->query('/ppp/active/print')->read();
+            if ($activeRows === null) {
+                $activeRows = $client->query('/ppp/active/print')->read();
+            }
             $mappedActive = collect($activeRows)->map(fn ($r) => [
                 'name' => $r['name'] ?? '',
                 'address' => $r['address'] ?? null,
@@ -256,16 +321,17 @@ class MikroTikService
                 $actor
             );
         } catch (Throwable $e) {
+            $errMsg = $this->formatConnectionError($server, $e);
             $server->update([
                 'connection_status' => 'error',
-                'last_error' => $e->getMessage(),
+                'last_error' => $errMsg,
             ]);
 
             return $this->logResult(
                 $server,
                 'sync_clients',
                 'failed',
-                'Sync failed for '.$server->host.': '.$e->getMessage(),
+                'Sync failed for '.$server->host.': '.$errMsg,
                 ['simulated' => false],
                 $actor
             );
